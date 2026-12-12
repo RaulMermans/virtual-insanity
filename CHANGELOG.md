@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — Sprint 2
+
+- Per-mission workspace with manifests, path/symlink/size limits, and explicit workspace writes.
+- Programmatic tools: workspace_list, file_read, pdf_extract, csv_inspect, csv_query, json_query, artifact_write.
+- Verification statuses: succeeded only with independent evidence.
+- Deadline taken at mission intake and not reset; tool timeouts no longer block on executor shutdown.
+- Ollama: loopback only, no proxy, no redirects, tool schemas, structured format, unknown token usage is not treated as zero.
+- Packaged default policy for wheel installs; `VI_POLICY_PATH` honored at CLI and `run_mission`.
+- `python_execute` blocked (no validated isolation boundary).
+- PDF extraction via pypdf (BSD), not PyMuPDF.
+- License metadata remains proprietary pending owner approval.
+
 ## 0.1.0 — Sprint 1
 
 - Bounded LangGraph agent graph with authorize-before-execute.

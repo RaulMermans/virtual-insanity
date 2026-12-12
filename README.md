@@ -4,7 +4,7 @@
 
 Virtual Insanity is a local-first, open-source Hybrid Computer Use Engine. It is being built so AI agents can operate digital environments through three complementary modalities: programmatic tools, structured browser control, and visual desktop interaction.
 
-This repository is **not** a computer-use agent. Sprint 1 adds a bounded LangGraph planner that can call a small set of authorized, read-only tools through a local or scripted model provider.
+This repository is **not** a computer-use agent. Sprint 2 adds isolated workspaces and allowlisted programmatic tools (files, CSV, JSON, PDF, artifacts) on the same LangGraph runtime. Sandboxed Python execution is **not** implemented.
 
 ## Problem
 
@@ -14,7 +14,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 | Modality | Intent | Sprint 1 |
 | --- | --- | --- |
-| `programmatic` | Allowlisted tools | Four read-only tools, authorized before execute |
+| `programmatic` | Allowlisted tools | Synthetic tools plus workspace file/CSV/JSON/PDF/artifact tools |
 | `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |
 | `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
 
@@ -22,7 +22,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Current status
 
-**Bounded LangGraph agent with scripted and local Ollama providers; not a computer-use agent.**
+**Bounded LangGraph programmatic agent with isolated workspaces; not a computer-use agent.**
 
 Implemented:
 
@@ -31,6 +31,7 @@ Implemented:
 - `vi-agent` CLI (`doctor`, dry-run, live `--provider` / `--model`)
 - Scripted provider (tests) and local Ollama provider
 - Calculator, synthetic lookup, text transform, synthetic task inspect
+- Workspace file tools; `python_execute` blocked
 
 Not implemented: browser/desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
@@ -68,6 +69,19 @@ uv run vi-agent run "Calculate 17 times 34" \
 
 Live runs without `--provider` are rejected.
 
+Workspace example:
+
+```bash
+uv run vi-agent run "Analyse the supplied sales data" \
+  --provider ollama \
+  --model hf-qwen3-0.6b-bf16:50968a4 \
+  --input ./examples/fixtures/sales.csv \
+  --output-dir ./mission-output \
+  --json
+```
+
+`--output-dir` is explicit workspace-write consent. It does not enable shell or host filesystem access.
+
 Programmatic dry-run equivalent: `examples/hello_mission.py`.
 
 ## Development
@@ -100,8 +114,8 @@ Do not install Git hooks globally unless you choose to run `pre-commit install`.
 ## Roadmap (provisional)
 
 0. Project foundations
-1. Agent core (this sprint)
-2. Programmatic execution
+1. Agent core
+2. Programmatic execution (this sprint)
 3. Browser execution
 4. GAIA evaluation and Hugging Face release
 5. Visual computer use

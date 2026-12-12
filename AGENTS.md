@@ -18,7 +18,9 @@ Before changing code, read the relevant files in `docs/` (`STATUS.md`, `ARCHITEC
 | `src/virtual_insanity/execution/` | Authorization policy and adapter boundary |
 | `src/virtual_insanity/observability/` | Local trace events and JSONL sink |
 | `src/virtual_insanity/models/` | Provider contract: scripted + local Ollama |
-| `src/virtual_insanity/tools/` | Allowlisted read-only programmatic tools |
+| `src/virtual_insanity/tools/` | Allowlisted programmatic tools |
+| `src/virtual_insanity/workspace.py` | Per-mission isolation |
+| `src/virtual_insanity/core/verification.py` | Independent mission checks |
 | `src/virtual_insanity/cli.py` | `vi-agent` |
 | `policies/` | Version-controlled defaults |
 | `tests/` | Unit, integration, security |
@@ -32,6 +34,8 @@ LangGraph owns orchestration. Dry-run uses the smoke `StateGraph`. Live runs use
 Deterministic code owns validation, authorization, budgets, state transitions, and termination.
 
 > Models propose actions. The runtime validates and authorizes them.
+>
+> A nonempty model answer is not a verified success. `python_execute` stays unavailable until process isolation is tested. Do not use AGPL PDF libraries in this Apache-pending tree.
 
 ## Coding conventions
 

@@ -145,6 +145,45 @@ def run_doctor_checks() -> list[DoctorCheck]:
         checks.append(DoctorCheck("model_provider", True, False, detail))
     except ConfigurationError as exc:
         checks.append(DoctorCheck("model_provider", False, False, str(exc)))
+    try:
+        from virtual_insanity.execution.policy import load_policy
+
+        policy = load_policy(settings.resolved_policy_path())
+        checks.append(
+            DoctorCheck(
+                "policy",
+                True,
+                True,
+                f"path={settings.resolved_policy_path()} write={policy.allow_workspace_write}",
+            )
+        )
+    except Exception as exc:
+        checks.append(DoctorCheck("policy", False, True, str(exc)))
+    try:
+        from virtual_insanity.workspace import WorkspaceLimits, create_workspace
+
+        workspace_probe = create_workspace(
+            "doctor01",
+            settings.resolved_data_dir(),
+            [],
+            limits=WorkspaceLimits(**settings.workspace_limits()),
+        )
+        checks.append(
+            DoctorCheck("workspace", True, True, f"ready id={workspace_probe.mission_id}")
+        )
+    except Exception as exc:
+        checks.append(DoctorCheck("workspace", False, True, str(exc)))
+    from virtual_insanity.sandbox import inspect_sandbox
+
+    sandbox = inspect_sandbox()
+    checks.append(
+        DoctorCheck(
+            "python_execute",
+            True,
+            False,
+            f"{sandbox['python_execute']}: {sandbox['reason']}",
+        )
+    )
     return checks
 
 
@@ -179,25 +218,38 @@ def run(
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
     max_steps: Annotated[int, typer.Option("--max-steps", min=1, max=32)] = 8,
     timeout: Annotated[float, typer.Option("--timeout", min=0.1, max=300.0)] = 30.0,
+    max_tokens: Annotated[int, typer.Option("--max-tokens", min=1, max=200000)] = 32768,
     provider_name: Annotated[
         str | None,
         typer.Option("--provider", help="Model provider: scripted or ollama. Required live."),
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="Provider model identity")] = None,
+    inputs: Annotated[
+        list[str] | None,
+        typer.Option("--input", help="Explicit input file copied into the mission workspace"),
+    ] = None,
+    output_dir: Annotated[
+        str | None,
+        typer.Option("--output-dir", help="Export verified artifacts; enables workspace write"),
+    ] = None,
 ) -> None:
     """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
     apply_external_telemetry_restrictions()
     settings = load_settings()
     try:
-        request = parse_mission_request(
-            {
-                "objective": objective,
-                "dry_run": dry_run,
-                "max_steps": max_steps,
-                "timeout_seconds": timeout,
-            }
-        )
+        payload: dict[str, Any] = {
+            "objective": objective,
+            "dry_run": dry_run,
+            "max_steps": max_steps,
+            "timeout_seconds": timeout,
+            "max_tokens": max_tokens,
+            "input_paths": list(inputs or []),
+        }
+        if output_dir:
+            payload["output_dir"] = output_dir
+            payload["workspace_write"] = True
+        request = parse_mission_request(payload)
     except MissionValidationError as exc:
         _fail(str(exc), json_output=json_output, code=exc.code)
         return
@@ -224,7 +276,10 @@ def run(
             _fail(str(exc), json_output=json_output, code=exc.code)
             return
     try:
-        result = run_mission(request, sink, provider=provider)
+        from virtual_insanity.execution.policy import load_policy
+
+        policy = load_policy(settings.resolved_policy_path())
+        result = run_mission(request, sink, provider=provider, policy=policy)
     except TraceStorageError as exc:
         _fail(str(exc), json_output=json_output, code=exc.code)
         return

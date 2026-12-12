@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     policy_path: Path | None = None
     provider_timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     allow_cloud_inference: bool = False
+    max_workspace_files: int = Field(default=32, ge=1, le=256)
+    max_file_bytes: int = Field(default=2_000_000, ge=1)
+    max_workspace_bytes: int = Field(default=8_000_000, ge=1)
+    max_artifact_count: int = Field(default=8, ge=1, le=64)
+    max_output_bytes: int = Field(default=1_000_000, ge=1)
 
     @field_validator(
         "data_dir",
@@ -102,6 +107,15 @@ class Settings(BaseSettings):
 
     def resolved_policy_path(self) -> Path:
         return self.policy_path if self.policy_path is not None else default_policy_path()
+
+    def workspace_limits(self) -> dict[str, int]:
+        return {
+            "max_file_count": self.max_workspace_files,
+            "max_file_bytes": self.max_file_bytes,
+            "max_workspace_bytes": self.max_workspace_bytes,
+            "max_artifact_count": self.max_artifact_count,
+            "max_output_bytes": self.max_output_bytes,
+        }
 
     def apply_privacy_defaults(self) -> None:
         apply_external_telemetry_restrictions()

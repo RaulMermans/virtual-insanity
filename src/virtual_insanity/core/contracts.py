@@ -1,4 +1,4 @@
-"""External validation contracts for missions and future execution adapters."""
+"""External validation contracts for missions and execution adapters."""
 
 from __future__ import annotations
 
@@ -16,10 +16,11 @@ RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
 SAFE_METADATA_KEYS = frozenset({"source", "label", "task_id", "suite"})
 MAX_OBJECTIVE_LENGTH = 8_192
 MAX_METADATA_VALUE_LENGTH = 128
+MAX_INPUT_PATHS = 32
 
 
 class ExecutionMode(StrEnum):
-    """Stable identifiers for future adapters. None are implemented in Sprint 0."""
+    """Stable identifiers for adapters. Browser/visual are not implemented."""
 
     PROGRAMMATIC = "programmatic"
     BROWSER = "browser"
@@ -29,9 +30,19 @@ class ExecutionMode(StrEnum):
 class TerminalStatus(StrEnum):
     DRY_RUN_COMPLETED = "dry_run_completed"
     SUCCEEDED = "succeeded"
+    COMPLETED = "completed"
     FAILED = "failed"
     REJECTED = "rejected"
     BLOCKED = "blocked"
+
+
+class VerificationStatus(StrEnum):
+    NOT_APPLICABLE = "not_applicable"
+    UNVERIFIED = "unverified"
+    VERIFIED = "verified"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    UNVERIFIABLE = "unverifiable"
+    UNSUPPORTED = "unsupported"
 
 
 class PermissionClass(StrEnum):
@@ -61,9 +72,12 @@ class MissionRequest(BaseModel):
     timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     max_model_calls: int = Field(default=8, ge=1, le=32)
     max_tool_calls: int = Field(default=8, ge=1, le=32)
-    max_tokens: int = Field(default=8192, ge=1, le=200_000)
+    max_tokens: int = Field(default=32_768, ge=1, le=200_000)
     metadata: dict[str, str] = Field(default_factory=dict)
     dry_run: bool = True
+    input_paths: list[str] = Field(default_factory=list)
+    output_dir: str | None = None
+    workspace_write: bool = False
 
     @field_validator("objective")
     @classmethod
@@ -95,10 +109,25 @@ class MissionRequest(BaseModel):
                 raise ValueError("metadata must not contain secret-like values")
         return value
 
+    @field_validator("input_paths")
+    @classmethod
+    def input_paths_bounded(cls, value: list[str]) -> list[str]:
+        if len(value) > MAX_INPUT_PATHS:
+            raise ValueError(f"at most {MAX_INPUT_PATHS} input files")
+        cleaned: list[str] = []
+        for item in value:
+            text = item.strip()
+            if not text or "\x00" in text:
+                raise ValueError("input path is empty or invalid")
+            cleaned.append(text)
+        return cleaned
+
     @model_validator(mode="after")
     def assign_run_id(self) -> Self:
         if self.run_id is None:
             object.__setattr__(self, "run_id", str(uuid.uuid4()))
+        if self.output_dir:
+            object.__setattr__(self, "workspace_write", True)
         return self
 
     def require_run_id(self) -> str:
@@ -114,6 +143,16 @@ class MissionError(BaseModel):
     message: str
 
 
+class ArtifactRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    artifact_id: str
+    relative_path: str
+    content_type: str
+    size_bytes: int = Field(ge=0)
+    sha256: str
+
+
 class MissionResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -126,6 +165,9 @@ class MissionResult(BaseModel):
     completed_at: datetime
     duration_ms: float = Field(ge=0)
     dry_run: bool
+    verification_status: VerificationStatus = VerificationStatus.NOT_APPLICABLE
+    artifacts: list[ArtifactRef] = Field(default_factory=list)
+    workspace_id: str | None = None
 
     @model_validator(mode="after")
     def dry_run_status_consistency(self) -> Self:
@@ -133,11 +175,16 @@ class MissionResult(BaseModel):
             raise ValueError("dry-run completion must not use succeeded")
         if not self.dry_run and self.status == TerminalStatus.DRY_RUN_COMPLETED:
             raise ValueError("live execution must not use dry_run_completed")
+        if self.status == TerminalStatus.SUCCEEDED and self.verification_status not in {
+            VerificationStatus.VERIFIED,
+            VerificationStatus.NOT_APPLICABLE,
+        }:
+            raise ValueError("succeeded requires verified evidence")
         return self
 
 
 class ActionRequest(BaseModel):
-    """Future adapter intake. Sprint 0 only validates and rejects execution."""
+    """Adapter intake. Permission labels never escalate past the trusted registry."""
 
     model_config = ConfigDict(extra="forbid")
 

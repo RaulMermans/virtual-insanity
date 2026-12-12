@@ -8,13 +8,37 @@ import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
+from virtual_insanity.tools.io import (
+    ArtifactWriteInput,
+    ArtifactWriteOutput,
+    CsvInspectInput,
+    CsvInspectOutput,
+    CsvQueryInput,
+    CsvQueryOutput,
+    EmptyInput,
+    FileReadInput,
+    FileReadOutput,
+    JsonQueryInput,
+    JsonQueryOutput,
+    ListOutput,
+    PdfInput,
+    PdfOutput,
+    ToolContext,
+    artifact_write_handler,
+    csv_inspect_handler,
+    csv_query_handler,
+    file_read_handler,
+    json_query_handler,
+    pdf_extract_handler,
+    workspace_list_handler,
+)
 
 SYNTHETIC_DATASETS: dict[str, dict[str, dict[str, object]]] = {
     "cities": {
@@ -42,6 +66,8 @@ _BIN_OPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Mod: operator.mod,
     ast.FloorDiv: operator.floordiv,
 }
+
+Handler = Callable[..., dict[str, Any]]
 
 
 class CalculatorInput(BaseModel):
@@ -99,8 +125,27 @@ class ToolSpec:
     timeout_seconds: float
     input_schema: type[BaseModel]
     output_schema: type[BaseModel]
-    handler: Callable[[BaseModel], dict[str, Any]]
+    handler: Handler
     recoverable: bool = True
+    needs_workspace: bool = False
+    error_taxonomy: tuple[str, ...] = ("tool_error", "tool_timeout", "invalid_tool_arguments")
+    resource_limits: dict[str, int] = field(default_factory=dict)
+    trace_behavior: str = "metadata_only"
+
+    def model_tool_card(self) -> dict[str, Any]:
+        schema = self.input_schema.model_json_schema()
+        properties = {
+            key: (value.get("type") or value.get("anyOf") or "object")
+            for key, value in schema.get("properties", {}).items()
+        }
+        return {
+            "tool_id": self.tool_id,
+            "description": self.description,
+            "modality": self.modality.value,
+            "permission": self.permission.value,
+            "properties": properties,
+            "required": schema.get("required", []),
+        }
 
 
 def _eval_arithmetic(node: ast.AST) -> float:
@@ -179,12 +224,15 @@ def inspect_handler(payload: BaseModel) -> dict[str, Any]:
 
 
 def get_registry() -> dict[str, ToolSpec]:
+    programmatic = ExecutionMode.PROGRAMMATIC
+    read = PermissionClass.READ_ONLY
+    write = PermissionClass.WRITE
     return {
         "calculator": ToolSpec(
             tool_id="calculator",
             description="Evaluate a deterministic arithmetic expression.",
-            permission=PermissionClass.READ_ONLY,
-            modality=ExecutionMode.PROGRAMMATIC,
+            permission=read,
+            modality=programmatic,
             timeout_seconds=1.0,
             input_schema=CalculatorInput,
             output_schema=CalculatorOutput,
@@ -193,8 +241,8 @@ def get_registry() -> dict[str, ToolSpec]:
         "dataset_lookup": ToolSpec(
             tool_id="dataset_lookup",
             description="Look up a record in the synthetic cities dataset.",
-            permission=PermissionClass.READ_ONLY,
-            modality=ExecutionMode.PROGRAMMATIC,
+            permission=read,
+            modality=programmatic,
             timeout_seconds=1.0,
             input_schema=LookupInput,
             output_schema=LookupOutput,
@@ -203,8 +251,8 @@ def get_registry() -> dict[str, ToolSpec]:
         "text_transform": ToolSpec(
             tool_id="text_transform",
             description="Transform or extract from a short text string.",
-            permission=PermissionClass.READ_ONLY,
-            modality=ExecutionMode.PROGRAMMATIC,
+            permission=read,
+            modality=programmatic,
             timeout_seconds=1.0,
             input_schema=TextInput,
             output_schema=TextOutput,
@@ -213,30 +261,123 @@ def get_registry() -> dict[str, ToolSpec]:
         "inspect_task_data": ToolSpec(
             tool_id="inspect_task_data",
             description="Read explicitly provided synthetic task data.",
-            permission=PermissionClass.READ_ONLY,
-            modality=ExecutionMode.PROGRAMMATIC,
+            permission=read,
+            modality=programmatic,
             timeout_seconds=1.0,
             input_schema=InspectInput,
             output_schema=InspectOutput,
             handler=inspect_handler,
         ),
+        "workspace_list": ToolSpec(
+            tool_id="workspace_list",
+            description="List workspace files by safe file_id. No absolute paths.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=1.0,
+            input_schema=EmptyInput,
+            output_schema=ListOutput,
+            handler=workspace_list_handler,
+            needs_workspace=True,
+        ),
+        "file_read": ToolSpec(
+            tool_id="file_read",
+            description="Read a bounded slice of a workspace text file by file_id.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=2.0,
+            input_schema=FileReadInput,
+            output_schema=FileReadOutput,
+            handler=file_read_handler,
+            needs_workspace=True,
+            resource_limits={"max_chars": 8000},
+        ),
+        "pdf_extract": ToolSpec(
+            tool_id="pdf_extract",
+            description="Extract bounded text from a workspace PDF by file_id.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=5.0,
+            input_schema=PdfInput,
+            output_schema=PdfOutput,
+            handler=pdf_extract_handler,
+            needs_workspace=True,
+        ),
+        "csv_inspect": ToolSpec(
+            tool_id="csv_inspect",
+            description="Inspect CSV columns, row count, and a small sample.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=3.0,
+            input_schema=CsvInspectInput,
+            output_schema=CsvInspectOutput,
+            handler=csv_inspect_handler,
+            needs_workspace=True,
+        ),
+        "csv_query": ToolSpec(
+            tool_id="csv_query",
+            description="Bounded CSV select/filter/aggregate. Not SQL.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=3.0,
+            input_schema=CsvQueryInput,
+            output_schema=CsvQueryOutput,
+            handler=csv_query_handler,
+            needs_workspace=True,
+        ),
+        "json_query": ToolSpec(
+            tool_id="json_query",
+            description="Read a dotted JSON path from a workspace JSON file.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=2.0,
+            input_schema=JsonQueryInput,
+            output_schema=JsonQueryOutput,
+            handler=json_query_handler,
+            needs_workspace=True,
+        ),
+        "artifact_write": ToolSpec(
+            tool_id="artifact_write",
+            description="Write a workspace artifact under artifacts/. Requires workspace write.",
+            permission=write,
+            modality=programmatic,
+            timeout_seconds=2.0,
+            input_schema=ArtifactWriteInput,
+            output_schema=ArtifactWriteOutput,
+            handler=artifact_write_handler,
+            needs_workspace=True,
+        ),
     }
 
 
+def tool_cards() -> list[dict[str, Any]]:
+    return [spec.model_tool_card() for spec in get_registry().values()]
+
+
 def execute_tool(
-    spec: ToolSpec, arguments: dict[str, Any], *, timeout_seconds: float
+    spec: ToolSpec,
+    arguments: dict[str, Any],
+    *,
+    timeout_seconds: float,
+    context: ToolContext | None = None,
 ) -> dict[str, Any]:
     try:
         payload = spec.input_schema.model_validate(arguments)
     except Exception as exc:
         raise ToolError("invalid tool arguments", code="invalid_tool_arguments") from exc
     timeout = min(spec.timeout_seconds, timeout_seconds)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(spec.handler, payload)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vi-tool")
+    try:
+        if spec.needs_workspace:
+            future = pool.submit(spec.handler, payload, context)
+        else:
+            future = pool.submit(spec.handler, payload)
         try:
             result = future.result(timeout=timeout)
         except FutureTimeoutError as exc:
             raise ToolError("tool timed out", code="tool_timeout", recoverable=True) from exc
+    finally:
+        # shortcut: worker thread may still run until it returns; do not wait here.
+        pool.shutdown(wait=False, cancel_futures=True)
     try:
         return spec.output_schema.model_validate(result).model_dump()
     except Exception as exc:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -13,11 +14,14 @@ from langgraph.graph.state import CompiledStateGraph
 
 from virtual_insanity.core.contracts import (
     ActionRequest,
+    ArtifactRef,
+    ExecutionMode,
     MissionError,
     MissionRequest,
     MissionResult,
     PermissionClass,
     TerminalStatus,
+    VerificationStatus,
 )
 from virtual_insanity.core.errors import (
     AuthorizationError,
@@ -28,15 +32,26 @@ from virtual_insanity.core.errors import (
     TraceStorageError,
     UnsupportedExecutionError,
     VirtualInsanityError,
+    WorkspaceError,
+    canonical_error_class,
 )
 from virtual_insanity.core.limits import bounded_timeout, deadline_monotonic, ensure_deadline
 from virtual_insanity.core.state import GraphState
+from virtual_insanity.core.verification import bounded_observations, verify_finish
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
 from virtual_insanity.models.base import ModelProvider, ModelRequest
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
-from virtual_insanity.tools.registry import execute_tool, get_registry
+from virtual_insanity.tools.io import ToolContext
+from virtual_insanity.tools.registry import execute_tool, get_registry, tool_cards
+from virtual_insanity.workspace import (
+    Workspace,
+    WorkspaceLimits,
+    create_workspace,
+    export_artifacts,
+    verify_artifacts,
+)
 
 INIT_NODE = "initialize"
 REASON_NODE = "reason"
@@ -85,7 +100,20 @@ def _policy(config: RunnableConfig) -> ExecutionPolicy:
     return cast(ExecutionPolicy, policy) if policy is not None else load_policy()
 
 
+def _workspace(config: RunnableConfig) -> Workspace | None:
+    configurable = config.get("configurable") or {}
+    workspace = configurable.get("workspace")
+    return cast(Workspace, workspace) if workspace is not None else None
+
+
+def _write_allowed(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    return bool(configurable.get("workspace_write"))
+
+
 def _emit(config: RunnableConfig, **kwargs: Any) -> None:
+    if "error_class" in kwargs:
+        kwargs["error_class"] = canonical_error_class(kwargs.get("error_class"))
     _sink(config).emit(TraceEvent(**kwargs))
 
 
@@ -100,12 +128,17 @@ def _fail(
         "continue_loop": False,
         "error": {"code": code, "message": message},
         "last_error_class": code,
+        "verification_status": VerificationStatus.UNVERIFIED.value,
     }
 
 
 def _fingerprint(tool_id: str, arguments: dict[str, Any]) -> str:
     blob = json.dumps({"tool_id": tool_id, "arguments": arguments}, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _trace_tool_id(tool_id: str) -> str:
+    return tool_id if tool_id in get_registry() else "unregistered_tool"
 
 
 def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
@@ -126,6 +159,10 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         )
     provider = _provider(config)
     identity = provider.describe()
+    workspace = _workspace(config)
+    capabilities = ["programmatic_read"]
+    if _write_allowed(config):
+        capabilities.append("workspace_write")
     _emit(
         config,
         run_id=run_id,
@@ -134,6 +171,7 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         node_id=INIT_NODE,
         provider=identity.provider,
         model_id=identity.model_id,
+        workspace_id=workspace.mission_id if workspace else None,
     )
     return {
         "started_at": _now().isoformat(),
@@ -142,6 +180,7 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "model_calls": 0,
         "tool_calls": 0,
         "tokens_used": 0,
+        "tokens_usage_known": True,
         "observations": [],
         "recovery_counts": {},
         "last_fingerprint": None,
@@ -153,7 +192,14 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "unsupported": False,
         "provider_name": identity.provider,
         "model_id": identity.model_id,
-        "deadline_monotonic": deadline_monotonic(float(state["timeout_seconds"])),
+        "workspace_id": workspace.mission_id if workspace else None,
+        "authorized_capabilities": capabilities,
+        "artifacts": [],
+        "verification_evidence": [],
+        "verification_status": VerificationStatus.UNVERIFIED.value,
+        "workspace_write": _write_allowed(config),
+        "execution_complete": False,
+        "answer_generated": False,
     }
 
 
@@ -167,6 +213,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             raise BudgetExceededError("token budget exhausted")
         if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
             raise BudgetExceededError("step budget exhausted")
+        remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
         _emit(
             config,
             run_id=run_id,
@@ -175,6 +222,10 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             node_id=REASON_NODE,
             provider=state.get("provider_name"),
             model_id=state.get("model_id"),
+            budget_name="tokens",
+            budget_used=int(state.get("tokens_used", 0)),
+            budget_limit=int(state["max_tokens"]),
+            budget_usage_known=bool(state.get("tokens_usage_known", True)),
         )
         provider = _provider(config)
         timeout = bounded_timeout(remaining, float(state["deadline_monotonic"]))
@@ -184,15 +235,22 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 objective=state["objective"],
                 timeout_seconds=timeout,
                 tool_ids=sorted(get_registry()),
-                observations=list(state.get("observations") or []),
+                tools=tool_cards(),
+                observations=bounded_observations(list(state.get("observations") or [])),
                 last_error_class=state.get("last_error_class"),
+                max_output_tokens=min(1024, remaining_tokens),
+                remaining_tokens=remaining_tokens,
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
-        tokens = completion.prompt_tokens + completion.completion_tokens
-        used_tokens = int(state.get("tokens_used", 0)) + tokens
-        if used_tokens > int(state["max_tokens"]):
-            raise BudgetExceededError("token budget exhausted")
+        used_tokens = int(state.get("tokens_used", 0))
+        usage_known = bool(state.get("tokens_usage_known", True))
+        if completion.usage_known and completion.prompt_tokens is not None:
+            used_tokens += completion.prompt_tokens + int(completion.completion_tokens or 0)
+            if used_tokens > int(state["max_tokens"]):
+                raise BudgetExceededError("token budget exhausted")
+        elif not completion.usage_known:
+            usage_known = False
         proposal = completion.model_dump()
         _emit(
             config,
@@ -202,6 +260,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             node_id=REASON_NODE,
             provider=completion.provider,
             model_id=completion.model_id,
+            budget_usage_known=usage_known,
         )
         _emit(
             config,
@@ -211,6 +270,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             budget_name="tokens",
             budget_used=used_tokens,
             budget_limit=int(state["max_tokens"]),
+            budget_usage_known=usage_known,
         )
         if completion.kind == "tool":
             _emit(
@@ -218,13 +278,14 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 run_id=run_id,
                 event_type=EventType.TOOL_PROPOSED,
                 status="proposed",
-                tool_id=completion.tool_id,
+                tool_id=_trace_tool_id(str(completion.tool_id or "")),
             )
         return {
             "proposal": proposal,
             "model_calls": int(state.get("model_calls", 0)) + 1,
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
             "tokens_used": used_tokens,
+            "tokens_usage_known": usage_known,
             "authorized": False,
             "status": "reasoned",
             "continue_loop": True,
@@ -293,7 +354,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             run_id=run_id,
             event_type=EventType.AUTH_DECISION,
             status="denied",
-            tool_id=tool_id or None,
+            tool_id="unregistered_tool",
             decision="deny",
             error_class="unknown_tool",
         )
@@ -310,15 +371,21 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             requested = PermissionClass(requested_raw)
         except ValueError:
             requested = PermissionClass.EXTERNAL_SIDE_EFFECT
+    action_id = f"act-{int(state.get('tool_calls', 0)) + 1:04d}"
     action = ActionRequest(
-        action_id=f"{run_id}-{state.get('tool_calls', 0)}",
+        action_id=action_id,
         modality=spec.modality,
         tool_id=spec.tool_id,
-        arguments={},
+        arguments=arguments,
         permission=requested,
     )
     try:
-        authorize_action(action, _policy(config), registry=registry)
+        authorize_action(
+            action,
+            _policy(config),
+            registry=registry,
+            workspace_write=_write_allowed(config),
+        )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
             config,
@@ -326,6 +393,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             event_type=EventType.AUTH_DECISION,
             status="denied",
             tool_id=spec.tool_id,
+            action_id=action_id,
             decision="deny",
             error_class=type(exc).__name__,
         )
@@ -344,7 +412,9 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         event_type=EventType.AUTH_DECISION,
         status="authorized",
         tool_id=spec.tool_id,
+        action_id=action_id,
         decision="allow",
+        modality=spec.modality.value,
     )
     return {
         "authorized": True,
@@ -374,26 +444,56 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
         raw_args = proposal.get("arguments")
         arguments: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
         spec = get_registry()[tool_id]
+        action_id = f"act-{int(state.get('tool_calls', 0)) + 1:04d}"
         _emit(
             config,
             run_id=run_id,
             event_type=EventType.TOOL_STARTED,
             status="started",
             tool_id=tool_id,
+            action_id=action_id,
+            modality=spec.modality.value,
         )
         timeout = bounded_timeout(spec.timeout_seconds, float(state["deadline_monotonic"]))
-        output = execute_tool(spec, arguments, timeout_seconds=min(timeout, remaining))
+        output = execute_tool(
+            spec,
+            arguments,
+            timeout_seconds=min(timeout, remaining),
+            context=ToolContext(_workspace(config), write_allowed=_write_allowed(config)),
+        )
         _emit(
             config,
             run_id=run_id,
             event_type=EventType.TOOL_COMPLETED,
             status="completed",
             tool_id=tool_id,
+            action_id=action_id,
+            duration_ms=None,
+            modality=spec.modality.value,
         )
-        observation = {"tool_id": tool_id, "ok": True, "output": output}
+        observation = {"tool_id": tool_id, "ok": True, "output": output, "action_id": action_id}
+        artifacts = list(state.get("artifacts") or [])
+        if tool_id == "artifact_write":
+            artifacts.append(
+                {
+                    "artifact_id": output.get("artifact_id"),
+                    "relative_path": output.get("relative_path"),
+                    "content_type": output.get("content_type"),
+                    "size_bytes": output.get("size_bytes"),
+                    "sha256": output.get("sha256"),
+                }
+            )
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.ARTIFACT_CREATED,
+                status="created",
+                artifact_id=str(output.get("artifact_id")),
+            )
         return {
             "last_observation": observation,
             "tool_calls": int(state.get("tool_calls", 0)) + 1,
+            "artifacts": artifacts,
             "status": "executed",
             "continue_loop": True,
             "error": None,
@@ -405,7 +505,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             run_id=run_id,
             event_type=EventType.TOOL_FAILED,
             status="failed",
-            tool_id=tool_id or None,
+            tool_id=_trace_tool_id(tool_id) if tool_id else None,
             error_class=type(exc).__name__,
         )
         return {
@@ -431,7 +531,9 @@ def observe(state: GraphState, config: RunnableConfig) -> GraphState:
         event_type=EventType.NODE_COMPLETED,
         status="completed",
         node_id=OBSERVE_NODE,
-        tool_id=str(observation.get("tool_id")) if observation.get("tool_id") else None,
+        tool_id=_trace_tool_id(str(observation.get("tool_id")))
+        if observation.get("tool_id")
+        else None,
     )
     failed = observation.get("ok") is False
     return {
@@ -439,6 +541,7 @@ def observe(state: GraphState, config: RunnableConfig) -> GraphState:
         "status": "observed",
         "continue_loop": True,
         "last_error_class": str(observation.get("error_class")) if failed else None,
+        "execution_complete": True,
     }
 
 
@@ -455,39 +558,52 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
     if proposal.get("kind") == "finish":
         unsupported = bool(proposal.get("unsupported"))
         answer = proposal.get("answer")
-        answer_ok = isinstance(answer, str) and bool(answer.strip())
-        outcome = "rejected" if unsupported or not answer_ok else "passed"
-        status = (
-            TerminalStatus.REJECTED.value
-            if outcome == "rejected"
-            else TerminalStatus.SUCCEEDED.value
+        artifacts = list(state.get("artifacts") or [])
+        workspace = _workspace(config)
+        artifacts_ok: bool | None = None
+        if artifacts:
+            artifacts_ok = workspace is not None and verify_artifacts(workspace, artifacts)
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.ARTIFACT_VERIFIED,
+                status="verified" if artifacts_ok else "failed",
+            )
+        status, vstatus, code, output, evidence = verify_finish(
+            answer=answer if isinstance(answer, str) else None,
+            unsupported=unsupported,
+            observations=list(state.get("observations") or []),
+            artifacts=artifacts,
+            artifacts_ok=artifacts_ok,
         )
         _emit(
             config,
             run_id=run_id,
             event_type=EventType.VERIFY,
-            status=outcome,
-            verify_outcome=outcome,
+            status=vstatus.value,
+            verify_outcome=vstatus.value,
+            verification_status=vstatus.value,
         )
-        if outcome == "passed" and isinstance(answer, str):
-            output = {"answer": answer.strip()}
-        else:
-            output = {}
+        error = None
+        if code is not None:
+            error = {"code": code, "message": str(output.get("message") or code)}
+        if status is TerminalStatus.COMPLETED and vstatus is VerificationStatus.UNVERIFIABLE:
+            error = {
+                "code": "unverifiable",
+                "message": "objective cannot be deterministically verified",
+            }
         return {
-            "verify_outcome": outcome,
+            "verify_outcome": vstatus.value,
+            "verification_status": vstatus.value,
+            "verification_evidence": evidence,
             "finish_answer": answer if isinstance(answer, str) else None,
             "unsupported": unsupported,
             "continue_loop": False,
-            "status": status,
-            "output": output
-            if outcome == "passed"
-            else {"message": "objective unsupported or unverified"},
-            "error": None
-            if outcome == "passed"
-            else {
-                "code": "unsupported_or_unverified",
-                "message": "mission was not verified as complete",
-            },
+            "status": status.value,
+            "output": output,
+            "error": error,
+            "answer_generated": isinstance(answer, str) and bool(str(answer).strip()),
+            "execution_complete": True,
         }
     if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
         return _fail(state, "budget_exceeded", "step budget exhausted")
@@ -519,7 +635,8 @@ def recover(state: GraphState, config: RunnableConfig) -> GraphState:
         event_type=EventType.RECOVERY,
         status="attempted",
         recovery_attempt=attempt,
-        error_class=code,
+        error_class=canonical_error_class(code),
+        failure_class=canonical_error_class(code),
     )
     if attempt > MAX_RECOVERY_ATTEMPTS:
         return {
@@ -557,6 +674,7 @@ def finalize(state: GraphState, config: RunnableConfig) -> GraphState:
         event_type=EventType.NODE_COMPLETED,
         status="completed",
         node_id=FINALIZE_NODE,
+        verification_status=state.get("verification_status"),
     )
     return {"completed_at": completed.isoformat(), "status": status, "continue_loop": False}
 
@@ -623,6 +741,17 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
         status = TerminalStatus.FAILED
     error_payload = state.get("error")
     error = MissionError.model_validate(error_payload) if error_payload else None
+    raw_verify = state.get("verification_status") or VerificationStatus.UNVERIFIED.value
+    try:
+        verification = VerificationStatus(raw_verify)
+    except ValueError:
+        verification = VerificationStatus.UNVERIFIED
+    artifacts = []
+    for item in state.get("artifacts") or []:
+        try:
+            artifacts.append(ArtifactRef.model_validate(item))
+        except Exception:
+            continue
     return MissionResult(
         run_id=request.require_run_id(),
         status=status,
@@ -633,6 +762,9 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
         completed_at=completed,
         duration_ms=max(0.0, (completed - started).total_seconds() * 1000),
         dry_run=request.dry_run,
+        verification_status=verification,
+        artifacts=artifacts,
+        workspace_id=state.get("workspace_id"),
     )
 
 
@@ -642,11 +774,69 @@ def run_agent_mission(
     *,
     provider: ModelProvider,
     policy: ExecutionPolicy | None = None,
+    data_dir: Path | None = None,
+    workspace_limits: WorkspaceLimits | None = None,
 ) -> MissionResult:
     apply_external_telemetry_restrictions()
     run_id = request.require_run_id()
+    if request.execution_mode not in {None, ExecutionMode.PROGRAMMATIC}:
+        now = _now()
+        return MissionResult(
+            run_id=run_id,
+            status=TerminalStatus.BLOCKED,
+            output={},
+            error=MissionError(
+                code="unsupported_modality",
+                message="only programmatic execution is implemented",
+            ),
+            steps_executed=0,
+            started_at=now,
+            completed_at=now,
+            duration_ms=0.0,
+            dry_run=False,
+            verification_status=VerificationStatus.UNSUPPORTED,
+        )
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_VALIDATED, status="validated"))
+    resolved_policy = policy or load_policy()
+    workspace: Workspace | None = None
+    from virtual_insanity.config import load_settings
+
+    settings = load_settings()
+    root = data_dir if data_dir is not None else settings.resolved_data_dir()
+    limits = workspace_limits or WorkspaceLimits(**settings.workspace_limits())
+    try:
+        workspace = create_workspace(run_id, root, request.input_paths, limits=limits)
+        sink.emit(
+            TraceEvent(
+                run_id=run_id,
+                event_type=EventType.WORKSPACE_STARTED,
+                status="started",
+                workspace_id=workspace.mission_id,
+            )
+        )
+    except WorkspaceError as exc:
+        now = _now()
+        sink.emit(
+            TraceEvent(
+                run_id=run_id,
+                event_type=EventType.MISSION_FAILED,
+                status="failed",
+                error_class=type(exc).__name__,
+            )
+        )
+        return MissionResult(
+            run_id=run_id,
+            status=TerminalStatus.REJECTED,
+            output={},
+            error=MissionError(code=exc.code, message=str(exc)),
+            steps_executed=0,
+            started_at=now,
+            completed_at=now,
+            duration_ms=0.0,
+            dry_run=False,
+            verification_status=VerificationStatus.UNVERIFIED,
+        )
     initial: GraphState = {
         "run_id": run_id,
         "dry_run": False,
@@ -665,6 +855,7 @@ def run_agent_mission(
         "deadline_monotonic": deadline_monotonic(request.timeout_seconds),
         "observations": [],
         "recovery_counts": {},
+        "workspace_write": request.workspace_write,
     }
     compiled = compile_agent_graph()
     recursion_limit = min(request.max_steps * 8, AGENT_RECURSION_CEILING)
@@ -678,19 +869,35 @@ def run_agent_mission(
                     "configurable": {
                         "trace_sink": sink,
                         "provider": provider,
-                        "policy": policy or load_policy(),
+                        "policy": resolved_policy,
+                        "workspace": workspace,
+                        "workspace_write": request.workspace_write,
                     },
                 },
             ),
         )
         result = _result_from_state(final_state, request)
+        if request.output_dir and workspace is not None and result.artifacts:
+            export_artifacts(workspace, Path(request.output_dir))
+        if workspace is not None:
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.WORKSPACE_COMPLETED,
+                    status="completed",
+                    workspace_id=workspace.mission_id,
+                )
+            )
         sink.emit(
             TraceEvent(
                 run_id=run_id,
                 event_type=EventType.MISSION_COMPLETED
-                if result.error is None
-                else EventType.MISSION_FAILED,
+                if result.status is TerminalStatus.SUCCEEDED
+                else EventType.MISSION_FAILED
+                if result.status is TerminalStatus.FAILED
+                else EventType.MISSION_COMPLETED,
                 status=result.status.value,
+                verification_status=result.verification_status.value,
             )
         )
         return result

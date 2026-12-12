@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from virtual_insanity.core.contracts import ActionRequest, ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import (
@@ -13,7 +13,6 @@ from virtual_insanity.core.errors import (
     ConfigurationError,
     UnsupportedExecutionError,
 )
-from virtual_insanity.paths import default_policy_path
 from virtual_insanity.tools.registry import ToolSpec, get_registry
 
 _PERMISSION_RANK = {
@@ -30,12 +29,17 @@ class ExecutionPolicy(BaseModel):
     default_authority: str = "read_only"
     allow_external_side_effects: bool = False
     allow_non_dry_run: bool = False
+    allow_workspace_write: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
 
 
 def load_policy(path: Path | None = None) -> ExecutionPolicy:
-    target = path if path is not None else default_policy_path()
+    if path is None:
+        from virtual_insanity.config import load_settings
+
+        path = load_settings().resolved_policy_path()
+    target = path
     try:
         raw = yaml.safe_load(target.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -53,6 +57,7 @@ def authorize_action(
     policy: ExecutionPolicy | None = None,
     *,
     registry: dict[str, ToolSpec] | None = None,
+    workspace_write: bool = False,
 ) -> None:
     """Authorize using the policy and trusted registry, never model permission labels."""
 
@@ -74,8 +79,14 @@ def authorize_action(
         raise AuthorizationError("permission escalation denied")
     if trusted is PermissionClass.EXTERNAL_SIDE_EFFECT and not policy.allow_external_side_effects:
         raise AuthorizationError("external side effects are blocked")
-    if trusted is PermissionClass.WRITE and policy.default_authority == "read_only":
+    if trusted is PermissionClass.WRITE and (
+        not policy.allow_workspace_write or not workspace_write
+    ):
         raise AuthorizationError("write permission is blocked")
+    try:
+        spec.input_schema.model_validate(action.arguments)
+    except ValidationError as exc:
+        raise AuthorizationError("invalid tool arguments") from exc
 
 
 def require_dry_run(dry_run: bool, policy: ExecutionPolicy | None = None) -> None:
@@ -87,3 +98,7 @@ def require_dry_run(dry_run: bool, policy: ExecutionPolicy | None = None) -> Non
             "live execution is not implemented; rerun with --dry-run",
             code="live_execution_blocked",
         )
+
+
+def effective_policy(path: Path | None = None) -> ExecutionPolicy:
+    return load_policy(path)

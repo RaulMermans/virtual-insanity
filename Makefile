@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test smoke check doctor push-github push-hf push-both
+.PHONY: setup lint format typecheck test smoke check doctor eval push-github push-hf push-both
 
 HF_REPO ?= RaulMermans/virtual-insanity
 
@@ -24,12 +24,16 @@ smoke:
 doctor:
 	uv run python scripts/doctor.py
 
+eval:
+	uv run python evals/run_programmatic.py
+
 check: lint
 	uv run ruff format --check .
 	uv run mypy src
 	uv run pytest -q
 	uv run vi-agent doctor
 	uv run vi-agent run "Hello World" --dry-run
+	uv run python evals/run_programmatic.py
 
 push-github:
 	git push origin HEAD

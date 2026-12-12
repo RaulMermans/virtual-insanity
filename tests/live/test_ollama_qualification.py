@@ -32,9 +32,12 @@ def test_live_ollama_calculator_qualification() -> None:
     # Live competence is reported, never assumed from mocks.
     assert result.status in {
         TerminalStatus.SUCCEEDED,
+        TerminalStatus.COMPLETED,
         TerminalStatus.FAILED,
         TerminalStatus.REJECTED,
         TerminalStatus.BLOCKED,
     }
-    if result.status == TerminalStatus.SUCCEEDED:
+    if result.status is TerminalStatus.SUCCEEDED:
+        assert result.verification_status.value == "verified"
         assert "578" in str(result.output.get("answer"))
+    # Incorrect or unverified completion is not a competence pass.

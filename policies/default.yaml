@@ -2,6 +2,7 @@ version: 1
 default_authority: read_only
 allow_external_side_effects: false
 allow_non_dry_run: true
+allow_workspace_write: true
 supported_modalities:
   - programmatic
 supported_tools:
@@ -9,3 +10,10 @@ supported_tools:
   - dataset_lookup
   - text_transform
   - inspect_task_data
+  - workspace_list
+  - file_read
+  - pdf_extract
+  - csv_inspect
+  - csv_query
+  - json_query
+  - artifact_write

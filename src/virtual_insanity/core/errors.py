@@ -2,6 +2,64 @@
 
 from __future__ import annotations
 
+CANONICAL_ERROR_CLASSES = frozenset(
+    {
+        "virtual_insanity_error",
+        "mission_validation_error",
+        "authorization_error",
+        "unsupported_execution",
+        "configuration_error",
+        "trace_storage_error",
+        "budget_exceeded",
+        "provider_error",
+        "provider_timeout",
+        "provider_redirect",
+        "invalid_model_response",
+        "tool_error",
+        "invalid_tool_arguments",
+        "tool_timeout",
+        "tool_div_zero",
+        "tool_invalid_expression",
+        "tool_unknown_dataset",
+        "tool_unknown_key",
+        "tool_invalid_task_id",
+        "tool_invalid_field",
+        "tool_unknown_task",
+        "tool_unknown_field",
+        "tool_invalid_output",
+        "workspace_error",
+        "workspace_path_rejected",
+        "workspace_limit",
+        "recovery_exhausted",
+        "stalled_actions",
+        "unknown_tool",
+        "insufficient_evidence",
+        "unverifiable",
+        "unsupported_or_unverified",
+        "unsupported_modality",
+        "live_execution_blocked",
+        "provider_required",
+        "classified_error",
+        "AuthorizationError",
+        "UnsupportedExecutionError",
+        "BudgetExceededError",
+        "ProviderError",
+        "InvalidModelResponseError",
+        "ToolError",
+        "WorkspaceError",
+        "TraceStorageError",
+        "unregistered_tool",
+    }
+)
+
+
+def canonical_error_class(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    if raw in CANONICAL_ERROR_CLASSES:
+        return raw
+    return "classified_error"
+
 
 class VirtualInsanityError(Exception):
     """Base error for the Virtual Insanity runtime."""
@@ -44,6 +102,10 @@ class ProviderError(VirtualInsanityError):
 
 class InvalidModelResponseError(VirtualInsanityError):
     code = "invalid_model_response"
+
+
+class WorkspaceError(VirtualInsanityError):
+    code = "workspace_error"
 
 
 class ToolError(VirtualInsanityError):

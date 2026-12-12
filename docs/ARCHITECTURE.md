@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 1)
+## Current (Sprint 2)
 
 ```mermaid
 flowchart TD
@@ -10,7 +10,8 @@ flowchart TD
     D --> D1[initialize]
     D1 --> D2[smoke]
     D2 --> D3[finalize]
-    C -->|no| E[Agent StateGraph]
+    C -->|no| W[Workspace init]
+    W --> E[Agent StateGraph]
     E --> E1[initialize]
     E1 --> E2[reason]
     E2 -->|tool| E3[authorize]
@@ -27,35 +28,38 @@ flowchart TD
     E --> H[Local JSONL sink]
 ```
 
-Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). The model proposes structured actions; it does not invoke tools.
+Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). The model proposes structured actions; it does not invoke tools. Deterministic code owns permissions, workspace bounds, verification, and termination.
 
 ## Target
 
-Unchanged: programmatic, browser, and visual modalities with hybrid routing. Browser and visual adapters are **not** implemented.
+Unchanged: programmatic, browser, and visual modalities with hybrid routing. Browser and visual adapters are **not** implemented. This is not a computer-use agent.
 
 ## Modules
 
 | Module | Role now |
 | --- | --- |
-| `core/contracts.py` | Pydantic I/O including model/tool/token budgets |
+| `core/contracts.py` | Pydantic I/O including verification and artifacts |
 | `core/state.py` | Graph TypedDict |
 | `core/graph.py` | Smoke graph and `run_mission` dispatch |
 | `core/agent.py` | Bounded agent `StateGraph` |
-| `core/limits.py` | Monotonic deadlines |
+| `core/verification.py` | Independent objective checks |
+| `core/limits.py` | Monotonic deadlines from intake |
+| `workspace.py` | Per-mission isolation and manifests |
 | `config.py` / `privacy.py` | `VI_*` settings; telemetry restrictions |
-| `execution/policy.py` | Authorization from policy + registry |
-| `tools/registry.py` | Four read-only programmatic tools |
+| `execution/policy.py` | Authorization from one effective policy + registry |
+| `tools/registry.py` | Allowlisted programmatic tools |
+| `sandbox.py` | Readiness probe only; `python_execute` blocked |
 | `models/` | Scripted and local Ollama providers |
-| `observability/` | Extended local JSONL events |
+| `observability/` | Local JSONL events |
 | `cli.py` | `vi-agent doctor` / `run` |
 
 ## State ownership
 
-LangGraph owns in-memory run state for a single process invocation. Checkpoints, artifacts, and durable recovery are **not** implemented.
+LangGraph owns in-memory run state for a single process invocation. Checkpoints and durable recovery are **not** implemented. Artifacts live in the mission workspace, separate from traces.
 
 ## Contracts
 
-`MissionRequest` / `MissionResult` remain the public surface. `ActionRequest` is built from the trusted tool registry. Model-supplied permission labels cannot escalate authority.
+`MissionRequest` / `MissionResult` remain the public surface. `succeeded` requires `verification_status=verified`. Model-supplied permission labels cannot escalate authority.
 
 ## Model providers
 
@@ -65,19 +69,25 @@ LangGraph owns in-memory run state for a single process invocation. Checkpoints,
 | reachable | Local Ollama HTTP endpoint answered |
 | operational | Configured model is present on that endpoint |
 
-Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is not implemented. The runtime never falls back from Ollama to cloud.
+Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is not implemented. The runtime never falls back from Ollama to cloud. Ollama transport is loopback-only, without proxy inheritance or HTTP redirects.
 
 ## Tools
 
-Allowlisted, read-only, programmatic: `calculator`, `dataset_lookup`, `text_transform`, `inspect_task_data`. No eval/exec/subprocess/shell/filesystem.
+Sprint 1 tools remain: `calculator`, `dataset_lookup`, `text_transform`, `inspect_task_data`.
+
+Sprint 2 tools: `workspace_list`, `file_read`, `pdf_extract`, `csv_inspect`, `csv_query`, `json_query`, `artifact_write`.
+
+`python_execute` is **not** registered.
+
+CSV queries are structured filters/aggregations, not SQL.
 
 ## Authorization
 
-`policies/default.yaml` allows non-dry-run for those four tools only. Browser, visual, write, and external side effects stay blocked.
+`policies/default.yaml` (also packaged at `virtual_insanity/resources/default.yaml`) is the default. `VI_POLICY_PATH` is the override for CLI and `run_mission`. Workspace writes need both policy permission and an explicit mission opt-in.
 
 ## Privacy boundary
 
-Traces stay under `VI_DATA_DIR` or the platform data directory. LangChain/LangSmith tracing is forced off at settings load, CLI entry, and `run_mission`. Default traces omit objectives, prompts, arguments, and outputs.
+Traces stay under `VI_DATA_DIR`. Default traces omit objectives, prompts, arguments, outputs, and personal paths. Secret-like strings in permitted fields are redacted.
 
 ## Integrations
 
