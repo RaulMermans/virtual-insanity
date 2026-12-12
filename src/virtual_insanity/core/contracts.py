@@ -13,8 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from virtual_insanity.core.errors import MissionValidationError
 
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
-SAFE_METADATA_KEYS = frozenset({"source", "label", "task_id", "suite"})
+SAFE_METADATA_KEYS = frozenset({"source", "label", "task_id", "suite", "split"})
 MAX_OBJECTIVE_LENGTH = 8_192
+GRADER_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 MAX_METADATA_VALUE_LENGTH = 128
 MAX_INPUT_PATHS = 32
 
@@ -43,6 +44,16 @@ class VerificationStatus(StrEnum):
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
     UNVERIFIABLE = "unverifiable"
     UNSUPPORTED = "unsupported"
+
+
+class AnswerAcceptance(BaseModel):
+    """Trusted acceptance criteria. Never supplied by the model."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exact: str | None = Field(default=None, max_length=4096)
+    number: float | None = None
+    tolerance: float = Field(default=1e-6, ge=0)
 
 
 class PermissionClass(StrEnum):
@@ -78,6 +89,8 @@ class MissionRequest(BaseModel):
     input_paths: list[str] = Field(default_factory=list)
     output_dir: str | None = None
     workspace_write: bool = False
+    acceptance: AnswerAcceptance | None = None
+    grader_id: str | None = None
 
     @field_validator("objective")
     @classmethod
@@ -121,6 +134,15 @@ class MissionRequest(BaseModel):
                 raise ValueError("input path is empty or invalid")
             cleaned.append(text)
         return cleaned
+
+    @field_validator("grader_id")
+    @classmethod
+    def grader_id_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not GRADER_ID_PATTERN.fullmatch(value):
+            raise ValueError("grader_id must be a lowercase identifier")
+        return value
 
     @model_validator(mode="after")
     def assign_run_id(self) -> Self:
@@ -168,6 +190,11 @@ class MissionResult(BaseModel):
     verification_status: VerificationStatus = VerificationStatus.NOT_APPLICABLE
     artifacts: list[ArtifactRef] = Field(default_factory=list)
     workspace_id: str | None = None
+    execution_complete: bool = False
+    answer_generated: bool = False
+    evidence_grounded: bool = False
+    artifact_integrity: bool | None = None
+    objective_correct: bool | None = None
 
     @model_validator(mode="after")
     def dry_run_status_consistency(self) -> Self:

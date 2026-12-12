@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from virtual_insanity.core.errors import ToolError, WorkspaceError
-from virtual_insanity.workspace import Workspace, resolve_file, write_artifact
+from virtual_insanity.workspace import Workspace, read_regular_file, resolve_file, write_artifact
 
 SAFE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 MAX_TEXT = 8_000
@@ -172,7 +172,9 @@ def file_read_handler(payload: BaseModel, context: ToolContext | None) -> dict[s
     if record is None:
         raise ToolError("unknown file id", code="workspace_path_rejected")
     path = resolve_file(workspace, data.file_id)
-    text = path.read_bytes().decode("utf-8", errors="replace")
+    text = read_regular_file(path, max_bytes=workspace.limits.max_file_bytes).decode(
+        "utf-8", errors="replace"
+    )
     sliced = text[data.offset : data.offset + data.max_chars]
     truncated = data.offset + len(sliced) < len(text)
     return FileReadOutput(
@@ -192,7 +194,8 @@ def pdf_extract_handler(payload: BaseModel, context: ToolContext | None) -> dict
     except ImportError as exc:
         raise ToolError("pdf support is not installed", code="tool_error") from exc
     try:
-        reader = PdfReader(io.BytesIO(path.read_bytes()), strict=False)
+        raw = read_regular_file(path, max_bytes=workspace.limits.max_file_bytes)
+        reader = PdfReader(io.BytesIO(raw), strict=False)
     except Exception as exc:
         raise ToolError("pdf could not be parsed", code="tool_error") from exc
     pages = min(len(reader.pages), data.max_pages)
@@ -217,7 +220,9 @@ def pdf_extract_handler(payload: BaseModel, context: ToolContext | None) -> dict
 
 def _read_csv(workspace: Workspace, file_id: str) -> tuple[list[str], list[dict[str, str]]]:
     path = resolve_file(workspace, file_id)
-    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = read_regular_file(path, max_bytes=workspace.limits.max_file_bytes).decode(
+        "utf-8", errors="replace"
+    )
     reader = csv.DictReader(io.StringIO(raw))
     if reader.fieldnames is None:
         raise ToolError("csv has no header", code="tool_error")
@@ -349,9 +354,12 @@ def _json_path(document: object, path: str) -> object:
 
 def json_query_handler(payload: BaseModel, context: ToolContext | None) -> dict[str, Any]:
     data = JsonQueryInput.model_validate(payload.model_dump())
-    path = resolve_file(_workspace(context), data.file_id)
+    workspace = _workspace(context)
+    path = resolve_file(workspace, data.file_id)
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(
+            read_regular_file(path, max_bytes=workspace.limits.max_file_bytes).decode("utf-8")
+        )
     except json.JSONDecodeError as exc:
         raise ToolError("invalid json", code="tool_error") from exc
     value = _json_path(document, data.path)

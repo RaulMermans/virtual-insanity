@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 — Sprint 2.1
+
+- Verification requires a trusted oracle (acceptance or registered grader). Observation substring match and artifact checksums no longer imply `verified`.
+- Exports never overwrite; destination symlinks and flattened collisions are rejected; nested artifact paths are preserved.
+- Mission deadline is taken before workspace preparation. Mutating/expensive tools run in killable processes; workspaces refuse writes after close.
+- Model context keeps scalars, ids, aggregations, and error classes under a size bound. Full observations stay private.
+- Tools exposed to the model are filtered by policy, workspace presence, and write permission. Authorization still runs on every action.
+- Competence v1 dataset, held-out financial fixture, independent graders, and `evals/run_benchmark.py`.
+- `python_execute`, browser, and visual modalities remain unavailable.
+
 ## 0.2.0 — Sprint 2
 
 - Per-mission workspace with manifests, path/symlink/size limits, and explicit workspace writes.

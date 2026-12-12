@@ -1,0 +1,43 @@
+"""Trusted eval helpers. Expected answers never go to the model prompt."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from virtual_insanity.core.contracts import AnswerAcceptance, MissionRequest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_inputs(paths: list[str], *, root: Path = ROOT) -> list[str]:
+    resolved: list[str] = []
+    for item in paths:
+        path = Path(item)
+        resolved.append(str(path if path.is_absolute() else (root / path).resolve()))
+    return resolved
+
+
+def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> MissionRequest:
+    payload: dict[str, Any] = {
+        "objective": case["objective"],
+        "dry_run": False,
+        "max_steps": case.get("max_steps", 12),
+        "timeout_seconds": case.get("timeout_seconds", 30),
+        "max_model_calls": case.get("max_model_calls", 12),
+        "max_tool_calls": case.get("max_tool_calls", 12),
+        "input_paths": resolve_inputs(case.get("input_paths", [])),
+        "workspace_write": case.get("workspace_write", False),
+        "metadata": {
+            "task_id": str(case.get("id", "task"))[:128],
+            "suite": str(case.get("suite", "eval"))[:128],
+            "split": str(case.get("split", "dev"))[:128],
+        },
+    }
+    if case.get("output_dir"):
+        payload["output_dir"] = case["output_dir"]
+    if attach_acceptance and "expect_answer" in case:
+        payload["acceptance"] = AnswerAcceptance(exact=str(case["expect_answer"]))
+    if attach_acceptance and case.get("grader_id"):
+        payload["grader_id"] = case["grader_id"]
+    return MissionRequest.model_validate(payload)

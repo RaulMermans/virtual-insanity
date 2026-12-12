@@ -4,7 +4,7 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph programmatic runtime.
 
-**Current milestone — Sprint 2 (12 December 2026):** isolated workspaces and allowlisted file, CSV, JSON, PDF and artifact tools. Browser control, visual desktop control and sandboxed Python execution are not implemented.
+**Current milestone — Sprint 2.1 (12 December 2026):** verification, workspace hardening, cancellation, and local model qualification. Browser control, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -14,9 +14,9 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 2 status |
+| Modality | Intent | Sprint 2.1 status |
 | --- | --- | --- |
-| `programmatic` | Allowlisted tools | Synthetic tools plus workspace file/CSV/JSON/PDF/artifact tools |
+| `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |
 | `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
 
@@ -34,6 +34,7 @@ Implemented:
 - Scripted provider (tests) and local Ollama provider
 - Calculator, synthetic lookup, text transform, synthetic task inspect
 - Workspace file tools; `python_execute` blocked
+- Trusted verification oracles; process-isolated mutating tools; independent graders
 
 Not implemented: browser/desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
@@ -113,11 +114,14 @@ make smoke
 make check
 ```
 
-Live Ollama qualification (optional):
+Live Ollama qualification (optional; never downloads models):
 
 ```bash
 uv run pytest tests/live --run-live-ollama
+make qualify
 ```
+
+See [docs/runbooks/model-qualification.md](docs/runbooks/model-qualification.md).
 
 Do not install Git hooks globally unless you choose to run `pre-commit install`.
 
@@ -132,7 +136,8 @@ Do not install Git hooks globally unless you choose to run `pre-commit install`.
 
 0. Project foundations
 1. Agent core
-2. Programmatic execution (this sprint)
+2. Programmatic execution
+2.1 Agent reliability and model qualification (this sprint)
 3. Browser execution
 4. GAIA evaluation and Hugging Face release
 5. Visual computer use

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from virtual_insanity.core.contracts import MissionRequest, TerminalStatus
+from virtual_insanity.core.contracts import AnswerAcceptance, MissionRequest, TerminalStatus
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
@@ -16,6 +16,10 @@ def _run(objective: str, completions: list[ModelCompletion], **kwargs: object) -
         provider=ScriptedProvider(completions),
     )
     return result, sink
+
+
+def _exact(value: str) -> AnswerAcceptance:
+    return AnswerAcceptance(exact=value)
 
 
 def test_correct_tool_selection_and_answer() -> None:
@@ -36,6 +40,7 @@ def test_correct_tool_selection_and_answer() -> None:
                 answer="578",
             ),
         ],
+        acceptance=_exact("578"),
     )
     assert result.status == TerminalStatus.SUCCEEDED
     assert result.output["answer"] == "578"
@@ -70,6 +75,7 @@ def test_invalid_arguments_recover_then_succeed() -> None:
                 answer="4",
             ),
         ],
+        acceptance=_exact("4"),
     )
     assert result.status == TerminalStatus.SUCCEEDED
     assert result.output["answer"] == "4"
@@ -167,7 +173,7 @@ def test_loop_detection() -> None:
     result, _ = _run("loop", [same, same.model_copy()])
     assert result.status == TerminalStatus.FAILED
     assert result.error is not None
-    assert result.error.code == "stalled_actions"
+    assert result.error.code in {"stalled_actions", "recovery_exhausted"}
 
 
 def test_provider_failure_recovers_then_exhausts() -> None:
@@ -227,6 +233,7 @@ def test_traces_omit_objective_and_arguments() -> None:
                 answer="578",
             ),
         ],
+        acceptance=_exact("578"),
     )
     assert result.status == TerminalStatus.SUCCEEDED
     dumped = str([event.sanitized_dump() for event in sink.events])

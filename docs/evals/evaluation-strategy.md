@@ -1,33 +1,34 @@
 # Evaluation strategy
 
-Sprint 2 evaluates **runtime correctness and workspace safety** separately from **model competence**.
+Sprint 2.1 separates **runtime correctness**, **security**, **scripted graph paths**, and **live model competence**.
 
-## Now
+## Suites
 
-| Suite | Path | What it measures |
+| Suite | Path | Measures |
 | --- | --- | --- |
-| Smoke | `evals/cases/smoke.jsonl` | Dry-run graph still completes |
-| Scripted agent | `evals/cases/agent-scripted.jsonl` | Tool loop, rejects, forbidden tools |
-| Programmatic | `evals/cases/programmatic.jsonl` | Files, CSV, JSON, PDF, artifacts, injection, limits |
-| Runner | `evals/run_programmatic.py` | Task-level JSON results |
-| Live Ollama | `tests/live/` and `evals/qualify.py` | Local models on independently graded missions |
+| Deterministic pytest | `tests/unit`, `tests/integration` | Contracts, graph, tools |
+| Security | `tests/security` | Auth, paths, export overwrite, privacy |
+| Adversarial verification | `tests/eval/test_adversarial_verification.py` | False-positive verified outcomes |
+| Scripted agent | `evals/cases/agent-scripted.jsonl` | Planner loop with trusted acceptance |
+| Scripted programmatic | `evals/cases/programmatic.jsonl` | File/CSV/JSON/PDF/artifact runtime paths |
+| Competence v1 (dev) | `evals/competence/v1/dev.jsonl` | ~20 independently graded tasks |
+| Held-out | `evals/competence/v1/heldout.jsonl` | Different financial values and simple tasks |
+| Live financial | `evals/cases/financial-dev.jsonl` | Independent financial grader |
+| Benchmark runner | `evals/run_benchmark.py` | Explicit model, subset, timeout, seed |
+| Live Ollama pytest | `tests/live/` | Optional `--run-live-ollama` |
 
-Scripted passes are **not** competence claims. Live results are recorded as a qualification of that model on that task.
+Scripted passes are **not** intelligence claims. Live scores apply only to the listed model digest.
 
-## Later
+## Independent grading
 
-| Layer | Purpose |
-| --- | --- |
-| GAIA | General agent assignment and public evidence |
-| Browser suites | Playwright modality |
-| OSWorld | Visual computer use |
-| Held-out tasks | Regression without overfitting |
-| Modality comparisons | Same task, different adapters |
+Graders live in `evals/graders.py`. They use exact match, numeric tolerance (not substring), JSON/schema/artifact inspection, and task predicates. Expected keys are loaded by the runner, never placed in the model prompt.
+
+The scripted financial case remains a runtime-path test (`runtime_path: true`). The same general planner and tool registry are used for live financial runs.
 
 ## Rules
 
-- Do not download GAIA or OSWorld in Sprint 2.
-- Do not hardcode benchmark answers.
+- Do not download GAIA or OSWorld.
+- Do not hardcode benchmark answers into runtime prompts.
 - Do not tune on held-out labels.
-- Publish only reproduced script output.
-- If local inference is unavailable, report the blocker instead of inventing a score.
+- If Ollama is missing a model, report infrastructure blocked.
+- Do not classify infrastructure failure as agent incompetence.

@@ -160,14 +160,18 @@ def run_doctor_checks() -> list[DoctorCheck]:
     except Exception as exc:
         checks.append(DoctorCheck("policy", False, True, str(exc)))
     try:
+        import shutil
+        import uuid
+
         from virtual_insanity.workspace import WorkspaceLimits, create_workspace
 
         workspace_probe = create_workspace(
-            "doctor01",
+            f"doctor-{uuid.uuid4().hex[:16]}",
             settings.resolved_data_dir(),
             [],
             limits=WorkspaceLimits(**settings.workspace_limits()),
         )
+        shutil.rmtree(workspace_probe.root, ignore_errors=True)
         checks.append(
             DoctorCheck("workspace", True, True, f"ready id={workspace_probe.mission_id}")
         )

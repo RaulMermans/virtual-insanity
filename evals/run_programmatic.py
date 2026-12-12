@@ -6,22 +6,17 @@ import json
 import sys
 from pathlib import Path
 
-from virtual_insanity.core.contracts import MissionRequest
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from evals.harness import runtime_request
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.local_sink import MemorySink
 
-ROOT = Path(__file__).resolve().parents[1]
 CASES = Path(__file__).resolve().parent / "cases" / "programmatic.jsonl"
-
-
-def _inputs(paths: list[str]) -> list[str]:
-    resolved: list[str] = []
-    for item in paths:
-        path = Path(item)
-        resolved.append(str(path if path.is_absolute() else (ROOT / path).resolve()))
-    return resolved
 
 
 def main() -> int:
@@ -33,18 +28,8 @@ def main() -> int:
             continue
         case = json.loads(line)
         completions = [ModelCompletion.model_validate(item) for item in case.get("script", [])]
-        payload = {
-            "objective": case["objective"],
-            "dry_run": False,
-            "max_steps": case.get("max_steps", 12),
-            "timeout_seconds": case.get("timeout_seconds", 30),
-            "input_paths": _inputs(case.get("input_paths", [])),
-            "workspace_write": case.get("workspace_write", False),
-        }
-        if case.get("output_dir"):
-            payload["output_dir"] = case["output_dir"]
         result = run_mission(
-            MissionRequest.model_validate(payload),
+            runtime_request(case, attach_acceptance=True),
             MemorySink(),
             provider=ScriptedProvider(completions),
         )

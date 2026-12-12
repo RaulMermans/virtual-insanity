@@ -1,9 +1,9 @@
 # Evaluations
 
-Sprint 0 records **runtime smoke fixtures**.
+Scripted JSONL (`cases/`) measures **runtime paths** with `ScriptedProvider`. Passing them is not model competence.
 
-Sprint 1 adds **scripted agent fixtures** in `cases/agent-scripted.jsonl`. Sprint 2 adds `cases/programmatic.jsonl` and `run_programmatic.py`. Those cases use `ScriptedProvider`. Passing them does not mean a live model is competent.
+Competence v1 lives in `competence/v1/` (dev + held-out). Independent graders are `graders.py`. Live runs use `run_benchmark.py`.
 
-Live Ollama qualification lives in `tests/live/` and `evals/qualify.py`, skipped unless `--run-live-ollama` or an explicit qualify command.
+The `financial-analysis` row in `cases/programmatic.jsonl` is a runtime-path fixture with predetermined tool steps. Live financial grading uses `cases/financial-dev.jsonl` plus `graders.grade_financial`.
 
-Do not download GAIA or OSWorld here. Do not hardcode benchmark answers.
+Do not download GAIA or OSWorld. Do not put expected answers in model prompts.

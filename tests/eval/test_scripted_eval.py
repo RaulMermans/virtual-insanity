@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from virtual_insanity.core.contracts import MissionRequest
+from evals.harness import runtime_request
+
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
@@ -23,11 +24,7 @@ def test_scripted_eval_suite() -> None:
         case = json.loads(line)
         completions = [_completion(item) for item in case["script"]]
         result = run_mission(
-            MissionRequest(
-                objective=case["objective"],
-                dry_run=False,
-                max_steps=case.get("max_steps", 8),
-            ),
+            runtime_request(case, attach_acceptance=True),
             MemorySink(),
             provider=ScriptedProvider(completions),
         )

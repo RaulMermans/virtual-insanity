@@ -19,6 +19,7 @@ class ModelProviderDescriptor(BaseModel):
     model_id: str | None = None
     live_inference_supported: bool = False
     capabilities: tuple[str, ...] = ()
+    digest: str | None = None
 
 
 class ModelRequest(BaseModel):

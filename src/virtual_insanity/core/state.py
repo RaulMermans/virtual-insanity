@@ -48,3 +48,7 @@ class GraphState(TypedDict, total=False):
     workspace_write: bool
     execution_complete: bool
     answer_generated: bool
+    evidence_grounded: bool
+    artifact_integrity: bool | None
+    objective_correct: bool | None
+    workspace_has_inputs: bool
