@@ -48,7 +48,7 @@ Deterministic code owns validation, authorization, budgets, state transitions, a
 - Do not log objectives, prompts, tool arguments, credentials, screenshots, or document contents in default traces.
 - Runtime data lives outside the repo (`VI_DATA_DIR` or the platform data directory).
 - Never import, copy, or expose IRIS private code or data.
-- Do not publish packages, create remotes, or push without explicit owner authorization.
+- Do not publish packages, create remotes, or push without explicit owner authorization. When the owner asks to push, publish GitHub and Hugging Face together (`make push-both`).
 
 ## Documentation
 

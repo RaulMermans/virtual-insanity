@@ -2,8 +2,8 @@
 
 - **Status:** Accepted (process)
 - **Context:** The project should support the Agents course and a public engineering artifact without leaking private runs.
-- **Decision:** GitHub is the engineering source. Hugging Face publication is a manual, reviewed snapshot. Course certificates are separate evidence, not README badges until earned.
-- **Alternatives:** Auto-sync every commit to HF; treat HF as primary.
-- **Consequences:** No HF token in Sprint 0 CI. Publication review is documented in `docs/integrations/hugging-face.md`.
-- **Tradeoffs:** Slower public updates versus fewer accidental leaks.
+- **Decision:** GitHub is the engineering source. Every authorized push also updates the Hugging Face snapshot (`RaulMermans/virtual-insanity`). Course certificates are separate evidence, not README badges until earned.
+- **Alternatives:** GitHub only; auto-sync from CI; treat HF as primary.
+- **Consequences:** Operator pushes with `make push-both`. No HF token in CI. Still never upload `.env`, traces, or `.venv`.
+- **Tradeoffs:** Two public copies to keep aligned versus a GitHub-only tree.
 - **Reconsider if:** The course requires a live Space earlier — still gate secrets and traces.

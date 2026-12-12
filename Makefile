@@ -1,4 +1,6 @@
-.PHONY: setup lint format typecheck test smoke check doctor
+.PHONY: setup lint format typecheck test smoke check doctor push-github push-hf push-both
+
+HF_REPO ?= RaulMermans/virtual-insanity
 
 setup:
 	uv sync --locked --group dev
@@ -28,3 +30,24 @@ check: lint
 	uv run pytest -q
 	uv run vi-agent doctor
 	uv run vi-agent run "Hello World" --dry-run
+
+push-github:
+	git push origin HEAD
+
+push-hf:
+	hf upload $(HF_REPO) . --repo-type model \
+		--exclude ".git/**" \
+		--exclude ".venv/**" \
+		--exclude ".env" \
+		--exclude ".env.*" \
+		--exclude ".cursor/**" \
+		--exclude "**/__pycache__/**" \
+		--exclude "**/.pytest_cache/**" \
+		--exclude ".mypy_cache/**" \
+		--exclude ".ruff_cache/**" \
+		--exclude "traces/**" \
+		--exclude "checkpoints/**" \
+		--exclude "artifacts/**" \
+		--commit-message "Sync $(shell git rev-parse --short HEAD) from GitHub"
+
+push-both: push-github push-hf
