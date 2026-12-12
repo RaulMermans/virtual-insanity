@@ -2,9 +2,11 @@
 
 **Intelligence in motion.**
 
-Virtual Insanity is a local-first, open-source Hybrid Computer Use Engine. It is being built so AI agents can operate digital environments through three complementary modalities: programmatic tools, structured browser control, and visual desktop interaction.
+Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph programmatic runtime.
 
-This repository is **not** a computer-use agent. Sprint 2.1 hardens verification, workspaces, cancellation, and local model qualification on the same LangGraph programmatic runtime. Sandboxed Python execution is **not** implemented.
+**Current milestone — Sprint 2.1 (12 December 2026):** verification, workspace hardening, cancellation, and local model qualification. Browser control, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
+
+[Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
 ## Problem
 
@@ -12,9 +14,9 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 1 |
+| Modality | Intent | Sprint 2.1 status |
 | --- | --- | --- |
-| `programmatic` | Allowlisted tools | Synthetic tools plus workspace file/CSV/JSON/PDF/artifact tools |
+| `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |
 | `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
 
@@ -32,10 +34,26 @@ Implemented:
 - Scripted provider (tests) and local Ollama provider
 - Calculator, synthetic lookup, text transform, synthetic task inspect
 - Workspace file tools; `python_execute` blocked
+- Trusted verification oracles; process-isolated mutating tools; independent graders
 
 Not implemented: browser/desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
 See [docs/STATUS.md](docs/STATUS.md).
+
+## Execution architecture
+
+```mermaid
+flowchart LR
+    A["Mission + explicit workspace"] --> B["LangGraph runtime"]
+    B --> C["Model proposal"]
+    C --> D{"Validation / policy / budget"}
+    D -->|admitted| E["Allowlisted programmatic tool"]
+    E --> B
+    D -->|blocked or complete| F["Bounded outcome"]
+    B -.-> G["Local JSONL trace"]
+```
+
+The graph is a conceptual view of the current programmatic runtime. The model proposes actions; deterministic controls decide whether they can run. Browser and visual adapters remain future work.
 
 ## Installation
 
