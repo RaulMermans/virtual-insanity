@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from pathlib import Path
 from typing import Protocol
 
@@ -25,10 +26,21 @@ def _resolved_dir(path: Path) -> Path:
         raise TraceStorageError(f"unable to resolve traces directory: {exc}") from exc
 
 
+def _is_symlink(path: Path) -> bool:
+    try:
+        return stat.S_ISLNK(path.lstat().st_mode)
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise TraceStorageError(f"unable to inspect trace path: {exc}") from exc
+
+
 class LocalJsonlSink:
     def __init__(self, traces_dir: Path, *, enabled: bool = True) -> None:
         self.traces_dir = traces_dir
         self.enabled = enabled
+        if _is_symlink(traces_dir):
+            raise TraceStorageError("refusing to use a symlink traces directory")
         self._root = _resolved_dir(traces_dir)
 
     def path_for(self, run_id: str) -> Path:
@@ -39,14 +51,15 @@ class LocalJsonlSink:
         candidate = Path(run_id)
         if candidate.is_absolute() or len(candidate.parts) != 1:
             raise TraceStorageError("run_id must be a single path segment")
-        path = _resolved_dir(self._root / f"{run_id}.jsonl")
-        if not path.is_relative_to(self._root):
-            raise TraceStorageError("trace path escapes the configured traces directory")
-        if path.exists() and path.is_symlink():
+        path = self._root / f"{run_id}.jsonl"
+        if _is_symlink(path):
             raise TraceStorageError("refusing to write through a symlink trace file")
         parent = path.parent
-        if parent.exists() and parent.is_symlink() and _resolved_dir(parent) != self._root:
+        if _is_symlink(parent):
             raise TraceStorageError("refusing to write through a symlink traces directory")
+        resolved = _resolved_dir(path)
+        if not resolved.is_relative_to(self._root):
+            raise TraceStorageError("trace path escapes the configured traces directory")
         return path
 
     def emit(self, event: TraceEvent) -> None:
@@ -55,6 +68,8 @@ class LocalJsonlSink:
                 "trace sink is disabled; enable VI_TRACE_ENABLED to persist events"
             )
         try:
+            if _is_symlink(self.traces_dir):
+                raise TraceStorageError("refusing to use a symlink traces directory")
             self.traces_dir.mkdir(parents=True, exist_ok=True)
             root = _resolved_dir(self.traces_dir)
             if not root.is_relative_to(self._root) and root != self._root:
@@ -65,6 +80,8 @@ class LocalJsonlSink:
             path = self.path_for(event.run_id)
             if path.exists() and not path.is_file():
                 raise TraceStorageError("trace path is not a regular file")
+            if _is_symlink(path):
+                raise TraceStorageError("refusing to write through a symlink trace file")
             line = json.dumps(event.sanitized_dump(), separators=(",", ":"))
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
             fd = os.open(path, flags, 0o600)

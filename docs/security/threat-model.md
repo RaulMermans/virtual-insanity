@@ -2,13 +2,13 @@
 
 | Threat | Sprint 1 mitigation | Planned |
 | --- | --- | --- |
-| Prompt injection | Allowlisted tools; JSON schema; no CoT persistence | Instruction hierarchy, untrusted content labeling |
+| Prompt injection | Allowlisted tools; JSON schema; untrusted observation labels; document injection tests | Instruction hierarchy |
 | Excessive agency | Budgets, deadline, two recoveries max | Confirmation for side effects |
-| Arbitrary code execution | No eval/shell; AST calculator | Sandbox, allowlisted interpreters |
-| Credential exposure | `.env` gitignored; metadata allowlist; sanitized provider errors | Secret scanner in CI; redaction helpers |
+| Arbitrary code execution | No eval/shell; AST calculator; `python_execute` blocked | Isolated container worker |
+| Credential exposure | `.env` gitignored; metadata allowlist; sanitized provider errors; secret-like trace redaction | Secret scanner in CI |
 | Screenshot leakage | No visual path | Default: do not attach images to traces or exports |
-| Unauthorized filesystem access | Tools use in-memory synthetic data; traces contained | Scoped workspaces per run |
-| Path traversal / symlink writes | Run id validation; resolve + `is_relative_to`; refuse symlink trace files | Same |
+| Unauthorized filesystem access | Per-mission workspace; file ids; no home-directory tools | Same |
+| Path traversal / symlink writes | lstat before resolve; O_NOFOLLOW copies; artifact path checks | Same |
 | Browser attacks | No browser | Isolated profile, URL allowlists |
 | Silent cloud exfiltration | Cloud disabled; Ollama local URL only; no fallback | Explicit opt-in cloud adapter |
 | Trace leakage | Local JSONL, no objectives, 0600 files | Export review, optional Reeprov only to private instances |

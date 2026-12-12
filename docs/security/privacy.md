@@ -18,6 +18,7 @@ Virtual Insanity is public source with private operations.
 | --- | --- |
 | Settings | Environment / optional `.env` |
 | Traces | `$VI_DATA_DIR/traces/` |
+| Workspaces | `$VI_DATA_DIR/workspaces/<run_id>/` |
 | Future artifacts | `$VI_DATA_DIR/` subdirs, gitignored |
 
 Linux default: `~/.local/share/virtual-insanity`. Override with `VI_DATA_DIR`. Blank `VI_DATA_DIR` is treated as unset so copying `.env.example` cannot redirect storage into the repo.
@@ -28,4 +29,4 @@ There is no automatic garbage collection. Delete the data directory when a run h
 
 ## Default trace contents
 
-Event id, run id, type, UTC time, node id, status, optional duration, error class, provider/model identity, tool id, auth decision, budget counters, verify outcome. Not: objective, prompt, model output, arguments, credentials, screenshots, documents.
+Event id, run id, type, UTC time, node id, status, optional duration, error class, provider/model identity, canonical tool id, auth decision, budget counters, verification status, workspace id, artifact id. Not: objective, prompt, model output, arguments, credentials, screenshots, documents, personal filesystem paths. Secret-like strings in otherwise permitted fields are redacted.

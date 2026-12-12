@@ -18,6 +18,7 @@ class GraphState(TypedDict, total=False):
     model_calls: int
     tool_calls: int
     tokens_used: int
+    tokens_usage_known: bool
     deadline_monotonic: float
     status: str
     started_at: str
@@ -34,8 +35,16 @@ class GraphState(TypedDict, total=False):
     stall_count: int
     continue_loop: bool
     verify_outcome: str | None
+    verification_status: str | None
+    verification_evidence: list[dict[str, Any]]
     finish_answer: str | None
     unsupported: bool
     last_error_class: str | None
     provider_name: str | None
     model_id: str | None
+    workspace_id: str | None
+    authorized_capabilities: list[str]
+    artifacts: list[dict[str, Any]]
+    workspace_write: bool
+    execution_complete: bool
+    answer_generated: bool

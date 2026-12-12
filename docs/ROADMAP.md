@@ -13,7 +13,7 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 0.
 **Deliverables:** Provider adapters, bounded plan/act loop, four safe tools, recovery, traces.
 **Acceptance:** Scripted multi-step missions complete; invalid/unauthorized tools blocked; live Ollama qualification recorded or explicitly blocked; no computer-use claim.
-**Status:** This sprint.
+**Status:** Complete (see `docs/sprints/sprint-01-implementation-report.md`).
 
 ## Sprint 2 — Programmatic Execution
 
@@ -21,6 +21,7 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 1.
 **Deliverables:** Tool registry growth, sandbox policy, tests for allow/deny.
 **Acceptance:** An allowlisted tool runs; unknown tools fail closed; budgets still bind.
+**Status:** This sprint.
 
 ## Sprint 3 — Browser Execution
 

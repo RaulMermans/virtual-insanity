@@ -1,6 +1,6 @@
 # Reeprov
 
-Virtual Insanity must not depend on a public Reeprov deployment.
+Virtual Insanity must not depend on a public Reeprov deployment. Reeprov was not modified.
 
 ## Intended relationship
 
@@ -13,13 +13,30 @@ Virtual Insanity
 
 ## Status
 
-No adapter. No assumed compatibility with Reeprov's current API or trace schema.
+No adapter. No connection. Compatibility is documented, not implemented.
 
-A future adapter must:
+## Virtual Insanity event fields a future adapter must map
 
-1. Read Reeprov's actual ingestion contract.
-2. Map Virtual Insanity events explicitly.
-3. Stay optional and local/private.
-4. Keep default traces inside Virtual Insanity if Reeprov is absent.
+| Field | Meaning |
+| --- | --- |
+| `event_type` | Lifecycle, tool, auth, verify, workspace, artifact, budget |
+| `modality` | Execution modality (`programmatic` today) |
+| `tool_id` | Canonical registry id or `unregistered_tool` |
+| `action_id` | Runtime-issued `act-NNNN` |
+| `workspace_id` | Mission workspace id |
+| `artifact_id` | Workspace artifact id |
+| `duration_ms` | Node/tool duration when known |
+| `failure_class` / `error_class` | Canonical enumerations |
+| `budget_*` / `budget_usage_known` | Consumption; missing usage is not zero |
+| `verification_status` | `verified`, `unverifiable`, `insufficient_evidence`, `unsupported` |
 
-Do not modify Reeprov from this repository.
+Default traces still omit raw file contents, prompts, screenshots, tool arguments, and personal paths.
+
+A future optional adapter must:
+
+1. Read Reeprov's actual private ingestion contract.
+2. Map these fields explicitly.
+3. Target only an explicitly configured private instance.
+4. Keep local JSONL if Reeprov is absent.
+
+Do not ingest to a public Reeprov deployment from this repository.

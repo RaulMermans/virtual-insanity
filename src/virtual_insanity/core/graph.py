@@ -263,8 +263,20 @@ def run_mission(
                 duration_ms=0.0,
                 dry_run=False,
             )
-        resolved_policy = policy if isinstance(policy, ExecutionPolicy) else load_policy()
-        return run_agent_mission(request, sink, provider=provider, policy=resolved_policy)
+        from virtual_insanity.config import load_settings
+
+        settings = load_settings()
+        if isinstance(policy, ExecutionPolicy):
+            resolved_policy = policy
+        else:
+            resolved_policy = load_policy(settings.resolved_policy_path())
+        return run_agent_mission(
+            request,
+            sink,
+            provider=provider,
+            policy=resolved_policy,
+            data_dir=settings.resolved_data_dir(),
+        )
 
     run_id = request.require_run_id()
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))

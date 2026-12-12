@@ -1,39 +1,37 @@
 # Status
 
-**Version:** 0.1.0
-**Active sprint:** Sprint 1 — Agent Core
-**Maturity:** Bounded LangGraph agent with scripted and local Ollama providers; not a computer-use agent.
+**Version:** 0.2.0
+**Active sprint:** Sprint 2 — Programmatic Execution
+**Maturity:** Bounded LangGraph programmatic agent with isolated workspaces; not a computer-use agent.
 
 ## Implemented
 
-- uv-managed package `virtual-insanity` and CLI `vi-agent`
-- Smoke dry-run graph (Sprint 0 path preserved)
-- Agent graph: initialize → reason → authorize → execute → observe → verify → recover → finalize
-- Scripted provider and local Ollama provider
-- Four read-only programmatic tools behind deterministic authorization
-- Monotonic deadlines, path-contained traces, telemetry restrictions at entry points
-- Doctor checks, unit/integration/security/eval tests, optional live Ollama qualification
+- Sprint 1 agent graph, scripted/Ollama providers, four synthetic tools
+- Per-mission workspace, manifest, path/symlink/size limits
+- File/CSV/JSON/PDF tools and workspace-scoped `artifact_write`
+- Independent verification statuses and evidence
+- CLI `--input` / `--output-dir`
+- Packaged default policy in installed wheels
+- Doctor checks for policy, workspace, and sandbox readiness
 
 ## Tested
 
-Deterministic suite (scripted provider and smoke). Separate live Ollama qualification on `hf-qwen3-0.6b-bf16:50968a4` recorded in the Sprint 1 implementation report. Scripted success is **not** a claim of general agent competence.
+Deterministic pytest (scripted provider, workspace attacks, eval JSONL). Wheel install of default policy. Live Ollama qualification is separate (`tests/live`, `evals/qualify.py`).
 
-## Planned
+## Blocked
 
-Programmatic adapter expansion, browser, visual, GAIA, OSWorld, Reeprov adapter, SDK, durable checkpoints.
+- `python_execute`: no approved isolated worker. Docker may be present; isolation is not claimed.
+- Browser and visual modalities
+- Cloud inference
 
 ## Known limitations
 
-- Not a computer-use agent (no browser/desktop)
-- Cloud inference not implemented
-- In-memory graph only; no checkpoint recovery
+- Not a computer-use agent
+- Small local models often cannot complete multi-tool financial missions
 - License pending owner approval
-- Hosted GitHub Actions has not been re-run for this sprint on a remote
-
-## Blockers
-
-Publication, remotes push authorization beyond existing origin, and license approval require the owner.
+- No durable checkpoints
+- Hosted GitHub Actions not run for this sprint unless authorized
 
 ## Next sprint
 
-Sprint 2 — Programmatic Execution: broader allowlisted tools and sandbox policy, still without browser/visual control.
+Sprint 3 — Browser Execution (Playwright), only after Sprint 2 acceptance evidence exists.

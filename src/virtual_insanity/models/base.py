@@ -28,8 +28,11 @@ class ModelRequest(BaseModel):
     objective: str
     timeout_seconds: float = Field(gt=0)
     tool_ids: list[str] = Field(default_factory=list)
+    tools: list[dict[str, Any]] = Field(default_factory=list)
     observations: list[dict[str, Any]] = Field(default_factory=list)
     last_error_class: str | None = None
+    max_output_tokens: int | None = Field(default=None, ge=1)
+    remaining_tokens: int | None = Field(default=None, ge=0)
 
 
 class ModelCompletion(BaseModel):
@@ -43,8 +46,9 @@ class ModelCompletion(BaseModel):
     answer: str | None = None
     unsupported: bool = False
     permission: str | None = None
-    prompt_tokens: int = Field(default=0, ge=0)
-    completion_tokens: int = Field(default=0, ge=0)
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    usage_known: bool = False
 
 
 class ModelProvider(Protocol):

@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from virtual_insanity.core.errors import canonical_error_class
+
+_SECRET_LIKE = re.compile(r"(sk-[A-Za-z0-9]+|api_key|password|secret)", re.IGNORECASE)
+KNOWN_TOOL_IDS = frozenset(
+    {
+        "calculator",
+        "dataset_lookup",
+        "text_transform",
+        "inspect_task_data",
+        "workspace_list",
+        "file_read",
+        "pdf_extract",
+        "csv_inspect",
+        "csv_query",
+        "json_query",
+        "artifact_write",
+        "unregistered_tool",
+    }
+)
 
 
 class EventType(StrEnum):
@@ -27,6 +48,10 @@ class EventType(StrEnum):
     RECOVERY = "recovery.attempted"
     VERIFY = "verification.completed"
     BUDGET = "budget.consumed"
+    WORKSPACE_STARTED = "workspace.started"
+    WORKSPACE_COMPLETED = "workspace.completed"
+    ARTIFACT_CREATED = "artifact.created"
+    ARTIFACT_VERIFIED = "artifact.verified"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
 
@@ -47,12 +72,41 @@ class TraceEvent(BaseModel):
     provider: str | None = None
     model_id: str | None = None
     tool_id: str | None = None
+    action_id: str | None = None
     decision: str | None = None
     recovery_attempt: int | None = Field(default=None, ge=0)
     budget_name: str | None = None
     budget_used: int | None = Field(default=None, ge=0)
     budget_limit: int | None = Field(default=None, ge=0)
+    budget_usage_known: bool | None = None
     verify_outcome: str | None = None
+    verification_status: str | None = None
+    workspace_id: str | None = None
+    artifact_id: str | None = None
+    failure_class: str | None = None
+
+    @field_validator("error_class", "failure_class")
+    @classmethod
+    def canonicalize_errors(cls, value: str | None) -> str | None:
+        return canonical_error_class(value)
+
+    @field_validator("tool_id")
+    @classmethod
+    def canonical_tool(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value in KNOWN_TOOL_IDS:
+            return value
+        return "unregistered_tool"
+
+    @field_validator("status", "decision", "verify_outcome", "verification_status", "node_id")
+    @classmethod
+    def redact_secret_like(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if _SECRET_LIKE.search(value):
+            return "redacted"
+        return value
 
     def sanitized_dump(self) -> dict[str, object]:
         payload = self.model_dump(mode="json")
@@ -66,7 +120,11 @@ class TraceEvent(BaseModel):
             "secret",
             "output",
             "content",
+            "path",
         )
         for key in forbidden:
             payload.pop(key, None)
+        for key, item in list(payload.items()):
+            if isinstance(item, str) and _SECRET_LIKE.search(item):
+                payload[key] = "redacted"
         return payload
