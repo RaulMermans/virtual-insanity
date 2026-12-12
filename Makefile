@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test smoke check doctor eval push-github push-hf push-both
+.PHONY: setup lint format typecheck test smoke check doctor eval qualify push-github push-hf push-both
 
 HF_REPO ?= RaulMermans/virtual-insanity
 
@@ -26,6 +26,9 @@ doctor:
 
 eval:
 	uv run python evals/run_programmatic.py
+
+qualify:
+	uv run python evals/run_benchmark.py --suite dev --timeout-seconds 180
 
 check: lint
 	uv run ruff format --check .

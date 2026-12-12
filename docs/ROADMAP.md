@@ -21,6 +21,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 1.
 **Deliverables:** Tool registry growth, sandbox policy, tests for allow/deny.
 **Acceptance:** An allowlisted tool runs; unknown tools fail closed; budgets still bind.
+**Status:** Complete (see `docs/sprints/sprint-02-implementation-report.md` if present; commit `bda68e9`).
+
+## Sprint 2.1 — Agent Reliability and Model Qualification
+
+**Objective:** Correct verification, harden workspaces, cancellable mutating tools, context/tool quality, independent live qualification.
+**Dependencies:** Sprint 2.
 **Status:** This sprint.
 
 ## Sprint 3 — Browser Execution

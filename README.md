@@ -4,7 +4,7 @@
 
 Virtual Insanity is a local-first, open-source Hybrid Computer Use Engine. It is being built so AI agents can operate digital environments through three complementary modalities: programmatic tools, structured browser control, and visual desktop interaction.
 
-This repository is **not** a computer-use agent. Sprint 2 adds isolated workspaces and allowlisted programmatic tools (files, CSV, JSON, PDF, artifacts) on the same LangGraph runtime. Sandboxed Python execution is **not** implemented.
+This repository is **not** a computer-use agent. Sprint 2.1 hardens verification, workspaces, cancellation, and local model qualification on the same LangGraph programmatic runtime. Sandboxed Python execution is **not** implemented.
 
 ## Problem
 
@@ -96,11 +96,14 @@ make smoke
 make check
 ```
 
-Live Ollama qualification (optional):
+Live Ollama qualification (optional; never downloads models):
 
 ```bash
 uv run pytest tests/live --run-live-ollama
+make qualify
 ```
+
+See [docs/runbooks/model-qualification.md](docs/runbooks/model-qualification.md).
 
 Do not install Git hooks globally unless you choose to run `pre-commit install`.
 
@@ -115,7 +118,8 @@ Do not install Git hooks globally unless you choose to run `pre-commit install`.
 
 0. Project foundations
 1. Agent core
-2. Programmatic execution (this sprint)
+2. Programmatic execution
+2.1 Agent reliability and model qualification (this sprint)
 3. Browser execution
 4. GAIA evaluation and Hugging Face release
 5. Visual computer use

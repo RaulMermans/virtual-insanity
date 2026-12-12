@@ -1,17 +1,54 @@
-# Model qualification
+# Model qualification runbook
 
-Do not download models. List local Ollama tags, pick a small subset, run the same independently graded missions.
+Local Ollama only. Never download models here. Never enable cloud inference.
+
+## List what is already installed
 
 ```bash
 curl -sS http://127.0.0.1:11434/api/tags
-uv run python evals/qualify.py hf-qwen3-0.6b-bf16:50968a4 qwen3.5:4b
-uv run pytest tests/live --run-live-ollama
 ```
 
-## Rules
+Do not pull tags. If a candidate is missing, record `infrastructure: blocked`.
 
-- Scripted evals are runtime tests, not competence.
-- `succeeded` without `verification_status=verified` is not a pass.
-- A live run that finishes with the wrong number is a model failure, not an infrastructure pass.
-- Skip 30B+ models unless a separate budget is approved.
-- Record model name, digest if listed, dataset (`evals/cases/programmatic.jsonl` version in git), and environment.
+## Small subset first
+
+```bash
+VI_DATA_DIR=/tmp/vi-qualify uv run python evals/run_benchmark.py \
+  --model qwen3.5:4b \
+  --suite dev \
+  --task-id arith-product --task-id lookup-oslo --task-id unsupported-browser \
+  --timeout-seconds 90 \
+  --out evals/results/subset.json
+```
+
+Expand only if basic tool-then-finish works.
+
+## Full competence suite
+
+```bash
+VI_DATA_DIR=/tmp/vi-qualify uv run python evals/run_benchmark.py \
+  --model qwen3.6:35b \
+  --suite all \
+  --timeout-seconds 180 \
+  --out evals/results/sprint-02.1.json
+```
+
+Run models **sequentially**. `--suite all` includes development tasks, held-out tasks, and the live financial mission.
+
+## How grading works
+
+- The agent does **not** receive expected answers.
+- Runtime `verification_status=verified` requires a trusted caller oracle (tests/evals with `acceptance`).
+- Live competence uses independent graders in `evals/graders.py`.
+- Scripted `financial-analysis` in `programmatic.jsonl` is a **runtime-path** test, not a competence claim.
+
+## Interpreting results
+
+| Signal | Meaning |
+| --- | --- |
+| independently_graded_success_rate | Competence |
+| verification=verified on live runs without acceptance | False-positive risk (should be ~0) |
+| infrastructure blocked | Not a competence fail |
+| token_consumption_known=false | Do not claim strict token totals |
+
+Default-model recommendations must cite these measurements, not parameter count.

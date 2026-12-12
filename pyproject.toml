@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "virtual-insanity"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local-first hybrid computer-use engine built around LangGraph."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -59,6 +59,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B018"]
+"evals/run_*.py" = ["E402"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -72,6 +73,7 @@ warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = ["-q", "--strict-markers"]
 markers = [
   "security: privacy and authorization tests",

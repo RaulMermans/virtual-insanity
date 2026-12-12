@@ -35,7 +35,7 @@ Deterministic code owns validation, authorization, budgets, state transitions, a
 
 > Models propose actions. The runtime validates and authorizes them.
 >
-> A nonempty model answer is not a verified success. `python_execute` stays unavailable until process isolation is tested. Do not use AGPL PDF libraries in this Apache-pending tree.
+> A nonempty model answer is not a verified success. Artifact checksums and unrelated tool values are not a verified success. `python_execute` stays unavailable until process isolation is tested. Do not use AGPL PDF libraries in this Apache-pending tree.
 
 ## Coding conventions
 

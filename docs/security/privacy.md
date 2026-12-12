@@ -29,4 +29,4 @@ There is no automatic garbage collection. Delete the data directory when a run h
 
 ## Default trace contents
 
-Event id, run id, type, UTC time, node id, status, optional duration, error class, provider/model identity, canonical tool id, auth decision, budget counters, verification status, workspace id, artifact id. Not: objective, prompt, model output, arguments, credentials, screenshots, documents, personal filesystem paths. Secret-like strings in otherwise permitted fields are redacted.
+Event id, run id, type, UTC time, node id, status, optional duration, error class, provider/model identity, canonical tool id, auth decision, budget counters, verification status, workspace id, artifact id, context item counts. Not: objective, prompt, model output, arguments, credentials, screenshots, documents, personal filesystem paths, expected grader answers. Secret-like strings in otherwise permitted fields are redacted. Full run observations stay in the private workspace/process; only compressed untrusted observations go to the model.

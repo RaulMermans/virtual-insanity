@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 2)
+## Current (Sprint 2.1)
 
 ```mermaid
 flowchart TD
@@ -42,7 +42,8 @@ Unchanged: programmatic, browser, and visual modalities with hybrid routing. Bro
 | `core/state.py` | Graph TypedDict |
 | `core/graph.py` | Smoke graph and `run_mission` dispatch |
 | `core/agent.py` | Bounded agent `StateGraph` |
-| `core/verification.py` | Independent objective checks |
+| `core/verification.py` | Trusted oracles; never model self-score |
+| `core/context.py` | Bounded evidence-preserving model context |
 | `core/limits.py` | Monotonic deadlines from intake |
 | `workspace.py` | Per-mission isolation and manifests |
 | `config.py` / `privacy.py` | `VI_*` settings; telemetry restrictions |
@@ -59,7 +60,7 @@ LangGraph owns in-memory run state for a single process invocation. Checkpoints 
 
 ## Contracts
 
-`MissionRequest` / `MissionResult` remain the public surface. `succeeded` requires `verification_status=verified`. Model-supplied permission labels cannot escalate authority.
+`MissionRequest` / `MissionResult` remain the public surface. `succeeded` requires `verification_status=verified`. Verified requires a trusted acceptance object or registered grader supplied by the caller, plus grounded tool evidence. Artifact integrity is recorded separately and never implies objective correctness. Model-supplied permission labels cannot escalate authority. Open-ended missions complete as `unverifiable`.
 
 ## Model providers
 

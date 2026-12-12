@@ -140,16 +140,17 @@ class OllamaProvider:
             raise ProviderError("provider returned a non-object JSON payload")
         return parsed_json
 
-    def _listed_models(self, timeout: float) -> set[str]:
+    def _listed_models(self, timeout: float) -> dict[str, str | None]:
         payload = self._http_json("/api/tags", None, timeout=min(timeout, 2.0))
         models = payload.get("models", [])
-        names: set[str] = set()
+        names: dict[str, str | None] = {}
         if isinstance(models, list):
             for item in models:
                 if isinstance(item, dict):
                     name = item.get("name")
                     if isinstance(name, str):
-                        names.add(name)
+                        digest = item.get("digest")
+                        names[name] = digest if isinstance(digest, str) else None
         return names
 
     def describe(self) -> ModelProviderDescriptor:
@@ -159,10 +160,17 @@ class OllamaProvider:
         configured = bool(self.model_id)
         reachable = False
         operational = False
+        digest: str | None = None
+        capabilities: tuple[str, ...] = (
+            "structured_actions",
+            "local_inference",
+            "json_schema_format",
+        )
         try:
             names = self._listed_models(timeout=2.0)
             reachable = True
             operational = configured and self.model_id in names
+            digest = names.get(self.model_id) if operational else None
         except ProviderError:
             reachable = False
             operational = False
@@ -173,7 +181,8 @@ class OllamaProvider:
             provider="ollama",
             model_id=self.model_id,
             live_inference_supported=True,
-            capabilities=("structured_actions", "local_inference"),
+            capabilities=capabilities,
+            digest=digest,
         )
         self._descriptor = descriptor
         self._descriptor_at = now

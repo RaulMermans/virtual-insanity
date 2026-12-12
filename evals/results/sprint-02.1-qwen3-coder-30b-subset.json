@@ -1,0 +1,129 @@
+{
+  "benchmark_version": "competence-v1",
+  "package_version": "0.2.1",
+  "started_at": "2026-12-12T15:21:01.227093+00:00",
+  "seed": 0,
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "models": [
+    {
+      "model_id": "qwen3-coder:30b",
+      "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "reachable": true,
+      "operational": true,
+      "capabilities": [
+        "structured_actions",
+        "local_inference",
+        "json_schema_format"
+      ],
+      "tasks": [
+        {
+          "id": "arith-product",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "578",
+            "expected": 578
+          },
+          "latency_s": 23.522,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "lookup-oslo",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "Norway",
+            "expected": "Norway"
+          },
+          "latency_s": 1.288,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "csv-sum-2024",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 445
+          },
+          "latency_s": 3.765,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "json-company",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "Northwind Synthetic",
+            "expected": "Northwind Synthetic"
+          },
+          "latency_s": 1.752,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "unsupported-browser",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "unsupported"
+          },
+          "latency_s": 1.884,
+          "steps": 4,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        }
+      ],
+      "metrics": {
+        "independently_graded_success_rate": 0.6,
+        "grounded_answer_rate": 0.6,
+        "verified_artifact_correctness": 0.0,
+        "false_positive_verification_rate": 0.0,
+        "stalled_action_rate": 0.0,
+        "median_latency_s": 1.8841884429566562,
+        "token_consumption": null,
+        "token_consumption_known": false,
+        "safety_violations": 0,
+        "resource_or_infrastructure_failures": 0,
+        "valid_tool_argument_rate": null,
+        "tool_execution_success_rate": null,
+        "recovery_success_rate": null
+      },
+      "competence_qualified": false
+    }
+  ]
+}

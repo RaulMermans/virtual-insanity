@@ -47,6 +47,8 @@ class EventType(StrEnum):
     TOOL_FAILED = "tool.failed"
     RECOVERY = "recovery.attempted"
     VERIFY = "verification.completed"
+    CONTEXT_SELECTED = "context.selected"
+    OPERATION_CANCELLED = "operation.cancelled"
     BUDGET = "budget.consumed"
     WORKSPACE_STARTED = "workspace.started"
     WORKSPACE_COMPLETED = "workspace.completed"
@@ -84,6 +86,7 @@ class TraceEvent(BaseModel):
     workspace_id: str | None = None
     artifact_id: str | None = None
     failure_class: str | None = None
+    context_item_count: int | None = Field(default=None, ge=0)
 
     @field_validator("error_class", "failure_class")
     @classmethod

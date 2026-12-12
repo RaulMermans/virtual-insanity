@@ -6,10 +6,12 @@ import hashlib
 import json
 import os
 import stat
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from virtual_insanity.core.contracts import RUN_ID_PATTERN
 from virtual_insanity.core.errors import WorkspaceError
 
 ALLOWED_SUFFIXES = {".txt", ".csv", ".json", ".pdf", ".md"}
@@ -20,6 +22,10 @@ CONTENT_TYPES = {
     ".json": "application/json",
     ".pdf": "application/pdf",
 }
+DIR_MODE = 0o700
+INPUT_FILE_MODE = 0o400
+OUTPUT_FILE_MODE = 0o600
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,8 @@ class Workspace:
     limits: WorkspaceLimits = field(default_factory=WorkspaceLimits)
     files: dict[str, FileRecord] = field(default_factory=dict)
     _counter: int = 0
+    closed: bool = False
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
     def inputs_dir(self) -> Path:
@@ -87,11 +95,69 @@ class Workspace:
         }
 
     def write_manifest(self) -> None:
-        payload = json.dumps(self.manifest(), indent=2)
-        (self.meta_dir / "manifest.json").write_text(payload, encoding="utf-8")
+        payload = json.dumps(self.manifest(), indent=2).encode("utf-8")
+        dest = self.meta_dir / "manifest.json"
+        if dest.exists() or dest.is_symlink():
+            dest.unlink()
+        _write_new_file(dest, payload, mode=OUTPUT_FILE_MODE)
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "mission_id": self.mission_id,
+            "root": str(self.root),
+            "limits": {
+                "max_file_count": self.limits.max_file_count,
+                "max_file_bytes": self.limits.max_file_bytes,
+                "max_workspace_bytes": self.limits.max_workspace_bytes,
+                "max_artifact_count": self.limits.max_artifact_count,
+                "max_output_bytes": self.limits.max_output_bytes,
+            },
+            "files": [
+                {
+                    "file_id": item.file_id,
+                    "kind": item.kind,
+                    "name": item.name,
+                    "relative_path": item.relative_path,
+                    "content_type": item.content_type,
+                    "size_bytes": item.size_bytes,
+                    "sha256": item.sha256,
+                }
+                for item in self.files.values()
+            ],
+            "counter": self._counter,
+            "closed": self.closed,
+        }
 
 
-def _lstat_file(path: Path) -> os.stat_result:
+def workspace_from_snapshot(payload: dict[str, Any]) -> Workspace:
+    limits = WorkspaceLimits(**payload["limits"])
+    workspace = Workspace(
+        mission_id=str(payload["mission_id"]),
+        root=Path(str(payload["root"])),
+        limits=limits,
+        closed=bool(payload.get("closed", False)),
+    )
+    workspace._counter = int(payload.get("counter", 0))
+    for item in payload.get("files") or []:
+        record = FileRecord(
+            file_id=str(item["file_id"]),
+            kind=str(item["kind"]),
+            name=str(item["name"]),
+            relative_path=str(item["relative_path"]),
+            content_type=str(item["content_type"]),
+            size_bytes=int(item["size_bytes"]),
+            sha256=str(item["sha256"]),
+        )
+        workspace.files[record.file_id] = record
+    return workspace
+
+
+def close_workspace(workspace: Workspace) -> None:
+    with workspace._lock:
+        workspace.closed = True
+
+
+def _lstat(path: Path) -> os.stat_result:
     try:
         return path.lstat()
     except OSError as exc:
@@ -99,9 +165,112 @@ def _lstat_file(path: Path) -> os.stat_result:
 
 
 def _reject_symlink(path: Path) -> None:
-    info = _lstat_file(path)
-    if stat.S_ISLNK(info.st_mode):
+    if stat.S_ISLNK(_lstat(path).st_mode):
         raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+
+
+def _require_regular(info: os.stat_result) -> None:
+    if not stat.S_ISREG(info.st_mode):
+        raise WorkspaceError(
+            "path is not a regular file",
+            code="workspace_path_rejected",
+        )
+
+
+def _mkdir(path: Path, *, exist_ok: bool) -> None:
+    if path.is_symlink():
+        raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+    try:
+        path.mkdir(mode=DIR_MODE, exist_ok=exist_ok)
+    except FileExistsError as exc:
+        if not exist_ok:
+            raise WorkspaceError(
+                "unexpected existing mission directory",
+                code="workspace_path_rejected",
+            ) from exc
+        raise
+    except OSError as exc:
+        raise WorkspaceError(
+            f"unable to create directory: {exc}", code="workspace_path_rejected"
+        ) from exc
+    if path.is_symlink():
+        raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+    os.chmod(path, DIR_MODE)
+
+
+def _write_new_file(path: Path, data: bytes, *, mode: int) -> None:
+    if path.exists() or path.is_symlink():
+        raise WorkspaceError(
+            "refusing to overwrite existing path",
+            code="workspace_path_rejected",
+        )
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | NOFOLLOW
+    try:
+        fd = os.open(path, flags, mode)
+    except OSError as exc:
+        raise WorkspaceError(
+            f"unable to create file: {exc}", code="workspace_path_rejected"
+        ) from exc
+    try:
+        info = os.fstat(fd)
+        _require_regular(info)
+        written = 0
+        while written < len(data):
+            written += os.write(fd, data[written:])
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(path, mode)
+
+
+def read_regular_file(path: Path, *, max_bytes: int) -> bytes:
+    if path.is_symlink():
+        raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+    flags = os.O_RDONLY | NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise WorkspaceError(f"unable to open file: {exc}", code="workspace_path_rejected") from exc
+    try:
+        info = os.fstat(fd)
+        _require_regular(info)
+        if info.st_size > max_bytes:
+            raise WorkspaceError("input file exceeds size limit", code="workspace_limit")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            piece = os.read(fd, min(65_536, max_bytes + 1 - total))
+            if not piece:
+                break
+            total += len(piece)
+            if total > max_bytes:
+                raise WorkspaceError("input file exceeds size limit", code="workspace_limit")
+            chunks.append(piece)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def contained_path(root: Path, relative: str) -> Path:
+    rel = Path(relative)
+    if rel.is_absolute() or ".." in rel.parts or rel.as_posix().startswith("/"):
+        raise WorkspaceError("path rejected", code="workspace_path_rejected")
+    current = root
+    _reject_symlink(current)
+    for part in rel.parts:
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise WorkspaceError(str(exc), code="workspace_path_rejected") from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+    resolved = current.resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise WorkspaceError("path escapes workspace", code="workspace_path_rejected")
+    return current
 
 
 def create_workspace(
@@ -111,14 +280,31 @@ def create_workspace(
     *,
     limits: WorkspaceLimits | None = None,
 ) -> Workspace:
+    if not RUN_ID_PATTERN.fullmatch(mission_id):
+        raise WorkspaceError("invalid mission id", code="workspace_path_rejected")
     bounds = limits or WorkspaceLimits()
     if len(input_paths) > bounds.max_file_count:
         raise WorkspaceError("too many input files", code="workspace_limit")
-    root = (data_dir / "workspaces" / mission_id).resolve()
-    if not root.is_relative_to(data_dir.resolve()):
+    if data_dir.exists():
+        _reject_symlink(data_dir)
+    else:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(data_dir, DIR_MODE)
+    data_resolved = data_dir.resolve()
+    workspaces = data_resolved / "workspaces"
+    _mkdir(workspaces, exist_ok=True)
+    _reject_symlink(workspaces)
+    root = workspaces / mission_id
+    if root.exists() or root.is_symlink():
+        raise WorkspaceError(
+            "unexpected existing mission directory",
+            code="workspace_path_rejected",
+        )
+    _mkdir(root, exist_ok=False)
+    if not root.resolve().is_relative_to(data_resolved):
         raise WorkspaceError("workspace root escapes data dir", code="workspace_path_rejected")
     for child in ("inputs", "tmp", "artifacts", "meta"):
-        (root / child).mkdir(parents=True, exist_ok=True)
+        _mkdir(root / child, exist_ok=False)
     workspace = Workspace(mission_id=mission_id, root=root, limits=bounds)
     for raw in input_paths:
         ingest_input(workspace, Path(raw))
@@ -130,35 +316,23 @@ def ingest_input(workspace: Workspace, source: Path) -> FileRecord:
     if not source.exists():
         raise WorkspaceError("input file is missing", code="workspace_path_rejected")
     _reject_symlink(source)
-    if not source.is_file():
-        raise WorkspaceError("input is not a regular file", code="workspace_path_rejected")
+    info = _lstat(source)
+    _require_regular(info)
     suffix = source.suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise WorkspaceError("unsupported file type", code="workspace_path_rejected")
-    size = source.stat().st_size
-    if size > workspace.limits.max_file_bytes:
-        raise WorkspaceError("input file exceeds size limit", code="workspace_limit")
-    if workspace.total_bytes() + size > workspace.limits.max_workspace_bytes:
+    data = read_regular_file(source, max_bytes=workspace.limits.max_file_bytes)
+    if workspace.total_bytes() + len(data) > workspace.limits.max_workspace_bytes:
         raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
     workspace._counter += 1
     file_id = f"in-{workspace._counter:03d}"
-    name = source.name
     dest = workspace.inputs_dir / f"{file_id}{suffix}"
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(source, flags)
-    try:
-        data = os.read(fd, workspace.limits.max_file_bytes + 1)
-    finally:
-        os.close(fd)
-    if len(data) > workspace.limits.max_file_bytes:
-        raise WorkspaceError("input file exceeds size limit", code="workspace_limit")
-    dest.write_bytes(data)
-    dest.chmod(0o400)
+    _write_new_file(dest, data, mode=INPUT_FILE_MODE)
     digest = hashlib.sha256(data).hexdigest()
     record = FileRecord(
         file_id=file_id,
         kind="input",
-        name=name,
+        name=source.name,
         relative_path=f"inputs/{dest.name}",
         content_type=CONTENT_TYPES[suffix],
         size_bytes=len(data),
@@ -172,10 +346,9 @@ def resolve_file(workspace: Workspace, file_id: str) -> Path:
     record = workspace.files.get(file_id)
     if record is None:
         raise WorkspaceError("unknown file id", code="workspace_path_rejected")
-    path = (workspace.root / record.relative_path).resolve()
-    if not path.is_relative_to(workspace.root.resolve()):
-        raise WorkspaceError("path escapes workspace", code="workspace_path_rejected")
-    _reject_symlink(path)
+    path = contained_path(workspace.root, record.relative_path)
+    info = _lstat(path)
+    _require_regular(info)
     return path
 
 
@@ -186,45 +359,43 @@ def write_artifact(
     *,
     content_type: str,
 ) -> FileRecord:
-    if len(workspace.files) >= workspace.limits.max_file_count:
-        raise WorkspaceError("file count limit exceeded", code="workspace_limit")
-    artifact_count = sum(1 for item in workspace.files.values() if item.kind == "artifact")
-    if artifact_count >= workspace.limits.max_artifact_count:
-        raise WorkspaceError("artifact count limit exceeded", code="workspace_limit")
-    if len(content) > workspace.limits.max_output_bytes:
-        raise WorkspaceError("artifact exceeds output size limit", code="workspace_limit")
-    if workspace.total_bytes() + len(content) > workspace.limits.max_workspace_bytes:
-        raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
-    rel = Path(relative_path)
-    if rel.is_absolute() or ".." in rel.parts or rel.as_posix().startswith("/"):
-        raise WorkspaceError("artifact path rejected", code="workspace_path_rejected")
-    dest = (workspace.artifacts_dir / rel).resolve()
-    if not dest.is_relative_to(workspace.artifacts_dir.resolve()):
-        raise WorkspaceError("artifact path escapes workspace", code="workspace_path_rejected")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists() or dest.is_symlink():
-        raise WorkspaceError(
-            "refusing to overwrite existing artifact path",
-            code="workspace_path_rejected",
+    with workspace._lock:
+        if workspace.closed:
+            raise WorkspaceError("mission has terminated", code="workspace_path_rejected")
+        if len(workspace.files) >= workspace.limits.max_file_count:
+            raise WorkspaceError("file count limit exceeded", code="workspace_limit")
+        artifact_count = sum(1 for item in workspace.files.values() if item.kind == "artifact")
+        if artifact_count >= workspace.limits.max_artifact_count:
+            raise WorkspaceError("artifact count limit exceeded", code="workspace_limit")
+        if len(content) > workspace.limits.max_output_bytes:
+            raise WorkspaceError("artifact exceeds output size limit", code="workspace_limit")
+        if workspace.total_bytes() + len(content) > workspace.limits.max_workspace_bytes:
+            raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
+        rel = Path(relative_path)
+        if rel.is_absolute() or ".." in rel.parts or rel.as_posix().startswith("/"):
+            raise WorkspaceError("artifact path rejected", code="workspace_path_rejected")
+        dest = contained_path(workspace.artifacts_dir, rel.as_posix())
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(dest.parent, DIR_MODE)
+        if dest.parent.is_symlink():
+            raise WorkspaceError("symlinks are not accepted", code="workspace_path_rejected")
+        _write_new_file(dest, content, mode=OUTPUT_FILE_MODE)
+        workspace._counter += 1
+        file_id = f"out-{workspace._counter:03d}"
+        digest = hashlib.sha256(content).hexdigest()
+        suffix = dest.suffix.lower()
+        record = FileRecord(
+            file_id=file_id,
+            kind="artifact",
+            name=dest.name,
+            relative_path=f"artifacts/{rel.as_posix()}",
+            content_type=content_type or CONTENT_TYPES.get(suffix, "application/octet-stream"),
+            size_bytes=len(content),
+            sha256=digest,
         )
-    dest.write_bytes(content)
-    dest.chmod(0o600)
-    workspace._counter += 1
-    file_id = f"out-{workspace._counter:03d}"
-    digest = hashlib.sha256(content).hexdigest()
-    suffix = dest.suffix.lower()
-    record = FileRecord(
-        file_id=file_id,
-        kind="artifact",
-        name=dest.name,
-        relative_path=f"artifacts/{rel.as_posix()}",
-        content_type=content_type or CONTENT_TYPES.get(suffix, "application/octet-stream"),
-        size_bytes=len(content),
-        sha256=digest,
-    )
-    workspace.files[file_id] = record
-    workspace.write_manifest()
-    return record
+        workspace.files[file_id] = record
+        workspace.write_manifest()
+        return record
 
 
 def verify_artifacts(workspace: Workspace, artifacts: list[dict[str, Any]]) -> bool:
@@ -234,7 +405,7 @@ def verify_artifacts(workspace: Workspace, artifacts: list[dict[str, Any]]) -> b
         if record is None or record.kind != "artifact":
             return False
         path = resolve_file(workspace, file_id)
-        data = path.read_bytes()
+        data = read_regular_file(path, max_bytes=workspace.limits.max_output_bytes)
         if len(data) != int(item.get("size_bytes", -1)):
             return False
         if hashlib.sha256(data).hexdigest() != item.get("sha256"):
@@ -244,17 +415,42 @@ def verify_artifacts(workspace: Workspace, artifacts: list[dict[str, Any]]) -> b
     return True
 
 
-def export_artifacts(workspace: Workspace, output_dir: Path) -> None:
+def export_artifacts(workspace: Workspace, output_dir: Path) -> list[str]:
+    if output_dir.exists():
+        _reject_symlink(output_dir)
     target = output_dir.resolve()
     home = Path.home().resolve()
     if target == home or target == Path("/"):
         raise WorkspaceError("refusing to export into home or root", code="workspace_path_rejected")
-    target.mkdir(parents=True, exist_ok=True)
+    _mkdir(target, exist_ok=True)
+    exported: list[str] = []
+    failures: list[str] = []
+    seen_dest: set[Path] = set()
     for record in workspace.files.values():
         if record.kind != "artifact":
             continue
-        source = resolve_file(workspace, record.file_id)
-        dest = (target / Path(record.relative_path).name).resolve()
-        if not dest.is_relative_to(target):
-            raise WorkspaceError("export path escapes output dir", code="workspace_path_rejected")
-        dest.write_bytes(source.read_bytes())
+        try:
+            source = resolve_file(workspace, record.file_id)
+            rel = Path(record.relative_path)
+            nested = (
+                Path(*rel.parts[1:])
+                if rel.parts and rel.parts[0] == "artifacts"
+                else Path(rel.name)
+            )
+            dest = contained_path(target, nested.as_posix())
+            if dest in seen_dest:
+                raise WorkspaceError("filename collision", code="workspace_path_rejected")
+            seen_dest.add(dest)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(dest.parent, DIR_MODE)
+            data = read_regular_file(source, max_bytes=workspace.limits.max_output_bytes)
+            _write_new_file(dest, data, mode=OUTPUT_FILE_MODE)
+            exported.append(nested.as_posix())
+        except WorkspaceError as exc:
+            failures.append(f"{record.file_id}: {exc}")
+    if failures:
+        raise WorkspaceError(
+            "partial export failure: " + "; ".join(failures),
+            code="workspace_export_partial",
+        )
+    return exported

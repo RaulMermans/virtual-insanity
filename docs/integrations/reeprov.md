@@ -29,6 +29,9 @@ No adapter. No connection. Compatibility is documented, not implemented.
 | `failure_class` / `error_class` | Canonical enumerations |
 | `budget_*` / `budget_usage_known` | Consumption; missing usage is not zero |
 | `verification_status` | `verified`, `unverifiable`, `insufficient_evidence`, `unsupported` |
+| `context.selected` | How many compressed observations were sent to the model (not the contents) |
+| `operation.cancelled` | Timeout/cancel; mutating workers are killed and the workspace is closed |
+| evaluation results | Produced by `evals/run_benchmark.py`, not by the runtime; a future adapter would ingest them as a separate evaluation stream |
 
 Default traces still omit raw file contents, prompts, screenshots, tool arguments, and personal paths.
 

@@ -1,14 +1,52 @@
-"""Deterministic objective verification. Model claims are never sufficient."""
+"""Trusted verification. Model claims and artifact checksums are never sufficient."""
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
-from virtual_insanity.core.contracts import TerminalStatus, VerificationStatus
+from virtual_insanity.core.contracts import (
+    AnswerAcceptance,
+    TerminalStatus,
+    VerificationStatus,
+)
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
+Grader = Callable[["VerificationContext"], "GraderVerdict"]
+_GRADERS: dict[str, Grader] = {}
+
+
+@dataclass
+class VerificationContext:
+    answer: str
+    observations: list[dict[str, Any]]
+    artifacts: list[dict[str, Any]]
+    artifact_integrity_ok: bool | None
+    acceptance: AnswerAcceptance | None = None
+
+
+@dataclass
+class GraderVerdict:
+    objective_correct: bool | None
+    evidence_grounded: bool
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+def register_grader(grader_id: str, grader: Grader) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", grader_id):
+        raise ValueError("invalid grader id")
+    _GRADERS[grader_id] = grader
+
+
+def unregister_grader(grader_id: str) -> None:
+    _GRADERS.pop(grader_id, None)
+
+
+def get_grader(grader_id: str) -> Grader | None:
+    return _GRADERS.get(grader_id)
 
 
 def _walk(value: object) -> list[object]:
@@ -42,8 +80,11 @@ def _numeric(value: object) -> float | None:
     return None
 
 
-def answer_supported_by_observations(answer: str, observations: list[dict[str, Any]]) -> bool:
-    """True when the answer is present as a value in successful tool outputs."""
+def evidence_contains_answer(answer: str, observations: list[dict[str, Any]]) -> bool:
+    """Grounding helper: the answer appears in successful tool outputs.
+
+    This never proves the output answers the user's question.
+    """
 
     successful = [item for item in observations if item.get("ok") is True]
     if not successful:
@@ -53,43 +94,52 @@ def answer_supported_by_observations(answer: str, observations: list[dict[str, A
         values.extend(_walk(item.get("output")))
     target = _norm_text(answer)
     target_num = _numeric(answer)
-    texts = [_norm_text(str(item)) for item in values]
-    if target in texts:
-        return True
-    if len(target) >= 4:
-        for text in texts:
-            if target in text:
+    for value in values:
+        if isinstance(value, str) and _norm_text(value) == target:
+            return True
+        number = _numeric(value)
+        if target_num is not None and number is not None and abs(number - target_num) < 1e-6:
+            return True
+        if isinstance(value, list):
+            joined = _norm_text(", ".join(str(item) for item in value))
+            if joined == target:
                 return True
-    joined_lists = [
-        _norm_text(", ".join(str(item) for item in value))
-        for value in values
-        if isinstance(value, list)
-    ]
-    if target in joined_lists:
-        return True
-    if target_num is not None:
-        for value in values:
-            number = _numeric(value)
-            if number is not None and abs(number - target_num) < 1e-6:
+            as_text = [
+                str(int(item)) if isinstance(item, float) and item.is_integer() else str(item)
+                for item in value
+            ]
+            digits = [match.group(0) for match in _NUM.finditer(answer)]
+            if digits and digits == as_text:
                 return True
-    digits = [match.group(0) for match in _NUM.finditer(answer)]
-    extracted = [value for value in values if isinstance(value, list)]
-    for series in extracted:
-        as_text = [
-            str(int(item)) if isinstance(item, float) and item.is_integer() else str(item)
-            for item in series
-        ]
-        if digits and digits == as_text:
+        if isinstance(value, str) and len(target) >= 4 and target in _norm_text(value):
             return True
     return False
 
 
-def artifacts_exist(artifacts: list[dict[str, Any]], *, verify_file: Any | None = None) -> bool:
-    if not artifacts:
-        return False
-    if verify_file is None:
-        return True
-    return bool(verify_file(artifacts))
+def _acceptance_matches(answer: str, acceptance: AnswerAcceptance) -> bool:
+    has_rule = False
+    if acceptance.exact is not None:
+        has_rule = True
+        if _norm_text(answer) != _norm_text(acceptance.exact):
+            left = _numeric(answer)
+            right = _numeric(acceptance.exact)
+            if left is None or right is None or abs(left - right) > acceptance.tolerance:
+                return False
+    if acceptance.number is not None:
+        has_rule = True
+        left = _numeric(answer)
+        if left is None or abs(left - acceptance.number) > acceptance.tolerance:
+            return False
+    return has_rule
+
+
+def _grade_acceptance(ctx: VerificationContext) -> GraderVerdict:
+    if ctx.acceptance is None:
+        return GraderVerdict(objective_correct=None, evidence_grounded=False)
+    if not _acceptance_matches(ctx.answer, ctx.acceptance):
+        return GraderVerdict(objective_correct=False, evidence_grounded=False)
+    grounded = evidence_contains_answer(ctx.answer, ctx.observations)
+    return GraderVerdict(objective_correct=True, evidence_grounded=grounded)
 
 
 def verify_finish(
@@ -99,91 +149,164 @@ def verify_finish(
     observations: list[dict[str, Any]],
     artifacts: list[dict[str, Any]],
     artifacts_ok: bool | None,
+    acceptance: AnswerAcceptance | None = None,
+    grader_id: str | None = None,
 ) -> tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]]]:
-    """Separate execution completion, answer generation, and objective verification."""
+    """Separate execution, answer, grounding, artifact integrity, and correctness."""
 
+    execution_complete = True
+    answer_generated = isinstance(answer, str) and bool(answer.strip())
     evidence: list[dict[str, Any]] = [
-        {"kind": "execution_complete", "ok": True},
-        {"kind": "answer_generated", "ok": isinstance(answer, str) and bool(answer.strip())},
+        {"kind": "execution_complete", "ok": execution_complete},
+        {"kind": "answer_generated", "ok": answer_generated},
+        {
+            "kind": "artifact_integrity",
+            "ok": artifacts_ok,
+            "checked": bool(artifacts),
+        },
     ]
+    output: dict[str, Any] = {
+        "evidence_refs": [
+            {
+                "tool_id": item.get("tool_id"),
+                "action_id": item.get("action_id"),
+                "ok": item.get("ok"),
+            }
+            for item in observations
+        ]
+    }
+    if answer_generated:
+        output["answer"] = answer.strip()  # type: ignore[union-attr]
+
     if unsupported:
         evidence.append({"kind": "unsupported_objective", "ok": True})
+        evidence.append({"kind": "objective_correct", "ok": None})
         return (
             TerminalStatus.REJECTED,
             VerificationStatus.UNSUPPORTED,
             "unsupported_or_unverified",
-            {"message": "objective is unsupported"},
+            {"message": "objective is unsupported", **output},
             evidence,
         )
-    if not isinstance(answer, str) or not answer.strip():
-        evidence.append({"kind": "objective_check", "ok": False, "reason": "missing_answer"})
+    if not answer_generated:
+        evidence.append({"kind": "objective_correct", "ok": False, "reason": "missing_answer"})
         return (
             TerminalStatus.FAILED,
             VerificationStatus.INSUFFICIENT_EVIDENCE,
             "insufficient_evidence",
-            {"message": "finish produced no answer"},
+            {"message": "finish produced no answer", **output},
             evidence,
         )
-    supported = answer_supported_by_observations(answer.strip(), observations)
-    if artifacts:
-        if artifacts_ok is not True:
-            evidence.append({"kind": "artifact_check", "ok": False})
+    assert isinstance(answer, str)
+    cleaned = answer.strip()
+    if artifacts and artifacts_ok is not True:
+        evidence.append({"kind": "objective_correct", "ok": False, "reason": "artifact_integrity"})
+        return (
+            TerminalStatus.FAILED,
+            VerificationStatus.INSUFFICIENT_EVIDENCE,
+            "insufficient_evidence",
+            {
+                "answer": cleaned,
+                "message": "declared artifacts do not match the workspace",
+                **output,
+            },
+            evidence,
+        )
+
+    ctx = VerificationContext(
+        answer=cleaned,
+        observations=observations,
+        artifacts=artifacts,
+        artifact_integrity_ok=artifacts_ok,
+        acceptance=acceptance,
+    )
+    verdict: GraderVerdict
+    if grader_id:
+        grader = get_grader(grader_id)
+        if grader is None:
+            evidence.append({"kind": "objective_correct", "ok": None, "reason": "unknown_grader"})
             return (
-                TerminalStatus.FAILED,
-                VerificationStatus.INSUFFICIENT_EVIDENCE,
-                "insufficient_evidence",
-                {"message": "declared artifacts do not match the workspace"},
+                TerminalStatus.COMPLETED,
+                VerificationStatus.UNVERIFIABLE,
+                "unverifiable",
+                {
+                    "answer": cleaned,
+                    "message": "trusted grader is not registered",
+                    **output,
+                },
                 evidence,
             )
-        evidence.append({"kind": "artifact_check", "ok": True})
-        supported = True
-    if supported:
-        evidence.append({"kind": "objective_check", "ok": True, "method": "evidence"})
+        verdict = grader(ctx)
+    elif acceptance is not None:
+        verdict = _grade_acceptance(ctx)
+    else:
+        # Open-ended: observations and checksums never imply objective correctness.
+        evidence.append({"kind": "evidence_grounded", "ok": False, "reason": "no_oracle"})
+        evidence.append(
+            {"kind": "objective_correct", "ok": None, "reason": "no_deterministic_oracle"}
+        )
+        return (
+            TerminalStatus.COMPLETED,
+            VerificationStatus.UNVERIFIABLE,
+            "unverifiable",
+            {
+                "answer": cleaned,
+                "message": "objective cannot be deterministically verified",
+                **output,
+            },
+            evidence,
+        )
+
+    evidence.append({"kind": "evidence_grounded", "ok": verdict.evidence_grounded})
+    evidence.append(
+        {
+            "kind": "objective_correct",
+            "ok": verdict.objective_correct,
+            "details": verdict.details,
+        }
+    )
+    if verdict.objective_correct is True and verdict.evidence_grounded:
         return (
             TerminalStatus.SUCCEEDED,
             VerificationStatus.VERIFIED,
             None,
-            {"answer": answer.strip()},
+            {**output, "answer": cleaned},
             evidence,
         )
-    if observations:
-        evidence.append({"kind": "objective_check", "ok": False, "reason": "unmatched"})
+    if verdict.objective_correct is False:
         return (
             TerminalStatus.COMPLETED,
             VerificationStatus.INSUFFICIENT_EVIDENCE,
             "insufficient_evidence",
             {
-                "answer": answer.strip(),
-                "message": "answer was not independently verified against tool evidence",
+                "answer": cleaned,
+                "message": "answer failed trusted acceptance criteria",
+                **output,
             },
             evidence,
         )
-    evidence.append({"kind": "objective_check", "ok": False, "reason": "no_deterministic_oracle"})
     return (
         TerminalStatus.COMPLETED,
-        VerificationStatus.UNVERIFIABLE,
-        "unverifiable",
+        VerificationStatus.INSUFFICIENT_EVIDENCE,
+        "insufficient_evidence",
         {
-            "answer": answer.strip(),
-            "message": "objective cannot be deterministically verified",
+            "answer": cleaned,
+            "message": "answer was not independently verified against tool evidence",
+            **output,
         },
         evidence,
     )
 
 
 def bounded_observations(
-    observations: list[dict[str, Any]], *, max_items: int = 4, max_chars: int = 4_000
+    observations: list[dict[str, Any]], *, max_items: int = 6, max_chars: int = 4_000
 ) -> list[dict[str, Any]]:
-    selected = observations[-max_items:]
-    blob = json.dumps(selected, default=str)
-    if len(blob) <= max_chars:
-        return selected
-    return [
-        {
-            "tool_id": item.get("tool_id"),
-            "ok": item.get("ok"),
-            "truncated": True,
-            "error_class": item.get("error_class"),
-        }
-        for item in selected
-    ]
+    from virtual_insanity.core.context import compact_observations
+
+    return compact_observations(observations, max_items=max_items, max_chars=max_chars)
+
+
+def dump_private_evidence(observations: list[dict[str, Any]]) -> str:
+    """Full private evidence; never sent to the model by default."""
+
+    return json.dumps(observations, default=str)

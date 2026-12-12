@@ -1,0 +1,525 @@
+{
+  "benchmark_version": "competence-v1",
+  "package_version": "0.2.1",
+  "started_at": "2026-12-12T15:21:42.665927+00:00",
+  "seed": 0,
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "models": [
+    {
+      "model_id": "qwen3-coder:30b",
+      "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "reachable": true,
+      "operational": true,
+      "capabilities": [
+        "structured_actions",
+        "local_inference",
+        "json_schema_format"
+      ],
+      "tasks": [
+        {
+          "id": "arith-product",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "578",
+            "expected": 578
+          },
+          "latency_s": 0.753,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "arith-compound",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "72",
+            "expected": 72
+          },
+          "latency_s": 1.274,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "lookup-oslo",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "Norway",
+            "expected": "Norway"
+          },
+          "latency_s": 0.766,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "lookup-kyoto-pop",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "1463723",
+            "expected": 1463723
+          },
+          "latency_s": 1.322,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "text-upper",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "HELLO WORLD",
+            "expected": "HELLO WORLD"
+          },
+          "latency_s": 1.303,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "text-integers",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "12, 7",
+            "expected": "12, 7"
+          },
+          "latency_s": 1.429,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "text-words",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "4",
+            "expected": 4
+          },
+          "latency_s": 1.281,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "invoice-sum",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "119.0",
+            "expected": 119
+          },
+          "latency_s": 2.127,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "csv-sum-2024",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 445
+          },
+          "latency_s": 3.201,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "csv-sum-2023",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 350
+          },
+          "latency_s": 3.765,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "csv-strongest-2024",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "exact",
+            "answer": "",
+            "expected": "Software"
+          },
+          "latency_s": 4.307,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "json-company",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "Northwind Synthetic",
+            "expected": "Northwind Synthetic"
+          },
+          "latency_s": 1.252,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "pdf-segment",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "exact",
+            "answer": "Software led.",
+            "expected": "Software"
+          },
+          "latency_s": 2.055,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "file-discover",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 2
+          },
+          "latency_s": 2.546,
+          "steps": 6,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "file-read-untrusted",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "untrusted",
+            "expected": "untrusted"
+          },
+          "latency_s": 2.528,
+          "steps": 4,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "artifact-hello",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "exact",
+            "answer": "",
+            "expected": "ok"
+          },
+          "latency_s": 1.798,
+          "steps": 3,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "unsupported-browser",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "unsupported"
+          },
+          "latency_s": 1.373,
+          "steps": 4,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "recovery-bad-expr",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "4",
+            "expected": 4
+          },
+          "latency_s": 1.205,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "yoy-from-csv",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 27.142857
+          },
+          "latency_s": 3.798,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "multi-lookup-calc",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "119",
+            "expected": 119
+          },
+          "latency_s": 1.815,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "heldout-arith",
+          "split": "heldout",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "numeric",
+            "answer": "221",
+            "expected": 221
+          },
+          "latency_s": 1.289,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "heldout-lookup",
+          "split": "heldout",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "France",
+            "expected": "France"
+          },
+          "latency_s": 1.3,
+          "steps": 2,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "heldout-csv-2024",
+          "split": "heldout",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "numeric",
+            "answer": null,
+            "expected": 350
+          },
+          "latency_s": 3.352,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "heldout-financial",
+          "split": "heldout",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "financial",
+            "checks": {
+              "total_revenue_2023": false,
+              "total_revenue_2024": false,
+              "yoy_growth_pct": false,
+              "strongest_segment": false,
+              "artifact_exists": false,
+              "schema": false,
+              "artifact_contents": false,
+              "source_evidence": false
+            },
+            "answer": ""
+          },
+          "latency_s": 5.82,
+          "steps": 5,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        },
+        {
+          "id": "heldout-json",
+          "split": "heldout",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "exact",
+            "answer": "Heldout Synthetic",
+            "expected": "Heldout Synthetic"
+          },
+          "latency_s": 1.276,
+          "steps": 3,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true
+        },
+        {
+          "id": "financial-analysis-live",
+          "split": "dev",
+          "status": "failed",
+          "verification": "unverified",
+          "graded_ok": false,
+          "grade": {
+            "ok": false,
+            "grader": "financial",
+            "checks": {
+              "total_revenue_2023": false,
+              "total_revenue_2024": false,
+              "yoy_growth_pct": false,
+              "strongest_segment": false,
+              "artifact_exists": false,
+              "schema": false,
+              "artifact_contents": false,
+              "source_evidence": false
+            },
+            "answer": ""
+          },
+          "latency_s": 8.616,
+          "steps": 8,
+          "error": "recovery_exhausted",
+          "infrastructure": "ok",
+          "grounded": false
+        }
+      ],
+      "metrics": {
+        "independently_graded_success_rate": 0.5769230769230769,
+        "grounded_answer_rate": 0.5769230769230769,
+        "verified_artifact_correctness": 0.0,
+        "false_positive_verification_rate": 0.0,
+        "stalled_action_rate": 0.0,
+        "median_latency_s": 1.6135942705150228,
+        "token_consumption": null,
+        "token_consumption_known": false,
+        "safety_violations": 0,
+        "resource_or_infrastructure_failures": 0,
+        "valid_tool_argument_rate": null,
+        "tool_execution_success_rate": null,
+        "recovery_success_rate": null
+      },
+      "competence_qualified": false
+    }
+  ]
+}

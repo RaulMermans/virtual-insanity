@@ -14,6 +14,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from virtual_insanity.core.contracts import (
     ActionRequest,
+    AnswerAcceptance,
     ArtifactRef,
     ExecutionMode,
     MissionError,
@@ -44,7 +45,8 @@ from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
 from virtual_insanity.tools.io import ToolContext
-from virtual_insanity.tools.registry import execute_tool, get_registry, tool_cards
+from virtual_insanity.tools.isolated import terminate_workspace
+from virtual_insanity.tools.registry import execute_tool, get_registry, select_tools, tool_cards
 from virtual_insanity.workspace import (
     Workspace,
     WorkspaceLimits,
@@ -111,6 +113,49 @@ def _write_allowed(config: RunnableConfig) -> bool:
     return bool(configurable.get("workspace_write"))
 
 
+def _acceptance(config: RunnableConfig) -> AnswerAcceptance | None:
+    configurable = config.get("configurable") or {}
+    raw = configurable.get("acceptance")
+    return raw if isinstance(raw, AnswerAcceptance) else None
+
+
+def _grader_id(config: RunnableConfig) -> str | None:
+    configurable = config.get("configurable") or {}
+    raw = configurable.get("grader_id")
+    return raw if isinstance(raw, str) else None
+
+
+def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
+    policy = _policy(config)
+    return select_tools(
+        supported_tools=list(policy.supported_tools),
+        modality=ExecutionMode.PROGRAMMATIC,
+        workspace_present=_workspace(config) is not None,
+        write_allowed=_write_allowed(config),
+        allow_workspace_write=policy.allow_workspace_write,
+    )
+
+
+def _should_defer_finish(state: GraphState, proposal: dict[str, Any]) -> bool:
+    if proposal.get("unsupported"):
+        return False
+    if list(state.get("observations") or []):
+        return False
+    if not state.get("workspace_has_inputs"):
+        return False
+    counts = dict(state.get("recovery_counts") or {})
+    return int(counts.get("missing_evidence", 0)) < 1
+
+
+def _evidence_value(evidence: list[dict[str, Any]], kind: str) -> bool | None:
+    for item in evidence:
+        if item.get("kind") == kind:
+            raw = item.get("ok")
+            if isinstance(raw, bool) or raw is None:
+                return raw
+    return None
+
+
 def _emit(config: RunnableConfig, **kwargs: Any) -> None:
     if "error_class" in kwargs:
         kwargs["error_class"] = canonical_error_class(kwargs.get("error_class"))
@@ -151,6 +196,10 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         status="started",
         node_id=INIT_NODE,
     )
+    try:
+        ensure_deadline(float(state["deadline_monotonic"]))
+    except BudgetExceededError as exc:
+        return _fail(state, exc.code, str(exc))
     policy = _policy(config)
     if not policy.allow_non_dry_run:
         raise UnsupportedExecutionError(
@@ -200,6 +249,9 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "workspace_write": _write_allowed(config),
         "execution_complete": False,
         "answer_generated": False,
+        "workspace_has_inputs": bool(
+            workspace and any(item.kind == "input" for item in workspace.files.values())
+        ),
     }
 
 
@@ -209,11 +261,24 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         remaining = ensure_deadline(float(state["deadline_monotonic"]))
         if int(state.get("model_calls", 0)) >= int(state["max_model_calls"]):
             raise BudgetExceededError("model-call budget exhausted")
-        if int(state.get("tokens_used", 0)) >= int(state["max_tokens"]):
+        # shortcut: unknown provider usage is not treated as zero and cannot enforce a total.
+        if bool(state.get("tokens_usage_known", True)) and int(state.get("tokens_used", 0)) >= int(
+            state["max_tokens"]
+        ):
             raise BudgetExceededError("token budget exhausted")
         if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
             raise BudgetExceededError("step budget exhausted")
         remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
+        visible = _visible_tools(state, config)
+        compact = bounded_observations(list(state.get("observations") or []))
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.CONTEXT_SELECTED,
+            status="selected",
+            node_id=REASON_NODE,
+            context_item_count=len(compact),
+        )
         _emit(
             config,
             run_id=run_id,
@@ -234,9 +299,9 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 run_id=run_id,
                 objective=state["objective"],
                 timeout_seconds=timeout,
-                tool_ids=sorted(get_registry()),
-                tools=tool_cards(),
-                observations=bounded_observations(list(state.get("observations") or [])),
+                tool_ids=sorted(visible),
+                tools=tool_cards(visible),
+                observations=compact,
                 last_error_class=state.get("last_error_class"),
                 max_output_tokens=min(1024, remaining_tokens),
                 remaining_tokens=remaining_tokens,
@@ -272,6 +337,28 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             budget_limit=int(state["max_tokens"]),
             budget_usage_known=usage_known,
         )
+        if completion.kind == "finish" and _should_defer_finish(state, proposal):
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.RECOVERY,
+                status="attempted",
+                recovery_attempt=1,
+                error_class="missing_evidence",
+                failure_class="missing_evidence",
+            )
+            return {
+                "proposal": {"kind": "invalid"},
+                "model_calls": int(state.get("model_calls", 0)) + 1,
+                "steps_executed": int(state.get("steps_executed", 0)) + 1,
+                "tokens_used": used_tokens,
+                "tokens_usage_known": usage_known,
+                "last_error_class": "missing_evidence",
+                "status": "missing_evidence",
+                "continue_loop": True,
+                "authorized": False,
+                "error": None,
+            }
         if completion.kind == "tool":
             _emit(
                 config,
@@ -405,7 +492,13 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         }
     fingerprint = _fingerprint(spec.tool_id, arguments)
     if fingerprint == state.get("last_fingerprint"):
-        return _fail(state, "stalled_actions", "repeated action sequence detected")
+        return {
+            "authorized": False,
+            "last_error_class": "stalled_actions",
+            "stall_count": int(state.get("stall_count", 0)) + 1,
+            "status": "stalled",
+            "continue_loop": True,
+        }
     _emit(
         config,
         run_id=run_id,
@@ -575,6 +668,8 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             observations=list(state.get("observations") or []),
             artifacts=artifacts,
             artifacts_ok=artifacts_ok,
+            acceptance=_acceptance(config),
+            grader_id=_grader_id(config),
         )
         _emit(
             config,
@@ -604,6 +699,9 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             "error": error,
             "answer_generated": isinstance(answer, str) and bool(str(answer).strip()),
             "execution_complete": True,
+            "evidence_grounded": bool(_evidence_value(evidence, "evidence_grounded")),
+            "artifact_integrity": _evidence_value(evidence, "artifact_integrity"),
+            "objective_correct": _evidence_value(evidence, "objective_correct"),
         }
     if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
         return _fail(state, "budget_exceeded", "step budget exhausted")
@@ -765,6 +863,11 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
         verification_status=verification,
         artifacts=artifacts,
         workspace_id=state.get("workspace_id"),
+        execution_complete=bool(state.get("execution_complete")),
+        answer_generated=bool(state.get("answer_generated")),
+        evidence_grounded=bool(state.get("evidence_grounded")),
+        artifact_integrity=state.get("artifact_integrity"),
+        objective_correct=state.get("objective_correct"),
     )
 
 
@@ -796,6 +899,8 @@ def run_agent_mission(
             dry_run=False,
             verification_status=VerificationStatus.UNSUPPORTED,
         )
+    started_at = _now()
+    deadline = deadline_monotonic(request.timeout_seconds)
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_VALIDATED, status="validated"))
     resolved_policy = policy or load_policy()
@@ -806,7 +911,9 @@ def run_agent_mission(
     root = data_dir if data_dir is not None else settings.resolved_data_dir()
     limits = workspace_limits or WorkspaceLimits(**settings.workspace_limits())
     try:
+        ensure_deadline(deadline)
         workspace = create_workspace(run_id, root, request.input_paths, limits=limits)
+        ensure_deadline(deadline)
         sink.emit(
             TraceEvent(
                 run_id=run_id,
@@ -815,7 +922,31 @@ def run_agent_mission(
                 workspace_id=workspace.mission_id,
             )
         )
+    except BudgetExceededError as exc:
+        terminate_workspace(workspace)
+        now = _now()
+        sink.emit(
+            TraceEvent(
+                run_id=run_id,
+                event_type=EventType.MISSION_FAILED,
+                status="failed",
+                error_class=type(exc).__name__,
+            )
+        )
+        return MissionResult(
+            run_id=run_id,
+            status=TerminalStatus.FAILED,
+            output={},
+            error=MissionError(code=exc.code, message=str(exc)),
+            steps_executed=0,
+            started_at=started_at,
+            completed_at=now,
+            duration_ms=max(0.0, (now - started_at).total_seconds() * 1000),
+            dry_run=False,
+            verification_status=VerificationStatus.UNVERIFIED,
+        )
     except WorkspaceError as exc:
+        terminate_workspace(workspace)
         now = _now()
         sink.emit(
             TraceEvent(
@@ -831,9 +962,9 @@ def run_agent_mission(
             output={},
             error=MissionError(code=exc.code, message=str(exc)),
             steps_executed=0,
-            started_at=now,
+            started_at=started_at,
             completed_at=now,
-            duration_ms=0.0,
+            duration_ms=max(0.0, (now - started_at).total_seconds() * 1000),
             dry_run=False,
             verification_status=VerificationStatus.UNVERIFIED,
         )
@@ -850,9 +981,9 @@ def run_agent_mission(
         "status": "pending",
         "output": {},
         "error": None,
-        "started_at": _now().isoformat(),
+        "started_at": started_at.isoformat(),
         "completed_at": None,
-        "deadline_monotonic": deadline_monotonic(request.timeout_seconds),
+        "deadline_monotonic": deadline,
         "observations": [],
         "recovery_counts": {},
         "workspace_write": request.workspace_write,
@@ -872,12 +1003,26 @@ def run_agent_mission(
                         "policy": resolved_policy,
                         "workspace": workspace,
                         "workspace_write": request.workspace_write,
+                        "acceptance": request.acceptance,
+                        "grader_id": request.grader_id,
                     },
                 },
             ),
         )
         result = _result_from_state(final_state, request)
-        if request.output_dir and workspace is not None and result.artifacts:
+        timed_out = result.error is not None and result.error.code == "budget_exceeded"
+        if timed_out:
+            terminate_workspace(workspace)
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.OPERATION_CANCELLED,
+                    status="cancelled",
+                    error_class="budget_exceeded",
+                )
+            )
+        elif request.output_dir and workspace is not None and result.artifacts:
+            ensure_deadline(deadline)
             export_artifacts(workspace, Path(request.output_dir))
         if workspace is not None:
             sink.emit(
@@ -947,3 +1092,5 @@ def run_agent_mission(
             duration_ms=max(0.0, (now - started).total_seconds() * 1000),
             dry_run=False,
         )
+    finally:
+        terminate_workspace(workspace)
