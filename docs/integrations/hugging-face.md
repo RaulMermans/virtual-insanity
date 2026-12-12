@@ -4,7 +4,7 @@
 
 GitHub is the engineering source of truth: https://github.com/RaulMermans/virtual-insanity
 
-A Hugging Face repository is created as a reviewed public snapshot when Hub authentication is available. This file is not a claim that a Space, dataset, or eval leaderboard exists.
+Public Hub snapshot (model repo, not a Space or eval leaderboard): https://huggingface.co/RaulMermans/virtual-insanity
 
 ## Intended flow (future)
 

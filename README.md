@@ -143,3 +143,6 @@ Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## License
 
 Apache 2.0 is **proposed** and **pending owner approval**. Until approval, the project is not published under that license. See `LICENSE`.
+
+- GitHub: https://github.com/RaulMermans/virtual-insanity
+- Hugging Face snapshot: https://huggingface.co/RaulMermans/virtual-insanity
