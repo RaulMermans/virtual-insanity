@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "virtual-insanity"
-version = "0.0.1"
+version = "0.1.0"
 description = "Local-first hybrid computer-use engine built around LangGraph."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Apache-2.0" }
+license = { text = "Proprietary; Apache-2.0 proposed, pending owner approval" }
 authors = [{ name = "Virtual Insanity contributors" }]
 keywords = ["agents", "langgraph", "computer-use", "local-first"]
 classifiers = [
@@ -19,8 +19,8 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-  "langgraph>=0.2,<1.0",
-  "langchain-core>=0.3,<1.0",
+  "langgraph>=1.0.10,<2",
+  "langchain-core>=1.0,<2",
   "pydantic>=2.10,<3.0",
   "pydantic-settings>=2.7,<3.0",
   "typer>=0.15,<1.0",
@@ -74,6 +74,7 @@ testpaths = ["tests"]
 addopts = ["-q", "--strict-markers"]
 markers = [
   "security: privacy and authorization tests",
+  "live_ollama: live local Ollama qualification; skipped unless --run-live-ollama",
 ]
 
 [tool.uv]

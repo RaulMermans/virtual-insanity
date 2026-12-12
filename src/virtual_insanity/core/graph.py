@@ -1,4 +1,4 @@
-"""Compiled LangGraph smoke runtime. Deterministic; no model or network I/O."""
+"""Compiled LangGraph runtime: smoke dry-run plus agent dispatch."""
 
 from __future__ import annotations
 
@@ -16,14 +16,18 @@ from virtual_insanity.core.contracts import (
     TerminalStatus,
 )
 from virtual_insanity.core.errors import (
+    BudgetExceededError,
     TraceStorageError,
     UnsupportedExecutionError,
     VirtualInsanityError,
 )
+from virtual_insanity.core.limits import deadline_monotonic, ensure_deadline
 from virtual_insanity.core.state import GraphState
 from virtual_insanity.execution.policy import require_dry_run
+from virtual_insanity.models.base import ModelProvider
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
+from virtual_insanity.privacy import apply_external_telemetry_restrictions
 
 SMOKE_NODE = "smoke"
 INIT_NODE = "initialize"
@@ -76,6 +80,14 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         status="started",
         node_id=INIT_NODE,
     )
+    try:
+        ensure_deadline(float(state["deadline_monotonic"]))
+    except BudgetExceededError as exc:
+        return {
+            "status": TerminalStatus.FAILED.value,
+            "error": {"code": exc.code, "message": str(exc)},
+            "smoke_ok": False,
+        }
     require_dry_run(bool(state.get("dry_run", False)))
     _emit(
         config,
@@ -103,6 +115,14 @@ def smoke(state: GraphState, config: RunnableConfig) -> GraphState:
         status="started",
         node_id=SMOKE_NODE,
     )
+    try:
+        ensure_deadline(float(state["deadline_monotonic"]))
+    except BudgetExceededError as exc:
+        return {
+            "status": TerminalStatus.FAILED.value,
+            "error": {"code": exc.code, "message": str(exc)},
+            "smoke_ok": False,
+        }
     max_steps = int(state.get("max_steps", 1))
     steps = int(state.get("steps_executed", 0)) + 1
     if steps > max_steps:
@@ -213,8 +233,38 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
     )
 
 
-def run_mission(request: MissionRequest, sink: TraceSink) -> MissionResult:
-    """Execute the compiled smoke graph for a validated request."""
+def run_mission(
+    request: MissionRequest,
+    sink: TraceSink,
+    *,
+    provider: ModelProvider | None = None,
+    policy: object | None = None,
+) -> MissionResult:
+    """Execute smoke (dry-run) or the bounded agent graph (live)."""
+
+    apply_external_telemetry_restrictions()
+    if not request.dry_run:
+        from virtual_insanity.core.agent import run_agent_mission
+        from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
+
+        if provider is None:
+            now = _now()
+            return MissionResult(
+                run_id=request.require_run_id(),
+                status=TerminalStatus.BLOCKED,
+                output={},
+                error=MissionError(
+                    code="provider_required",
+                    message="live execution requires an explicit model provider",
+                ),
+                steps_executed=0,
+                started_at=now,
+                completed_at=now,
+                duration_ms=0.0,
+                dry_run=False,
+            )
+        resolved_policy = policy if isinstance(policy, ExecutionPolicy) else load_policy()
+        return run_agent_mission(request, sink, provider=provider, policy=resolved_policy)
 
     run_id = request.require_run_id()
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))
@@ -224,6 +274,7 @@ def run_mission(request: MissionRequest, sink: TraceSink) -> MissionResult:
         "dry_run": request.dry_run,
         "max_steps": request.max_steps,
         "timeout_seconds": request.timeout_seconds,
+        "deadline_monotonic": deadline_monotonic(request.timeout_seconds),
         "steps_executed": 0,
         "status": "pending",
         "output": {},

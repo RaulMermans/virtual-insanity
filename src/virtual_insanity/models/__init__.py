@@ -1,5 +1,19 @@
-"""Model provider abstractions. Live adapters are out of scope for Sprint 0."""
+"""Model provider abstractions."""
 
-from virtual_insanity.models.base import ModelProviderDescriptor, UnconfiguredModelProvider
+from virtual_insanity.models.base import (
+    ModelCompletion,
+    ModelProvider,
+    ModelProviderDescriptor,
+    ModelRequest,
+    UnconfiguredModelProvider,
+)
+from virtual_insanity.models.scripted import ScriptedProvider
 
-__all__ = ["ModelProviderDescriptor", "UnconfiguredModelProvider"]
+__all__ = [
+    "ModelCompletion",
+    "ModelProvider",
+    "ModelProviderDescriptor",
+    "ModelRequest",
+    "ScriptedProvider",
+    "UnconfiguredModelProvider",
+]

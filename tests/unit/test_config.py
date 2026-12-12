@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -39,3 +40,43 @@ def test_settings_defaults_do_not_require_model() -> None:
     settings = Settings()
     assert settings.model_provider is None
     assert settings.model_id is None
+
+
+def test_blank_optional_env_normalized(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VI_DATA_DIR", "  ")
+    monkeypatch.setenv("VI_MODEL_PROVIDER", "")
+    monkeypatch.setenv("VI_MODEL_ID", "")
+    monkeypatch.setenv("VI_MODEL_BASE_URL", "")
+    monkeypatch.setenv("VI_POLICY_PATH", "")
+    settings = load_settings()
+    assert settings.data_dir is None
+    assert settings.model_provider is None
+    assert settings.model_id is None
+    assert settings.model_base_url is None
+    assert settings.policy_path is None
+    assert settings.allow_cloud_inference is False
+
+
+def test_policy_path_setting_is_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from virtual_insanity.execution.policy import load_policy
+
+    policy_file = tmp_path / "custom.yaml"
+    policy_file.write_text(
+        "version: 1\ndefault_authority: read_only\nallow_external_side_effects: false\n"
+        "allow_non_dry_run: false\nsupported_modalities: []\nsupported_tools: []\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VI_POLICY_PATH", str(policy_file))
+    settings = load_settings()
+    policy = load_policy(settings.resolved_policy_path())
+    assert policy.allow_non_dry_run is False
+
+
+def test_env_example_does_not_set_repo_data_dir() -> None:
+    text = Path(__file__).resolve().parents[2] / ".env.example"
+    active = [
+        line.strip()
+        for line in text.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert not any(line.startswith("VI_DATA_DIR=") for line in active)

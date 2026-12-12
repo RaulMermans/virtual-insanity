@@ -6,11 +6,11 @@ Python 3.12, uv, optional gitleaks.
 
 ```bash
 uv sync --locked --group dev
-cp .env.example .env   # optional; smoke needs no secrets
+cp .env.example .env   # optional; do not set VI_DATA_DIR unless you need an override
 uv run vi-agent doctor
 ```
 
-Runtime files go to `VI_DATA_DIR` or `~/.local/share/virtual-insanity` on Linux. Tests use temporary directories.
+Runtime files go to `VI_DATA_DIR` or `~/.local/share/virtual-insanity` on Linux. Tests use temporary directories. `.env.example` does not assign `VI_DATA_DIR`, so a copy cannot redirect storage into the repo.
 
 ## Common commands
 

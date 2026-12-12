@@ -8,12 +8,34 @@ from typing import Any, TypedDict
 class GraphState(TypedDict, total=False):
     run_id: str
     dry_run: bool
+    objective: str
     max_steps: int
     timeout_seconds: float
+    max_model_calls: int
+    max_tool_calls: int
+    max_tokens: int
     steps_executed: int
+    model_calls: int
+    tool_calls: int
+    tokens_used: int
+    deadline_monotonic: float
     status: str
     started_at: str
     completed_at: str | None
     output: dict[str, Any]
     error: dict[str, str] | None
     smoke_ok: bool
+    proposal: dict[str, Any] | None
+    authorized: bool
+    last_observation: dict[str, Any] | None
+    observations: list[dict[str, Any]]
+    recovery_counts: dict[str, int]
+    last_fingerprint: str | None
+    stall_count: int
+    continue_loop: bool
+    verify_outcome: str | None
+    finish_answer: str | None
+    unsupported: bool
+    last_error_class: str | None
+    provider_name: str | None
+    model_id: str | None

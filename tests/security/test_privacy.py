@@ -51,6 +51,19 @@ def test_external_tracing_disabled() -> None:
     load_settings()
     assert os.environ.get("LANGCHAIN_TRACING_V2", "").lower() == "false"
     assert os.environ.get("LANGSMITH_TRACING", "").lower() == "false"
+    assert os.environ.get("LANGGRAPH_STRICT_MSGPACK") == "true"
+    assert "LANGCHAIN_API_KEY" not in os.environ
+
+
+def test_privacy_applied_without_load_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
+    monkeypatch.setenv("LANGCHAIN_API_KEY", "sk-test")
+    from virtual_insanity.core.contracts import MissionRequest
+    from virtual_insanity.core.graph import run_mission
+    from virtual_insanity.observability.local_sink import MemorySink
+
+    run_mission(MissionRequest(objective="Hello World", dry_run=True), MemorySink())
+    assert os.environ.get("LANGCHAIN_TRACING_V2") == "false"
     assert "LANGCHAIN_API_KEY" not in os.environ
 
 

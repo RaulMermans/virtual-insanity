@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 
 from typer.testing import CliRunner
 
@@ -8,6 +10,17 @@ from virtual_insanity import __version__
 from virtual_insanity.cli import app
 
 runner = CliRunner()
+
+
+def test_package_cli_imports_as_entrypoint() -> None:
+    completed = subprocess.run(
+        [sys.executable, "-c", "from virtual_insanity.cli import app; print('ok')"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "ok" in completed.stdout
 
 
 def test_help() -> None:
@@ -50,4 +63,15 @@ def test_live_run_nonzero() -> None:
     result = runner.invoke(app, ["run", "Hello World", "--json"])
     assert result.exit_code != 0
     payload = json.loads(result.stdout)
-    assert payload["status"] == "blocked"
+    assert payload.get("status") == "blocked" or payload.get("code") == "provider_required"
+
+
+def test_live_scripted_json() -> None:
+    result = runner.invoke(
+        app,
+        ["run", "Calculate 17 times 34", "--provider", "scripted", "--json"],
+    )
+    assert result.exit_code != 0
+    payload = json.loads(result.stdout)
+    assert payload["status"] in {"failed", "rejected", "blocked"}
+    assert payload.get("dry_run") is False

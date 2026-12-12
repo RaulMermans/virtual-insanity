@@ -1,79 +1,84 @@
 # Architecture
 
-## Current (Sprint 0)
-
-```mermaid
-flowchart LR
-    A[CLI / library] --> B[MissionRequest]
-    B --> C[LangGraph StateGraph]
-    C --> D[initialize]
-    D --> E[smoke]
-    E --> F[finalize]
-    F --> G[MissionResult]
-    C --> H[Local JSONL sink]
-```
-
-A compiled LangGraph `StateGraph` runs three deterministic nodes. It does not call a model, browser, or network.
-
-## Target
+## Current (Sprint 1)
 
 ```mermaid
 flowchart TD
-    A[Mission Request] --> B[Input Validation]
-    B --> C[Initialize Run State]
-    C --> D[Agent Planning]
-    D --> E[Execution Router]
-    E --> F[Programmatic]
-    E --> G[Browser]
-    E --> H[Visual]
-    F --> I[Observe]
-    G --> I
-    H --> I
-    I --> J[Verify]
-    J -->|continue| D
-    J -->|success| K[Result]
-    J -->|blocked or budget| L[Terminate]
+    A[CLI / library] --> B[MissionRequest]
+    B --> C{dry_run?}
+    C -->|yes| D[Smoke StateGraph]
+    D --> D1[initialize]
+    D1 --> D2[smoke]
+    D2 --> D3[finalize]
+    C -->|no| E[Agent StateGraph]
+    E --> E1[initialize]
+    E1 --> E2[reason]
+    E2 -->|tool| E3[authorize]
+    E2 -->|finish| E6[verify]
+    E2 -->|invalid| E7[recover]
+    E3 -->|allow| E4[execute]
+    E3 -->|deny| E7
+    E4 --> E5[observe]
+    E5 --> E6
+    E6 -->|continue| E2
+    E6 -->|terminal| E8[finalize]
+    E7 -->|retry| E2
+    E7 -->|exhausted| E8
+    E --> H[Local JSONL sink]
 ```
 
-Target components are not implemented.
+Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). The model proposes structured actions; it does not invoke tools.
+
+## Target
+
+Unchanged: programmatic, browser, and visual modalities with hybrid routing. Browser and visual adapters are **not** implemented.
 
 ## Modules
 
 | Module | Role now |
 | --- | --- |
-| `core/contracts.py` | Pydantic I/O |
+| `core/contracts.py` | Pydantic I/O including model/tool/token budgets |
 | `core/state.py` | Graph TypedDict |
-| `core/graph.py` | Compiled graph and `run_mission` |
-| `core/errors.py` | Fail-closed exceptions |
-| `config.py` | Deployment settings (`VI_*`) |
-| `execution/policy.py` | Authorization |
-| `execution/base.py` | Adapter protocol; fail-closed impl |
-| `observability/` | Trace schema and JSONL sink |
-| `models/base.py` | Provider descriptor; no inference |
-| `cli.py` | `vi-agent` |
+| `core/graph.py` | Smoke graph and `run_mission` dispatch |
+| `core/agent.py` | Bounded agent `StateGraph` |
+| `core/limits.py` | Monotonic deadlines |
+| `config.py` / `privacy.py` | `VI_*` settings; telemetry restrictions |
+| `execution/policy.py` | Authorization from policy + registry |
+| `tools/registry.py` | Four read-only programmatic tools |
+| `models/` | Scripted and local Ollama providers |
+| `observability/` | Extended local JSONL events |
+| `cli.py` | `vi-agent doctor` / `run` |
 
 ## State ownership
 
-LangGraph owns in-memory run state for a single process invocation. Checkpoints, artifacts, and traces are separate. Durable checkpoints, interrupts, and cross-process recovery are **not** implemented.
+LangGraph owns in-memory run state for a single process invocation. Checkpoints, artifacts, and durable recovery are **not** implemented.
 
 ## Contracts
 
-`MissionRequest` / `MissionResult` are the public mission surface. `ActionRequest` / `ActionResult` exist so future adapters share one authorization gate. Sprint 0 never executes an action.
+`MissionRequest` / `MissionResult` remain the public surface. `ActionRequest` is built from the trusted tool registry. Model-supplied permission labels cannot escalate authority.
 
 ## Model providers
 
-Settings may record `VI_MODEL_PROVIDER` and `VI_MODEL_ID`. The descriptor reports `live_inference_supported=false`. No adapter is registered.
+| State | Meaning |
+| --- | --- |
+| configured | Provider name and model id are set |
+| reachable | Local Ollama HTTP endpoint answered |
+| operational | Configured model is present on that endpoint |
+
+Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is not implemented. The runtime never falls back from Ollama to cloud.
+
+## Tools
+
+Allowlisted, read-only, programmatic: `calculator`, `dataset_lookup`, `text_transform`, `inspect_task_data`. No eval/exec/subprocess/shell/filesystem.
 
 ## Authorization
 
-`policies/default.yaml` (and the embedded default) allow no modalities, no tools, no live runs, and no external side effects. Read-only is the default authority for later tools.
+`policies/default.yaml` allows non-dry-run for those four tools only. Browser, visual, write, and external side effects stay blocked.
 
 ## Privacy boundary
 
-Traces stay under `VI_DATA_DIR` or the platform data directory. LangChain/LangSmith tracing is forced off when settings load.
+Traces stay under `VI_DATA_DIR` or the platform data directory. LangChain/LangSmith tracing is forced off at settings load, CLI entry, and `run_mission`. Default traces omit objectives, prompts, arguments, and outputs.
 
 ## Integrations
 
 Hugging Face, Reeprov, IRIS, HALO Control, MCP, FastAPI: documented, not wired. See `docs/integrations/`.
-
-Planned dependencies (not installed): Playwright, Chromium, Docker sandboxes, Ollama, LiteLLM, Hugging Face hubs, GAIA, OSWorld, Gradio, FastAPI, MCP, Reeprov.

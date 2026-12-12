@@ -49,7 +49,7 @@ def test_non_dry_run_blocked() -> None:
     result = run_mission(MissionRequest(objective="Hello World", dry_run=False), sink)
     assert result.status == TerminalStatus.BLOCKED
     assert result.error is not None
-    assert result.error.code == "live_execution_blocked"
+    assert result.error.code == "provider_required"
 
 
 def test_trace_failure_is_surfaced() -> None:

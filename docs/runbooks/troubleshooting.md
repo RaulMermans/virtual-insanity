@@ -1,20 +1,24 @@
 # Troubleshooting
 
-## `live execution is not implemented`
+## `live execution requires --provider`
 
-Pass `--dry-run`. Non-dry-run is blocked until an adapter ships.
+Live runs need `--provider scripted` or `--provider ollama` (or `VI_MODEL_PROVIDER`). There is no cloud fallback. `--dry-run` still runs the smoke graph.
+
+## Ollama not reachable / model not operational
+
+Doctor reports `configured`, `reachable`, and `operational` separately. List models with `ollama list`. Do not pull models unless the operator asks. Default base URL is `http://127.0.0.1:11434`.
 
 ## Doctor fails `data_dir`
 
-Set `VI_DATA_DIR` to a writable path. On Linux the default is `~/.local/share/virtual-insanity`.
+Set `VI_DATA_DIR` to a writable path **outside** the repository. On Linux the default is `~/.local/share/virtual-insanity`. Leave it unset in `.env` rather than blank.
 
 ## Trace storage error
 
-The sink raises on write failure or when `VI_TRACE_ENABLED=false`. Enable tracing or fix permissions (directories `0700`, files `0600` where the OS allows).
+The sink raises on write failure, invalid run ids, path escape, symlink targets, or when `VI_TRACE_ENABLED=false`.
 
 ## LangSmith / unexpected network
 
-`load_settings()` sets `LANGCHAIN_TRACING_V2=false` and `LANGSMITH_TRACING=false`. Unset provider API keys. Smoke tests patch sockets and should not connect.
+`apply_external_telemetry_restrictions()` sets `LANGCHAIN_TRACING_V2=false`, `LANGSMITH_TRACING=false`, and `LANGGRAPH_STRICT_MSGPACK=true`. Smoke tests patch sockets. Ollama live runs talk only to localhost.
 
 ## Import or graph compile errors
 

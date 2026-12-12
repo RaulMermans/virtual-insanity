@@ -3,25 +3,23 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from virtual_insanity.core.contracts import ActionRequest, ExecutionMode
+from virtual_insanity.core.contracts import ActionRequest, ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import (
     AuthorizationError,
     ConfigurationError,
     UnsupportedExecutionError,
 )
+from virtual_insanity.paths import default_policy_path
+from virtual_insanity.tools.registry import ToolSpec, get_registry
 
-EMBEDDED_POLICY: dict[str, Any] = {
-    "version": 1,
-    "default_authority": "read_only",
-    "allow_external_side_effects": False,
-    "allow_non_dry_run": False,
-    "supported_modalities": [],
-    "supported_tools": [],
+_PERMISSION_RANK = {
+    PermissionClass.READ_ONLY: 0,
+    PermissionClass.WRITE: 1,
+    PermissionClass.EXTERNAL_SIDE_EFFECT: 2,
 }
 
 
@@ -37,10 +35,9 @@ class ExecutionPolicy(BaseModel):
 
 
 def load_policy(path: Path | None = None) -> ExecutionPolicy:
-    if path is None:
-        return ExecutionPolicy.model_validate(EMBEDDED_POLICY)
+    target = path if path is not None else default_policy_path()
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.safe_load(target.read_text(encoding="utf-8"))
     except OSError as exc:
         raise ConfigurationError(f"unable to read policy file: {exc}") from exc
     if not isinstance(raw, dict):
@@ -51,23 +48,34 @@ def load_policy(path: Path | None = None) -> ExecutionPolicy:
         raise ConfigurationError(f"invalid policy: {exc}") from exc
 
 
-def authorize_action(action: ActionRequest, policy: ExecutionPolicy | None = None) -> None:
-    """Reject every real action in Sprint 0. No adapter is implemented."""
+def authorize_action(
+    action: ActionRequest,
+    policy: ExecutionPolicy | None = None,
+    *,
+    registry: dict[str, ToolSpec] | None = None,
+) -> None:
+    """Authorize using the policy and trusted registry, never model permission labels."""
 
     policy = policy or load_policy()
+    specs = get_registry() if registry is None else registry
+
+    spec = specs.get(action.tool_id)
     if action.modality not in policy.supported_modalities:
         raise UnsupportedExecutionError(
             f"execution modality {action.modality} is not implemented",
             code="unsupported_modality",
         )
-    if action.tool_id not in policy.supported_tools:
+    if spec is None or action.tool_id not in policy.supported_tools:
         raise AuthorizationError(f"tool {action.tool_id} is not authorized")
-    if (
-        action.permission.value != policy.default_authority
-        and not policy.allow_external_side_effects
-    ):
+    if spec.modality != action.modality:
+        raise AuthorizationError("tool modality mismatch")
+    trusted = spec.permission
+    if _PERMISSION_RANK[action.permission] > _PERMISSION_RANK[trusted]:
+        raise AuthorizationError("permission escalation denied")
+    if trusted is PermissionClass.EXTERNAL_SIDE_EFFECT and not policy.allow_external_side_effects:
         raise AuthorizationError("external side effects are blocked")
-    raise AuthorizationError("no execution adapter is registered")
+    if trusted is PermissionClass.WRITE and policy.default_authority == "read_only":
+        raise AuthorizationError("write permission is blocked")
 
 
 def require_dry_run(dry_run: bool, policy: ExecutionPolicy | None = None) -> None:

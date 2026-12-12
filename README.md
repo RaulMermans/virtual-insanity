@@ -4,69 +4,37 @@
 
 Virtual Insanity is a local-first, open-source Hybrid Computer Use Engine. It is being built so AI agents can operate digital environments through three complementary modalities: programmatic tools, structured browser control, and visual desktop interaction.
 
-This repository is **not** a finished computer-use agent. Sprint 0 establishes packaging, contracts, a compiled LangGraph smoke path, local traces, and engineering standards.
+This repository is **not** a computer-use agent. Sprint 1 adds a bounded LangGraph planner that can call a small set of authorized, read-only tools through a local or scripted model provider.
 
 ## Problem
 
-Agent demos often mix planning, tools, browsers, and screenshots in an unbounded loop. That makes execution hard to authorize, evaluate, or run privately. Virtual Insanity separates deterministic control (validation, policy, budgets, termination) from future model-driven proposals, and treats execution modality as an explicit, switchable concern.
+Agent demos often mix planning, tools, browsers, and screenshots in an unbounded loop. Virtual Insanity separates deterministic control (validation, policy, budgets, termination) from model-driven proposals.
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 0 |
+| Modality | Intent | Sprint 1 |
 | --- | --- | --- |
-| `programmatic` | APIs, Python, controlled CLI | Identifier only; adapter not implemented |
+| `programmatic` | Allowlisted tools | Four read-only tools, authorized before execute |
 | `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |
 | `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
 
-Dry-run execution uses a real compiled LangGraph graph and performs no external side effects.
+`--dry-run` still executes the compiled smoke graph with no model and no side effects.
 
 ## Current status
 
-**Project foundations established; deterministic runtime smoke path validated.**
+**Bounded LangGraph agent with scripted and local Ollama providers; not a computer-use agent.**
 
 Implemented:
 
-- Typed mission contracts and fail-closed execution policy
-- Compiled LangGraph initialize → smoke → finalize path
-- `vi-agent` CLI (`doctor`, dry-run `run`)
-- Local JSONL traces without objectives or secrets
-- Tests, Ruff, Mypy, pre-commit config, GitHub Actions workflow
+- Typed mission contracts, fail-closed policy, local JSONL traces
+- Dry-run smoke graph and live agent graph
+- `vi-agent` CLI (`doctor`, dry-run, live `--provider` / `--model`)
+- Scripted provider (tests) and local Ollama provider
+- Calculator, synthetic lookup, text transform, synthetic task inspect
 
-Not implemented: live model inference, browser/desktop control, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
+Not implemented: browser/desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
 See [docs/STATUS.md](docs/STATUS.md).
-
-## Target architecture
-
-```mermaid
-flowchart TD
-    A[Mission Request] --> B[Input Validation]
-    B --> C[Initialize Run State]
-    C --> D[Agent Planning]
-    D --> E[Execution Router]
-    E --> F[Programmatic Execution]
-    E --> G[Browser Execution]
-    E --> H[Visual Execution]
-    F --> I[Observe Result]
-    G --> I
-    H --> I
-    I --> J[Verification]
-    J -->|Continue or recover| D
-    J -->|Success| K[Mission Result]
-    J -->|Budget exhausted or blocked| L[Controlled Termination]
-```
-
-Sprint 0 implements only:
-
-```mermaid
-flowchart LR
-    A[CLI] --> B[Validate Mission]
-    B --> C[Initialize State]
-    C --> D[LangGraph Smoke Node]
-    D --> E[Validate Result]
-    E --> F[Mission Result]
-    D --> G[Local Trace Sink]
-```
 
 ## Installation
 
@@ -78,7 +46,7 @@ cd virtual-insanity
 uv sync --locked --group dev
 ```
 
-No API keys are required for the smoke path.
+No API keys are required. Live local inference uses Ollama on `127.0.0.1` when you pass `--provider ollama`.
 
 ## Quickstart (verified locally)
 
@@ -89,9 +57,18 @@ uv run vi-agent doctor
 uv run vi-agent run "Hello World" --dry-run
 ```
 
-Live (non-dry-run) execution is intentionally rejected until an adapter exists.
+Live example (requires a listed local Ollama model; never falls back to cloud):
 
-Programmatic equivalent: `examples/hello_mission.py`.
+```bash
+uv run vi-agent run "Calculate 17 times 34" \
+  --provider ollama \
+  --model hf-qwen3-0.6b-bf16:50968a4 \
+  --json
+```
+
+Live runs without `--provider` are rejected.
+
+Programmatic dry-run equivalent: `examples/hello_mission.py`.
 
 ## Development
 
@@ -105,22 +82,25 @@ make smoke
 make check
 ```
 
+Live Ollama qualification (optional):
+
+```bash
+uv run pytest tests/live --run-live-ollama
+```
+
 Do not install Git hooks globally unless you choose to run `pre-commit install`.
 
 ## Privacy
 
 - Telemetry is local JSONL under the platform data directory or `VI_DATA_DIR`.
-- External tracing (including LangSmith) is disabled by default.
-- There is no phone-home path in the smoke runtime.
+- Copying `.env.example` does not set `VI_DATA_DIR` into the repo.
+- External tracing (including LangSmith) is disabled at CLI, settings, and `run_mission`.
 - Default traces omit objectives, prompts, tool arguments, credentials, and screenshots.
-- Runtime files are gitignored. Retention is manual; delete the data directory when finished.
-
-Limits: a process on your machine can still read local traces. Publication of eval artifacts is a future, explicit action.
 
 ## Roadmap (provisional)
 
-0. Project foundations (this sprint)
-1. Agent core
+0. Project foundations
+1. Agent core (this sprint)
 2. Programmatic execution
 3. Browser execution
 4. GAIA evaluation and Hugging Face release

@@ -16,6 +16,17 @@ class EventType(StrEnum):
     NODE_STARTED = "node.started"
     NODE_COMPLETED = "node.completed"
     NODE_FAILED = "node.failed"
+    MODEL_STARTED = "model.started"
+    MODEL_COMPLETED = "model.completed"
+    MODEL_FAILED = "model.failed"
+    TOOL_PROPOSED = "tool.proposed"
+    AUTH_DECISION = "authorization.decision"
+    TOOL_STARTED = "tool.started"
+    TOOL_COMPLETED = "tool.completed"
+    TOOL_FAILED = "tool.failed"
+    RECOVERY = "recovery.attempted"
+    VERIFY = "verification.completed"
+    BUDGET = "budget.consumed"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
 
@@ -33,6 +44,15 @@ class TraceEvent(BaseModel):
     status: str
     duration_ms: float | None = Field(default=None, ge=0)
     error_class: str | None = None
+    provider: str | None = None
+    model_id: str | None = None
+    tool_id: str | None = None
+    decision: str | None = None
+    recovery_attempt: int | None = Field(default=None, ge=0)
+    budget_name: str | None = None
+    budget_used: int | None = Field(default=None, ge=0)
+    budget_limit: int | None = Field(default=None, ge=0)
+    verify_outcome: str | None = None
 
     def sanitized_dump(self) -> dict[str, object]:
         payload = self.model_dump(mode="json")
@@ -44,6 +64,8 @@ class TraceEvent(BaseModel):
             "api_key",
             "password",
             "secret",
+            "output",
+            "content",
         )
         for key in forbidden:
             payload.pop(key, None)

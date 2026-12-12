@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Protocol
 
+from virtual_insanity.core.contracts import RUN_ID_PATTERN
 from virtual_insanity.core.errors import TraceStorageError
 from virtual_insanity.observability.events import TraceEvent
 
@@ -17,13 +18,36 @@ class TraceSink(Protocol):
     def path_for(self, run_id: str) -> Path: ...
 
 
+def _resolved_dir(path: Path) -> Path:
+    try:
+        return path.resolve(strict=False)
+    except OSError as exc:
+        raise TraceStorageError(f"unable to resolve traces directory: {exc}") from exc
+
+
 class LocalJsonlSink:
     def __init__(self, traces_dir: Path, *, enabled: bool = True) -> None:
         self.traces_dir = traces_dir
         self.enabled = enabled
+        self._root = _resolved_dir(traces_dir)
 
     def path_for(self, run_id: str) -> Path:
-        return self.traces_dir / f"{run_id}.jsonl"
+        if not RUN_ID_PATTERN.fullmatch(run_id):
+            raise TraceStorageError("invalid run_id for trace storage")
+        if "/" in run_id or "\\" in run_id or ".." in run_id:
+            raise TraceStorageError("run_id must not contain path separators")
+        candidate = Path(run_id)
+        if candidate.is_absolute() or len(candidate.parts) != 1:
+            raise TraceStorageError("run_id must be a single path segment")
+        path = _resolved_dir(self._root / f"{run_id}.jsonl")
+        if not path.is_relative_to(self._root):
+            raise TraceStorageError("trace path escapes the configured traces directory")
+        if path.exists() and path.is_symlink():
+            raise TraceStorageError("refusing to write through a symlink trace file")
+        parent = path.parent
+        if parent.exists() and parent.is_symlink() and _resolved_dir(parent) != self._root:
+            raise TraceStorageError("refusing to write through a symlink traces directory")
+        return path
 
     def emit(self, event: TraceEvent) -> None:
         if not self.enabled:
@@ -32,11 +56,17 @@ class LocalJsonlSink:
             )
         try:
             self.traces_dir.mkdir(parents=True, exist_ok=True)
+            root = _resolved_dir(self.traces_dir)
+            if not root.is_relative_to(self._root) and root != self._root:
+                raise TraceStorageError("traces directory changed to an unsafe location")
+            self._root = root
             if hasattr(os, "chmod"):
                 os.chmod(self.traces_dir, 0o700)
             path = self.path_for(event.run_id)
+            if path.exists() and not path.is_file():
+                raise TraceStorageError("trace path is not a regular file")
             line = json.dumps(event.sanitized_dump(), separators=(",", ":"))
-            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
             fd = os.open(path, flags, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
@@ -56,9 +86,13 @@ class MemorySink:
         self.events: list[TraceEvent] = []
 
     def path_for(self, run_id: str) -> Path:
+        if not RUN_ID_PATTERN.fullmatch(run_id):
+            raise TraceStorageError("invalid run_id for trace storage")
         return Path(f"memory://{run_id}.jsonl")
 
     def emit(self, event: TraceEvent) -> None:
+        if not RUN_ID_PATTERN.fullmatch(event.run_id):
+            raise TraceStorageError("invalid run_id for trace storage")
         self.events.append(event)
 
 

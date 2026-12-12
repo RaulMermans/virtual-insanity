@@ -1,4 +1,4 @@
-"""Execution adapter boundary. Sprint 0 has no functional adapters."""
+"""Execution adapter boundary. Browser/visual adapters remain fail-closed."""
 
 from __future__ import annotations
 

@@ -59,6 +59,9 @@ class MissionRequest(BaseModel):
     execution_mode: ExecutionMode | None = None
     max_steps: int = Field(default=8, ge=1, le=32)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
+    max_model_calls: int = Field(default=8, ge=1, le=32)
+    max_tool_calls: int = Field(default=8, ge=1, le=32)
+    max_tokens: int = Field(default=8192, ge=1, le=200_000)
     metadata: dict[str, str] = Field(default_factory=dict)
     dry_run: bool = True
 

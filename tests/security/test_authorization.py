@@ -15,7 +15,12 @@ def test_cli_blocks_live_execution() -> None:
     result = runner.invoke(app, ["run", "delete production data"])
     assert result.exit_code != 0
     combined = (result.stdout + result.stderr).lower()
-    assert "blocked" in combined or "dry-run" in combined or "not implemented" in combined
+    assert (
+        "blocked" in combined
+        or "dry-run" in combined
+        or "not implemented" in combined
+        or "provider" in combined
+    )
 
 
 def test_visual_modality_not_executable() -> None:

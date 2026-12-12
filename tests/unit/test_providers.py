@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import pytest
+
+from virtual_insanity.config import Settings
+from virtual_insanity.core.errors import (
+    ConfigurationError,
+    InvalidModelResponseError,
+    ProviderError,
+)
+from virtual_insanity.models.base import ModelCompletion, ModelRequest, UnconfiguredModelProvider
+from virtual_insanity.models.factory import provider_from_settings
+from virtual_insanity.models.ollama import (
+    completion_from_payload,
+    is_local_base_url,
+    parse_model_json,
+)
+from virtual_insanity.models.scripted import ScriptedProvider
+
+
+def test_scripted_provider_returns_queued_completions() -> None:
+    provider = ScriptedProvider(
+        [
+            ModelCompletion(
+                kind="finish",
+                provider="scripted",
+                model_id="scripted",
+                answer="ok",
+            )
+        ]
+    )
+    result = provider.complete(ModelRequest(run_id="abcdefgh", objective="x", timeout_seconds=1.0))
+    assert result.answer == "ok"
+    with pytest.raises(ProviderError):
+        provider.complete(ModelRequest(run_id="abcdefgh", objective="x", timeout_seconds=1.0))
+
+
+def test_unconfigured_cannot_complete() -> None:
+    with pytest.raises(ProviderError):
+        UnconfiguredModelProvider().complete(
+            ModelRequest(run_id="abcdefgh", objective="x", timeout_seconds=1.0)
+        )
+
+
+def test_cloud_disabled_by_default() -> None:
+    settings = Settings(model_provider="openai", model_id="gpt", allow_cloud_inference=False)
+    with pytest.raises(ConfigurationError, match="cloud inference is disabled"):
+        provider_from_settings(settings)
+
+
+def test_cloud_not_used_as_fallback() -> None:
+    settings = Settings(model_provider="openai", model_id="gpt", allow_cloud_inference=True)
+    with pytest.raises(ConfigurationError, match="not implemented"):
+        provider_from_settings(settings)
+
+
+def test_ollama_rejects_non_local_url() -> None:
+    assert is_local_base_url("http://127.0.0.1:11434")
+    assert not is_local_base_url("https://api.openai.com")
+
+
+def test_structured_json_parser() -> None:
+    payload = parse_model_json('noise {"kind":"finish","answer":"578"}')
+    completion = completion_from_payload(payload, model_id="local")
+    assert completion.kind == "finish"
+    assert completion.answer == "578"
+    with pytest.raises(InvalidModelResponseError):
+        parse_model_json("not json")

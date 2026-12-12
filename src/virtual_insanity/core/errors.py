@@ -36,3 +36,19 @@ class TraceStorageError(VirtualInsanityError):
 
 class BudgetExceededError(VirtualInsanityError):
     code = "budget_exceeded"
+
+
+class ProviderError(VirtualInsanityError):
+    code = "provider_error"
+
+
+class InvalidModelResponseError(VirtualInsanityError):
+    code = "invalid_model_response"
+
+
+class ToolError(VirtualInsanityError):
+    code = "tool_error"
+
+    def __init__(self, message: str, *, code: str | None = None, recoverable: bool = True) -> None:
+        super().__init__(message, code=code)
+        self.recoverable = recoverable

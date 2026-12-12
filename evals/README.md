@@ -1,7 +1,9 @@
 # Evaluations
 
-Sprint 0 records **runtime smoke fixtures**, not agent intelligence.
+Sprint 0 records **runtime smoke fixtures**.
 
-`cases/smoke.jsonl` contains synthetic missions that must complete the compiled dry-run graph without models, browsers, or network access.
+Sprint 1 adds **scripted agent fixtures** in `cases/agent-scripted.jsonl`. Those cases use `ScriptedProvider`. Passing them does not mean a live model is competent.
 
-Future evaluation layers are described in `docs/evals/evaluation-strategy.md`. Do not download GAIA or OSWorld here. Do not hardcode benchmark answers.
+Live Ollama qualification lives in `tests/live/` and is skipped unless `--run-live-ollama` or `VI_LIVE_OLLAMA=1`.
+
+Do not download GAIA or OSWorld here. Do not hardcode benchmark answers.

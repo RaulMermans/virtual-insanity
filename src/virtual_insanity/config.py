@@ -5,11 +5,14 @@ from __future__ import annotations
 import os
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from virtual_insanity.core.errors import ConfigurationError
+from virtual_insanity.paths import default_policy_path
+from virtual_insanity.privacy import apply_external_telemetry_restrictions
 
 
 class RuntimeEnvironment(StrEnum):
@@ -53,8 +56,25 @@ class Settings(BaseSettings):
     model_provider: str | None = None
     model_id: str | None = None
     model_base_url: str | None = None
+    policy_path: Path | None = None
+    provider_timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
+    allow_cloud_inference: bool = False
 
-    policy_path: Path | None = Field(default=None)
+    @field_validator(
+        "data_dir",
+        "model_provider",
+        "model_id",
+        "model_base_url",
+        "policy_path",
+        mode="before",
+    )
+    @classmethod
+    def blank_optional_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -80,13 +100,11 @@ class Settings(BaseSettings):
     def traces_dir(self) -> Path:
         return self.resolved_data_dir() / "traces"
 
-    def apply_privacy_defaults(self) -> None:
-        """Keep LangSmith/LangChain tracing off. Never enable outbound telemetry."""
+    def resolved_policy_path(self) -> Path:
+        return self.policy_path if self.policy_path is not None else default_policy_path()
 
-        os.environ["LANGCHAIN_TRACING_V2"] = "false"
-        os.environ["LANGSMITH_TRACING"] = "false"
-        os.environ.pop("LANGCHAIN_API_KEY", None)
-        os.environ.pop("LANGSMITH_API_KEY", None)
+    def apply_privacy_defaults(self) -> None:
+        apply_external_telemetry_restrictions()
 
 
 def load_settings() -> Settings:

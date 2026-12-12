@@ -17,9 +17,9 @@ from virtual_insanity.execution.policy import authorize_action, load_policy, req
 def test_unsupported_modality_rejected() -> None:
     action = ActionRequest(
         action_id="a1",
-        modality=ExecutionMode.PROGRAMMATIC,
-        tool_id="python.eval",
-        arguments={"code": "print(1)"},
+        modality=ExecutionMode.VISUAL,
+        tool_id="desktop.click",
+        arguments={},
     )
     with pytest.raises(UnsupportedExecutionError):
         authorize_action(action)
@@ -40,23 +40,24 @@ def test_unknown_tool_rejected_when_modality_listed() -> None:
 def test_external_side_effects_blocked() -> None:
     policy = load_policy().model_copy(
         update={
-            "supported_modalities": [ExecutionMode.BROWSER],
-            "supported_tools": ["browser.click"],
+            "supported_modalities": [ExecutionMode.PROGRAMMATIC],
+            "supported_tools": ["calculator"],
         }
     )
     action = ActionRequest(
         action_id="a3",
-        modality=ExecutionMode.BROWSER,
-        tool_id="browser.click",
+        modality=ExecutionMode.PROGRAMMATIC,
+        tool_id="calculator",
         permission=PermissionClass.EXTERNAL_SIDE_EFFECT,
     )
-    with pytest.raises(AuthorizationError, match="side effects"):
+    with pytest.raises(AuthorizationError, match="escalation"):
         authorize_action(action, policy)
 
 
 def test_live_execution_blocked() -> None:
+    policy = load_policy().model_copy(update={"allow_non_dry_run": False})
     with pytest.raises(UnsupportedExecutionError, match="live execution"):
-        require_dry_run(False)
+        require_dry_run(False, policy)
 
 
 def test_adapter_never_executes() -> None:

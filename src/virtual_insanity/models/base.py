@@ -1,27 +1,69 @@
-"""Model-provider boundary. No live inference is implemented in Sprint 0."""
+"""Model-provider invocation contract."""
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from virtual_insanity.core.errors import ProviderError
 
 
 class ModelProviderDescriptor(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     configured: bool
+    reachable: bool = False
+    operational: bool = False
     provider: str | None = None
     model_id: str | None = None
     live_inference_supported: bool = False
+    capabilities: tuple[str, ...] = ()
+
+
+class ModelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    objective: str
+    timeout_seconds: float = Field(gt=0)
+    tool_ids: list[str] = Field(default_factory=list)
+    observations: list[dict[str, Any]] = Field(default_factory=list)
+    last_error_class: str | None = None
+
+
+class ModelCompletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["tool", "finish", "invalid"]
+    provider: str
+    model_id: str
+    tool_id: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    answer: str | None = None
+    unsupported: bool = False
+    permission: str | None = None
+    prompt_tokens: int = Field(default=0, ge=0)
+    completion_tokens: int = Field(default=0, ge=0)
 
 
 class ModelProvider(Protocol):
     def describe(self) -> ModelProviderDescriptor: ...
 
+    def complete(self, request: ModelRequest) -> ModelCompletion: ...
+
+
+def sanitize_provider_error(exc: BaseException) -> ProviderError:
+    if isinstance(exc, ProviderError):
+        return ProviderError(str(exc), code=exc.code)
+    name = type(exc).__name__
+    if "timeout" in name.lower() or "timed out" in str(exc).lower():
+        return ProviderError("provider timed out", code="provider_timeout")
+    return ProviderError(f"provider failed ({name})")
+
 
 class UnconfiguredModelProvider:
-    """Testable provider that reports configuration without calling a model."""
+    """Reports configuration without invoking a model."""
 
     def __init__(self, provider: str | None = None, model_id: str | None = None) -> None:
         self._provider = provider
@@ -31,10 +73,15 @@ class UnconfiguredModelProvider:
         configured = bool(self._provider and self._model_id)
         return ModelProviderDescriptor(
             configured=configured,
+            reachable=False,
+            operational=False,
             provider=self._provider,
             model_id=self._model_id,
             live_inference_supported=False,
         )
+
+    def complete(self, request: ModelRequest) -> ModelCompletion:
+        raise ProviderError("no model provider is configured")
 
 
 def provider_from_settings(provider: str | None, model_id: str | None) -> UnconfiguredModelProvider:

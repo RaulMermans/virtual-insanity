@@ -12,16 +12,19 @@ import typer
 
 from virtual_insanity import __version__
 from virtual_insanity.config import load_settings
+from virtual_insanity.core.agent import compile_agent_graph
 from virtual_insanity.core.contracts import parse_mission_request
 from virtual_insanity.core.errors import (
+    ConfigurationError,
     MissionValidationError,
     TraceStorageError,
     UnsupportedExecutionError,
     VirtualInsanityError,
 )
 from virtual_insanity.core.graph import compile_graph, run_mission
-from virtual_insanity.models.base import provider_from_settings
+from virtual_insanity.models.factory import provider_from_settings
 from virtual_insanity.observability.local_sink import LocalJsonlSink
+from virtual_insanity.privacy import apply_external_telemetry_restrictions
 
 app = typer.Typer(
     add_completion=False,
@@ -45,6 +48,8 @@ def _root(
 ) -> None:
     """Virtual Insanity CLI."""
 
+    apply_external_telemetry_restrictions()
+
 
 class DoctorCheck:
     def __init__(self, name: str, ok: bool, required: bool, detail: str) -> None:
@@ -63,6 +68,7 @@ class DoctorCheck:
 
 
 def run_doctor_checks() -> list[DoctorCheck]:
+    apply_external_telemetry_restrictions()
     checks: list[DoctorCheck] = []
     py_ok = sys.version_info >= (3, 12)
     checks.append(
@@ -95,6 +101,8 @@ def run_doctor_checks() -> list[DoctorCheck]:
     try:
         compiled = compile_graph()
         checks.append(DoctorCheck("langgraph_compile", True, True, type(compiled).__name__))
+        compile_agent_graph()
+        checks.append(DoctorCheck("langgraph_agent_compile", True, True, "CompiledStateGraph"))
     except Exception as exc:
         checks.append(DoctorCheck("langgraph_compile", False, True, str(exc)))
     data_dir = settings.resolved_data_dir()
@@ -127,25 +135,16 @@ def run_doctor_checks() -> list[DoctorCheck]:
             "LangChain/LangSmith tracing disabled" if privacy_ok else "external tracing is enabled",
         )
     )
-    descriptor = provider_from_settings(settings.model_provider, settings.model_id).describe()
-    if descriptor.configured:
-        checks.append(
-            DoctorCheck(
-                "model_provider",
-                False,
-                False,
-                "provider fields set but live inference is not implemented",
-            )
+    try:
+        provider = provider_from_settings(settings)
+        descriptor = provider.describe()
+        detail = (
+            f"configured={descriptor.configured} reachable={descriptor.reachable} "
+            f"operational={descriptor.operational} provider={descriptor.provider}"
         )
-    else:
-        checks.append(
-            DoctorCheck(
-                "model_provider",
-                True,
-                False,
-                "unconfigured; smoke path does not require a model",
-            )
-        )
+        checks.append(DoctorCheck("model_provider", True, False, detail))
+    except ConfigurationError as exc:
+        checks.append(DoctorCheck("model_provider", False, False, str(exc)))
     return checks
 
 
@@ -180,9 +179,15 @@ def run(
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
     max_steps: Annotated[int, typer.Option("--max-steps", min=1, max=32)] = 8,
     timeout: Annotated[float, typer.Option("--timeout", min=0.1, max=300.0)] = 30.0,
+    provider_name: Annotated[
+        str | None,
+        typer.Option("--provider", help="Model provider: scripted or ollama. Required live."),
+    ] = None,
+    model: Annotated[str | None, typer.Option("--model", help="Provider model identity")] = None,
 ) -> None:
-    """Run a mission. Only --dry-run is implemented."""
+    """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
+    apply_external_telemetry_restrictions()
     settings = load_settings()
     try:
         request = parse_mission_request(
@@ -197,8 +202,29 @@ def run(
         _fail(str(exc), json_output=json_output, code=exc.code)
         return
     sink = LocalJsonlSink(settings.traces_dir(), enabled=settings.trace_enabled)
+    provider = None
+    if not dry_run:
+        updates: dict[str, Any] = {}
+        if provider_name:
+            updates["model_provider"] = provider_name
+        if model:
+            updates["model_id"] = model
+        if updates:
+            settings = settings.model_copy(update=updates)
+        if provider_name is None and settings.model_provider is None:
+            _fail(
+                "live execution requires --provider (never falls back to cloud)",
+                json_output=json_output,
+                code="provider_required",
+            )
+            return
+        try:
+            provider = provider_from_settings(settings, provider_name=provider_name)
+        except ConfigurationError as exc:
+            _fail(str(exc), json_output=json_output, code=exc.code)
+            return
     try:
-        result = run_mission(request, sink)
+        result = run_mission(request, sink, provider=provider)
     except TraceStorageError as exc:
         _fail(str(exc), json_output=json_output, code=exc.code)
         return
@@ -213,7 +239,7 @@ def run(
         typer.echo(json.dumps(payload, indent=2))
     else:
         typer.echo(f"{result.status.value} run_id={result.run_id} steps={result.steps_executed}")
-        message = result.output.get("message")
+        message = result.output.get("message") or result.output.get("answer")
         if isinstance(message, str):
             typer.echo(message)
     if result.error is not None or result.status.value in {"failed", "rejected", "blocked"}:

@@ -17,7 +17,8 @@ Before changing code, read the relevant files in `docs/` (`STATUS.md`, `ARCHITEC
 | `src/virtual_insanity/core/` | Contracts, errors, LangGraph state and graph |
 | `src/virtual_insanity/execution/` | Authorization policy and adapter boundary |
 | `src/virtual_insanity/observability/` | Local trace events and JSONL sink |
-| `src/virtual_insanity/models/` | Provider descriptor only; no live inference |
+| `src/virtual_insanity/models/` | Provider contract: scripted + local Ollama |
+| `src/virtual_insanity/tools/` | Allowlisted read-only programmatic tools |
 | `src/virtual_insanity/cli.py` | `vi-agent` |
 | `policies/` | Version-controlled defaults |
 | `tests/` | Unit, integration, security |
@@ -26,7 +27,7 @@ Before changing code, read the relevant files in `docs/` (`STATUS.md`, `ARCHITEC
 
 ## Architecture boundaries
 
-LangGraph owns orchestration. Sprint 0 uses a compiled `StateGraph` for a deterministic smoke path. Do not replace it with a custom loop. Do not add smolagents, CrewAI, AutoGen, or a second orchestrator.
+LangGraph owns orchestration. Dry-run uses the smoke `StateGraph`. Live runs use the agent `StateGraph`. Do not replace either with a custom loop. Do not add smolagents, CrewAI, AutoGen, or a second orchestrator. Never silently fall back from local to cloud inference.
 
 Deterministic code owns validation, authorization, budgets, state transitions, and termination.
 
@@ -35,7 +36,7 @@ Deterministic code owns validation, authorization, budgets, state transitions, a
 ## Coding conventions
 
 - Python 3.12, package `virtual_insanity`, CLI `vi-agent`.
-- Manage dependencies with `uv`. Commit `uv.lock`. Do not add Playwright, Ollama, FastAPI, MCP, GAIA, or OSWorld until a capability needs them.
+- Manage dependencies with `uv`. Commit `uv.lock`. Do not add Playwright, FastAPI, MCP, GAIA, or OSWorld until a capability needs them. Talk to Ollama over local HTTP; do not add an Ollama SDK for that.
 - Pydantic at external boundaries. TypedDict (or equivalent) inside the graph.
 - Fail closed. Unsupported actions raise. Trace storage failures raise.
 - Tests assert behavior, not mock call counts.
@@ -69,6 +70,6 @@ Add a module, modality, or dependency only when:
 
 - Fabricated benchmarks, badges, or hosted CI claims.
 - Silent exception handling around traces, auth, or I/O.
-- Executing arbitrary shell, Python, browser, or desktop actions in Sprint 0.
+- Executing arbitrary shell, Python, browser, or desktop actions.
 - Weakening lint, types, tests, or security to obtain a green run.
 - Committing `.env`, traces, checkpoints, or personal data.

@@ -10,6 +10,7 @@ Virtual Insanity is public source with private operations.
 - No IRIS data access
 - No dependency on hosted Reeprov
 - Isolated temp dirs in tests
+- Telemetry restrictions applied in `load_settings`, CLI entry, and `run_mission`
 
 ## Data locations
 
@@ -19,7 +20,7 @@ Virtual Insanity is public source with private operations.
 | Traces | `$VI_DATA_DIR/traces/` |
 | Future artifacts | `$VI_DATA_DIR/` subdirs, gitignored |
 
-Linux default: `~/.local/share/virtual-insanity`. Override with `VI_DATA_DIR`.
+Linux default: `~/.local/share/virtual-insanity`. Override with `VI_DATA_DIR`. Blank `VI_DATA_DIR` is treated as unset so copying `.env.example` cannot redirect storage into the repo.
 
 ## Retention
 
@@ -27,4 +28,4 @@ There is no automatic garbage collection. Delete the data directory when a run h
 
 ## Default trace contents
 
-Event id, run id, type, UTC time, node id, status, optional duration and error class. Not: objective, prompt, model output, arguments, credentials, screenshots, documents.
+Event id, run id, type, UTC time, node id, status, optional duration, error class, provider/model identity, tool id, auth decision, budget counters, verify outcome. Not: objective, prompt, model output, arguments, credentials, screenshots, documents.
