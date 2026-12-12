@@ -1,0 +1,98 @@
+"""Deployment settings. Distinct from versioned policies and per-run parameters."""
+
+from __future__ import annotations
+
+import os
+from enum import StrEnum
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from virtual_insanity.core.errors import ConfigurationError
+
+
+class RuntimeEnvironment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+def default_data_dir() -> Path:
+    """Platform-local data directory outside the repository."""
+
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        return base / "virtual-insanity"
+    if sys_platform() == "darwin":
+        return Path.home() / "Library" / "Application Support" / "virtual-insanity"
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        return Path(xdg) / "virtual-insanity"
+    return Path.home() / ".local" / "share" / "virtual-insanity"
+
+
+def sys_platform() -> str:
+    import sys
+
+    return sys.platform
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="VI_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: RuntimeEnvironment = RuntimeEnvironment.DEVELOPMENT
+    data_dir: Path | None = None
+    log_level: str = "INFO"
+    trace_enabled: bool = True
+    model_provider: str | None = None
+    model_id: str | None = None
+    model_base_url: str | None = None
+
+    policy_path: Path | None = Field(default=None)
+
+    @field_validator("log_level")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR"}
+        upper = value.upper()
+        if upper not in allowed:
+            raise ValueError(f"log_level must be one of {sorted(allowed)}")
+        return upper
+
+    @field_validator("model_base_url")
+    @classmethod
+    def reject_placeholder_secrets(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if any(token in value.lower() for token in ("api_key", "password", "secret=")):
+            raise ValueError("model_base_url must not contain credentials")
+        return value
+
+    def resolved_data_dir(self) -> Path:
+        return self.data_dir if self.data_dir is not None else default_data_dir()
+
+    def traces_dir(self) -> Path:
+        return self.resolved_data_dir() / "traces"
+
+    def apply_privacy_defaults(self) -> None:
+        """Keep LangSmith/LangChain tracing off. Never enable outbound telemetry."""
+
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+        os.environ["LANGSMITH_TRACING"] = "false"
+        os.environ.pop("LANGCHAIN_API_KEY", None)
+        os.environ.pop("LANGSMITH_API_KEY", None)
+
+
+def load_settings() -> Settings:
+    try:
+        settings = Settings()
+    except Exception as exc:
+        raise ConfigurationError(f"invalid configuration: {exc}") from exc
+    settings.apply_privacy_defaults()
+    return settings

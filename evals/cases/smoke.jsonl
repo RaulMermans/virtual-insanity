@@ -1,0 +1,2 @@
+{"id":"smoke-hello","objective":"Hello World","expect_status":"dry_run_completed"}
+{"id":"smoke-identity","objective":"Report that the smoke graph completed without side effects.","expect_status":"dry_run_completed"}

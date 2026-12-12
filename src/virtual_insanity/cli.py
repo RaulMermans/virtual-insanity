@@ -1,0 +1,232 @@
+"""vi-agent command-line interface."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from importlib import import_module
+from typing import Annotated, Any
+
+import typer
+
+from virtual_insanity import __version__
+from virtual_insanity.config import load_settings
+from virtual_insanity.core.contracts import parse_mission_request
+from virtual_insanity.core.errors import (
+    MissionValidationError,
+    TraceStorageError,
+    UnsupportedExecutionError,
+    VirtualInsanityError,
+)
+from virtual_insanity.core.graph import compile_graph, run_mission
+from virtual_insanity.models.base import provider_from_settings
+from virtual_insanity.observability.local_sink import LocalJsonlSink
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Virtual Insanity — Intelligence in motion.",
+)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(__version__)
+        raise typer.Exit()
+
+
+@app.callback()
+def _root(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_version_callback, is_eager=True, help="Show version"),
+    ] = False,
+) -> None:
+    """Virtual Insanity CLI."""
+
+
+class DoctorCheck:
+    def __init__(self, name: str, ok: bool, required: bool, detail: str) -> None:
+        self.name = name
+        self.ok = ok
+        self.required = required
+        self.detail = detail
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "ok": self.ok,
+            "required": self.required,
+            "detail": self.detail,
+        }
+
+
+def run_doctor_checks() -> list[DoctorCheck]:
+    checks: list[DoctorCheck] = []
+    py_ok = sys.version_info >= (3, 12)
+    checks.append(
+        DoctorCheck(
+            "python",
+            py_ok,
+            True,
+            f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        )
+    )
+    for module in ("langgraph", "pydantic", "pydantic_settings", "typer", "langchain_core"):
+        try:
+            import_module(module)
+            checks.append(DoctorCheck(f"dependency:{module}", True, True, "available"))
+        except Exception as exc:
+            checks.append(DoctorCheck(f"dependency:{module}", False, True, str(exc)))
+    try:
+        settings = load_settings()
+        checks.append(
+            DoctorCheck(
+                "configuration",
+                True,
+                True,
+                f"env={settings.env.value} log_level={settings.log_level}",
+            )
+        )
+    except Exception as exc:
+        checks.append(DoctorCheck("configuration", False, True, str(exc)))
+        return checks
+    try:
+        compiled = compile_graph()
+        checks.append(DoctorCheck("langgraph_compile", True, True, type(compiled).__name__))
+    except Exception as exc:
+        checks.append(DoctorCheck("langgraph_compile", False, True, str(exc)))
+    data_dir = settings.resolved_data_dir()
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        probe = data_dir / ".doctor-write-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        checks.append(DoctorCheck("data_dir", True, True, str(data_dir)))
+    except OSError as exc:
+        checks.append(DoctorCheck("data_dir", False, True, str(exc)))
+    traces_dir = settings.traces_dir()
+    if not settings.trace_enabled:
+        checks.append(
+            DoctorCheck("trace_storage", False, False, "tracing disabled via VI_TRACE_ENABLED")
+        )
+    else:
+        try:
+            traces_dir.mkdir(parents=True, exist_ok=True)
+            checks.append(DoctorCheck("trace_storage", True, True, str(traces_dir)))
+        except OSError as exc:
+            checks.append(DoctorCheck("trace_storage", False, True, str(exc)))
+    tracing_flag = os.environ.get("LANGCHAIN_TRACING_V2", "false").lower()
+    privacy_ok = tracing_flag in {"false", "0", "no"}
+    checks.append(
+        DoctorCheck(
+            "privacy_defaults",
+            privacy_ok,
+            True,
+            "LangChain/LangSmith tracing disabled" if privacy_ok else "external tracing is enabled",
+        )
+    )
+    descriptor = provider_from_settings(settings.model_provider, settings.model_id).describe()
+    if descriptor.configured:
+        checks.append(
+            DoctorCheck(
+                "model_provider",
+                False,
+                False,
+                "provider fields set but live inference is not implemented",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "model_provider",
+                True,
+                False,
+                "unconfigured; smoke path does not require a model",
+            )
+        )
+    return checks
+
+
+@app.command()
+def doctor(
+    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
+) -> None:
+    """Validate local runtime health."""
+
+    checks = run_doctor_checks()
+    required_failed = [check for check in checks if check.required and not check.ok]
+    payload = {
+        "ok": not required_failed,
+        "version": __version__,
+        "checks": [check.as_dict() for check in checks],
+    }
+    if json_output:
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        for check in checks:
+            mark = "PASS" if check.ok else ("FAIL" if check.required else "WARN")
+            typer.echo(f"[{mark}] {check.name}: {check.detail}")
+        typer.echo("ok" if payload["ok"] else "doctor found required failures")
+    if required_failed:
+        raise typer.Exit(1)
+
+
+@app.command()
+def run(
+    objective: Annotated[str, typer.Argument(help="Mission objective")],
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Execute the smoke graph")] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
+    max_steps: Annotated[int, typer.Option("--max-steps", min=1, max=32)] = 8,
+    timeout: Annotated[float, typer.Option("--timeout", min=0.1, max=300.0)] = 30.0,
+) -> None:
+    """Run a mission. Only --dry-run is implemented."""
+
+    settings = load_settings()
+    try:
+        request = parse_mission_request(
+            {
+                "objective": objective,
+                "dry_run": dry_run,
+                "max_steps": max_steps,
+                "timeout_seconds": timeout,
+            }
+        )
+    except MissionValidationError as exc:
+        _fail(str(exc), json_output=json_output, code=exc.code)
+        return
+    sink = LocalJsonlSink(settings.traces_dir(), enabled=settings.trace_enabled)
+    try:
+        result = run_mission(request, sink)
+    except TraceStorageError as exc:
+        _fail(str(exc), json_output=json_output, code=exc.code)
+        return
+    except UnsupportedExecutionError as exc:
+        _fail(str(exc), json_output=json_output, code=exc.code)
+        return
+    except VirtualInsanityError as exc:
+        _fail(str(exc), json_output=json_output, code=exc.code)
+        return
+    payload = result.model_dump(mode="json")
+    if json_output:
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        typer.echo(f"{result.status.value} run_id={result.run_id} steps={result.steps_executed}")
+        message = result.output.get("message")
+        if isinstance(message, str):
+            typer.echo(message)
+    if result.error is not None or result.status.value in {"failed", "rejected", "blocked"}:
+        raise typer.Exit(1)
+
+
+def _fail(message: str, *, json_output: bool, code: str) -> None:
+    if json_output:
+        typer.echo(json.dumps({"ok": False, "code": code, "error": message}))
+    else:
+        typer.echo(message, err=True)
+    raise typer.Exit(1)
+
+
+def main() -> None:
+    app()

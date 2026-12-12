@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a scoped capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What cannot be done with the current runtime?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Smallest change that would help. Identify the sprint it belongs to if known.
+    validations:
+      required: true
+  - type: dropdown
+    id: modality
+    attributes:
+      label: Execution modality
+      options:
+        - none / runtime
+        - programmatic
+        - browser
+        - visual
+        - evaluation
+        - documentation

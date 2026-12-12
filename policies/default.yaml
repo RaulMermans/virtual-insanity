@@ -1,0 +1,6 @@
+version: 1
+default_authority: read_only
+allow_external_side_effects: false
+allow_non_dry_run: false
+supported_modalities: []
+supported_tools: []
