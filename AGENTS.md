@@ -40,7 +40,7 @@ Deterministic code owns validation, authorization, budgets, state transitions, a
 ## Coding conventions
 
 - Python 3.12, package `virtual_insanity`, CLI `vi-agent`.
-- Manage dependencies with `uv`. Commit `uv.lock`. Do not add Playwright, FastAPI, MCP, GAIA, or OSWorld until a capability needs them. Talk to Ollama over local HTTP; do not add an Ollama SDK for that.
+- Manage dependencies with `uv`. Commit `uv.lock`. Playwright is present for the fixture browser modality. Do not add FastAPI, MCP, GAIA, or OSWorld until a capability needs them. Talk to Ollama over local HTTP; do not add an Ollama SDK for that.
 - Pydantic at external boundaries. TypedDict (or equivalent) inside the graph.
 - Fail closed. Unsupported actions raise. Trace storage failures raise.
 - Tests assert behavior, not mock call counts.

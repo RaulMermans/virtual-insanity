@@ -1,6 +1,6 @@
 # Evaluation strategy
 
-Sprint 2.2 keeps Sprint 2.1 suites and versions independent grading as **competence-v1-r2**. Protocols are selected explicitly (`json_v1`, `json_v2`, `ollama_tools`). Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score.
+Sprint 3 keeps Sprint 2.2 suites and independent grading as **competence-v1-r3**. Protocols are selected explicitly (`json_v1`, `json_v2`, `ollama_tools`). Browser missions are a separate suite. Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score.
 
 ## Suites
 
@@ -14,6 +14,8 @@ Sprint 2.2 keeps Sprint 2.1 suites and versions independent grading as **compete
 | Competence v1 (dev) | `evals/competence/v1/dev.jsonl` | ~20 independently graded tasks |
 | Held-out | `evals/competence/v1/heldout.jsonl` | Different financial values and simple tasks |
 | Live financial | `evals/cases/financial-dev.jsonl` | Independent financial grader |
+| Unavailable capability | `evals/competence/v1/unavailable.jsonl` | Finish disposition without browser launch |
+| Browser live | `evals/competence/v1/browser.jsonl` | Chromium fixture missions + hybrid finance |
 | Benchmark runner | `evals/run_benchmark.py` | Explicit model, subset, timeout, seed |
 | Live Ollama pytest | `tests/live/` | Optional `--run-live-ollama` |
 

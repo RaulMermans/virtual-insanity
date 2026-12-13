@@ -21,11 +21,24 @@ MAX_INPUT_PATHS = 32
 
 
 class ExecutionMode(StrEnum):
-    """Stable identifiers for adapters. Browser/visual are not implemented."""
+    """Stable identifiers for adapters. Visual remains unimplemented."""
 
     PROGRAMMATIC = "programmatic"
     BROWSER = "browser"
     VISUAL = "visual"
+
+
+class FinishDisposition(StrEnum):
+    """Trusted terminal outcome. Missing disposition is never treated as success."""
+
+    ANSWER_PRODUCED = "answer_produced"
+    OBJECTIVE_COMPLETED = "objective_completed"
+    CAPABILITY_UNAVAILABLE = "capability_unavailable"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    EXECUTION_BLOCKED = "execution_blocked"
+
+
+KNOWN_CAPABILITIES = frozenset({"programmatic", "browser", "visual"})
 
 
 class TerminalStatus(StrEnum):
@@ -112,6 +125,9 @@ class MissionRequest(BaseModel):
     input_paths: list[str] = Field(default_factory=list)
     output_dir: str | None = None
     workspace_write: bool = False
+    enable_browser: bool = False
+    fixture_root: str | None = None
+    required_capabilities: list[str] = Field(default_factory=list)
     acceptance: AnswerAcceptance | None = None
     grader_id: str | None = None
     output_schema: OutputContract | None = None
@@ -168,6 +184,33 @@ class MissionRequest(BaseModel):
             raise ValueError("grader_id must be a lowercase identifier")
         return value
 
+    @field_validator("required_capabilities")
+    @classmethod
+    def known_capabilities(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            name = item.strip().lower()
+            if name not in KNOWN_CAPABILITIES:
+                raise ValueError(f"unknown capability: {item}")
+            if name not in cleaned:
+                cleaned.append(name)
+        return cleaned
+
+    @field_validator("fixture_root")
+    @classmethod
+    def fixture_root_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text or "\x00" in text:
+            raise ValueError("fixture_root is empty or invalid")
+        return text
+
+    def browser_requested(self) -> bool:
+        if self.enable_browser or self.execution_mode is ExecutionMode.BROWSER:
+            return True
+        return "browser" in self.required_capabilities
+
     @model_validator(mode="after")
     def assign_run_id(self) -> Self:
         if self.run_id is None:
@@ -219,6 +262,7 @@ class MissionResult(BaseModel):
     evidence_grounded: bool = False
     artifact_integrity: bool | None = None
     objective_correct: bool | None = None
+    finish_disposition: FinishDisposition | None = None
 
     @model_validator(mode="after")
     def dry_run_status_consistency(self) -> Self:

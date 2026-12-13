@@ -11,7 +11,7 @@
 | Path traversal / symlink writes | lstat before resolve; O_NOFOLLOW copies; regular-file open; export no-overwrite | Same |
 | False-positive mission success | Trusted oracles only; checksum ≠ correctness | Same |
 | Late writes after timeout | Kill isolated workers; close workspace | Same |
-| Browser attacks | No browser | Isolated profile, URL allowlists |
+| Browser attacks | Fresh context; fixture origin only; no user profile; route abort; no JS eval tool | Open internet remains out of scope |
 | Silent cloud exfiltration | Cloud disabled; Ollama local URL only; no fallback | Explicit opt-in cloud adapter |
 | Trace leakage | Local JSONL, no objectives, 0600 files | Export review, optional Reeprov only to private instances |
 | Unsafe publication | No publish automation | Manual HF review, secret scan |

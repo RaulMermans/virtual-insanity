@@ -18,9 +18,16 @@ MAX_TEXT = 8_000
 
 
 class ToolContext:
-    def __init__(self, workspace: Workspace | None, *, write_allowed: bool) -> None:
+    def __init__(
+        self,
+        workspace: Workspace | None,
+        *,
+        write_allowed: bool,
+        browser: object | None = None,
+    ) -> None:
         self.workspace = workspace
         self.write_allowed = write_allowed
+        self.browser = browser
 
 
 def _workspace(context: ToolContext | None) -> Workspace:

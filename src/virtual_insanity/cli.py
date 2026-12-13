@@ -188,6 +188,66 @@ def run_doctor_checks() -> list[DoctorCheck]:
             f"{sandbox['python_execute']}: {sandbox['reason']}",
         )
     )
+    from virtual_insanity.core.capabilities import inspect_browser_runtime
+    from virtual_insanity.execution.policy import load_policy as _load_policy
+
+    browser_probe = inspect_browser_runtime()
+    checks.append(
+        DoctorCheck(
+            "browser_dependency",
+            bool(browser_probe.get("installed")),
+            False,
+            "playwright installed"
+            if browser_probe.get("installed")
+            else str(browser_probe.get("reason")),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "chromium",
+            bool(browser_probe.get("chromium")),
+            False,
+            "chromium available"
+            if browser_probe.get("chromium")
+            else str(browser_probe.get("reason")),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "browser_isolation",
+            bool(browser_probe.get("isolation")),
+            False,
+            "fixture origin isolation available"
+            if browser_probe.get("isolation")
+            else str(browser_probe.get("reason")),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "browser_runtime",
+            bool(browser_probe.get("operational")),
+            False,
+            "chromium operational"
+            if browser_probe.get("operational")
+            else str(browser_probe.get("reason")),
+        )
+    )
+    try:
+        policy_now = _load_policy(settings.resolved_policy_path())
+        authorized = bool(getattr(policy_now, "allow_browser", False))
+    except Exception:
+        authorized = False
+    checks.append(
+        DoctorCheck(
+            "browser_authorized",
+            False,
+            False,
+            (
+                "not authorized for the current mission (doctor has no mission); "
+                f"policy.allow_browser={authorized}; enable with --enable-browser"
+            ),
+        )
+    )
     return checks
 
 
@@ -243,6 +303,20 @@ def run(
             help="Action protocol: json_v1, json_v2, or ollama_tools",
         ),
     ] = None,
+    enable_browser: Annotated[
+        bool,
+        typer.Option(
+            "--enable-browser",
+            help="Enable isolated fixture browser tools for this mission. Default off.",
+        ),
+    ] = False,
+    browser_fixture: Annotated[
+        str | None,
+        typer.Option(
+            "--browser-fixture",
+            help="Synthetic fixture directory required when --enable-browser is set",
+        ),
+    ] = None,
 ) -> None:
     """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
@@ -256,10 +330,13 @@ def run(
             "timeout_seconds": timeout,
             "max_tokens": max_tokens,
             "input_paths": list(inputs or []),
+            "enable_browser": enable_browser,
         }
         if output_dir:
             payload["output_dir"] = output_dir
             payload["workspace_write"] = True
+        if browser_fixture:
+            payload["fixture_root"] = browser_fixture
         request = parse_mission_request(payload)
     except MissionValidationError as exc:
         _fail(str(exc), json_output=json_output, code=exc.code)

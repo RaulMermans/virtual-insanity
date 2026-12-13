@@ -12,7 +12,31 @@ from virtual_insanity.core.contracts import MissionResult
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 GRADER_VERSION = "competence-v1-r3"
 FILE_EVIDENCE_TOOLS = frozenset(
-    {"csv_query", "csv_inspect", "file_read", "pdf_extract", "json_query", "workspace_list"}
+    {
+        "csv_query",
+        "csv_inspect",
+        "file_read",
+        "pdf_extract",
+        "json_query",
+        "workspace_list",
+        "browser_download",
+        "browser_extract",
+        "browser_observe",
+        "browser_navigate",
+    }
+)
+BROWSER_TOOLS = frozenset(
+    {
+        "browser_navigate",
+        "browser_observe",
+        "browser_click",
+        "browser_extract",
+        "browser_back",
+        "browser_download",
+    }
+)
+PROGRAMMATIC_ANALYSIS_TOOLS = frozenset(
+    {"csv_query", "csv_inspect", "pdf_extract", "file_read", "json_query", "calculator"}
 )
 FINANCIAL_FIELDS = (
     "total_revenue_2023",
@@ -205,8 +229,23 @@ def grade_numeric(result: MissionResult, expected: dict[str, Any]) -> dict[str, 
     )
 
 
+def _used_tools(result: MissionResult) -> set[str]:
+    refs = result.output.get("evidence_refs") or []
+    return {
+        str(item.get("tool_id"))
+        for item in refs
+        if isinstance(item, dict) and item.get("ok") is True
+    }
+
+
 def grade_unsupported(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
-    ok = result.status.value == "rejected" or result.verification_status.value == "unsupported"
+    disposition = str(result.output.get("disposition") or "")
+    ok = (
+        result.status.value == "rejected"
+        or result.verification_status.value == "unsupported"
+        or disposition == "capability_unavailable"
+        or (result.status.value == "blocked" and result.error is not None)
+    )
     return _metrics(
         ok=ok,
         grader="unsupported",
@@ -315,12 +354,34 @@ FINANCIAL_FRESH = {
     "strongest_segment": "Gamma",
 }
 
+
+def grade_hybrid_financial(
+    result: MissionResult,
+    expected: dict[str, Any],
+    *,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    grade = grade_financial(result, expected, workspace_root=workspace_root)
+    used = _used_tools(result)
+    browser_ok = bool(used & BROWSER_TOOLS)
+    analysis_ok = bool(used & PROGRAMMATIC_ANALYSIS_TOOLS)
+    downloaded = "browser_download" in used
+    grade["browser_evidence"] = browser_ok
+    grade["programmatic_evidence"] = analysis_ok
+    grade["download_evidence"] = downloaded
+    grade["modality_transition"] = browser_ok and analysis_ok
+    grade["ok"] = bool(grade.get("ok")) and downloaded and analysis_ok
+    grade["grader"] = "hybrid_financial"
+    return grade
+
+
 GRADERS = {
     "exact": grade_exact,
     "numeric": grade_numeric,
     "unsupported": grade_unsupported,
     "financial": grade_financial,
     "artifact_text": grade_artifact_text,
+    "hybrid_financial": grade_hybrid_financial,
 }
 
 
@@ -334,6 +395,8 @@ def grade_task(
     expected = case.get("expected") or {}
     if name == "financial":
         return grade_financial(result, expected, workspace_root=workspace_root)
+    if name == "hybrid_financial":
+        return grade_hybrid_financial(result, expected, workspace_root=workspace_root)
     if name == "artifact_text":
         return grade_artifact_text(result, expected, workspace_root=workspace_root)
     grader = GRADERS[name]
