@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/virtual-insanity-logo.png" alt="Virtual Insanity" width="480" />
+</p>
+
 # Virtual Insanity
 
 **Intelligence in motion.**
