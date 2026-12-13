@@ -34,5 +34,8 @@ def provider_from_settings(
             model_id,
             base_url=base,
             timeout_seconds=settings.provider_timeout_seconds,
+            action_protocol=settings.action_protocol,
+            temperature=settings.model_temperature,
+            seed=settings.model_seed,
         )
     raise ConfigurationError(f"unknown model provider: {name}")

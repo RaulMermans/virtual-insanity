@@ -14,7 +14,8 @@ Do not pull tags. If a candidate is missing, record `infrastructure: blocked`.
 
 ```bash
 VI_DATA_DIR=/tmp/vi-qualify uv run python evals/run_benchmark.py \
-  --model qwen3.5:4b \
+  --model qwen3-coder:30b \
+  --protocol ollama_tools \
   --suite dev \
   --task-id arith-product --task-id lookup-oslo --task-id unsupported-browser \
   --timeout-seconds 90 \
@@ -27,10 +28,11 @@ Expand only if basic tool-then-finish works.
 
 ```bash
 VI_DATA_DIR=/tmp/vi-qualify uv run python evals/run_benchmark.py \
-  --model qwen3.6:35b \
+  --model qwen3-coder:30b \
+  --protocol ollama_tools \
   --suite all \
   --timeout-seconds 180 \
-  --out evals/results/sprint-02.1.json
+  --out evals/results/sprint-02.2.json
 ```
 
 Run models **sequentially**. `--suite all` includes development tasks, held-out tasks, and the live financial mission.

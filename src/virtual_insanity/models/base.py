@@ -32,8 +32,12 @@ class ModelRequest(BaseModel):
     tools: list[dict[str, Any]] = Field(default_factory=list)
     observations: list[dict[str, Any]] = Field(default_factory=list)
     last_error_class: str | None = None
+    last_error_detail: str | None = None
     max_output_tokens: int | None = Field(default=None, ge=1)
     remaining_tokens: int | None = Field(default=None, ge=0)
+    remaining_steps: int | None = Field(default=None, ge=0)
+    remaining_tool_calls: int | None = Field(default=None, ge=0)
+    working_state: dict[str, Any] | None = None
 
 
 class ModelCompletion(BaseModel):

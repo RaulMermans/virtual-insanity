@@ -4,7 +4,7 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph programmatic runtime.
 
-**Current milestone — Sprint 2.1 (12 December 2026):** verification, workspace hardening, cancellation, and local model qualification. Browser control, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
+**Current milestone — Sprint 2.2 (12 December 2026):** tool schemas, native Ollama tool calling, and protocol comparison. Browser control, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -14,7 +14,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 2.1 status |
+| Modality | Intent | Sprint 2.2 status |
 | --- | --- | --- |
 | `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |

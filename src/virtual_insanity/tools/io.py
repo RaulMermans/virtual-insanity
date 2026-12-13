@@ -278,13 +278,23 @@ def _match(row: dict[str, str], predicate: CsvPredicate) -> bool:
 def csv_query_handler(payload: BaseModel, context: ToolContext | None) -> dict[str, Any]:
     data = CsvQueryInput.model_validate(payload.model_dump())
     columns, rows = _read_csv(_workspace(context), data.file_id)
+    available = ", ".join(columns) or "(none)"
     if data.group_by and data.group_by not in columns:
-        raise ToolError("unknown group_by column", code="tool_error")
+        raise ToolError(
+            f"unknown group_by column {data.group_by!r}; valid columns: {available}",
+            code="tool_error",
+        )
     if data.aggregate and data.aggregate.column not in columns and data.aggregate.fn != "count":
-        raise ToolError("unknown aggregate column", code="tool_error")
+        raise ToolError(
+            f"unknown aggregate column {data.aggregate.column!r}; valid columns: {available}",
+            code="tool_error",
+        )
     for item in data.where:
         if item.column not in columns:
-            raise ToolError("unknown filter column", code="tool_error")
+            raise ToolError(
+                f"unknown filter column {item.column!r}; valid columns: {available}",
+                code="tool_error",
+            )
     filtered = [row for row in rows if all(_match(row, pred) for pred in data.where)]
     if data.aggregate:
         grouped: dict[str, list[dict[str, str]]] = {}
@@ -321,7 +331,10 @@ def csv_query_handler(payload: BaseModel, context: ToolContext | None) -> dict[s
     selected_cols = data.select or columns
     for col in selected_cols:
         if col not in columns:
-            raise ToolError("unknown select column", code="tool_error")
+            raise ToolError(
+                f"unknown select column {col!r}; valid columns: {available}",
+                code="tool_error",
+            )
     projected: list[dict[str, object]] = [
         {col: row[col] for col in selected_cols} for row in filtered
     ]

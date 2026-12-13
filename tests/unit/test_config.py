@@ -40,6 +40,8 @@ def test_settings_defaults_do_not_require_model() -> None:
     settings = Settings()
     assert settings.model_provider is None
     assert settings.model_id is None
+    assert settings.action_protocol == "json_v2"
+    assert settings.experimental_working_state is False
 
 
 def test_blank_optional_env_normalized(monkeypatch: pytest.MonkeyPatch) -> None:

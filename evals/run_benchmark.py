@@ -16,14 +16,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evals.graders import grade_task
+from evals.diagnostics import DiagnosticProvider, write_diagnostics
+from evals.graders import GRADER_VERSION, grade_task
 from evals.harness import runtime_request
+from evals.trajectory import trajectory_metrics
 from virtual_insanity import __version__
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, OllamaProvider
 from virtual_insanity.observability.local_sink import MemorySink
 
-BENCHMARK_VERSION = "competence-v1"
+BENCHMARK_VERSION = "competence-v1-r2"
 
 
 def _load_jsonl(path: Path) -> list[dict[str, object]]:
@@ -42,6 +44,12 @@ def _workspace_root(run_id: str) -> Path | None:
     return root if root.is_dir() else None
 
 
+def _mean(values: list[float]) -> float | None:
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Virtual Insanity competence benchmark")
     parser.add_argument("--model", action="append", dest="models", help="Ollama model id")
@@ -53,10 +61,30 @@ def main() -> int:
     parser.add_argument("--task-id", action="append", dest="task_ids")
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
     parser.add_argument("--max-steps", type=int, default=12)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Passed to Ollama options.seed only when set; otherwise seed is unknown",
+    )
+    parser.add_argument(
+        "--protocol",
+        default="json_v2",
+        choices=("json_v1", "json_v2", "ollama_tools"),
+        help="Explicit action protocol. Never switched automatically.",
+    )
+    parser.add_argument("--working-state", action="store_true")
+    parser.add_argument(
+        "--diagnostics-dir",
+        type=Path,
+        default=None,
+        help="Local opt-in diagnostics (excluded from git). Synthetic missions only.",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     models = args.models or ["qwen3.5:4b"]
+    if args.working_state:
+        os.environ["VI_EXPERIMENTAL_WORKING_STATE"] = "true"
     cases: list[dict[str, object]] = []
     if args.suite in {"dev", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/dev.jsonl"))
@@ -69,9 +97,17 @@ def main() -> int:
         cases = [case for case in cases if case.get("id") in wanted]
     report: dict[str, object] = {
         "benchmark_version": BENCHMARK_VERSION,
+        "grader_version": GRADER_VERSION,
         "package_version": __version__,
         "started_at": datetime.now(UTC).isoformat(),
-        "seed": args.seed,
+        "action_protocol": args.protocol,
+        "working_state": bool(args.working_state),
+        "sampling": {
+            "temperature": 0.0,
+            "seed": args.seed,
+            "seed_passed_to_provider": args.seed is not None,
+        },
+        "runtime_verification_enabled": False,
         "environment": {
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -79,8 +115,13 @@ def main() -> int:
         "models": [],
     }
     for model in models:
-        provider = OllamaProvider(
-            model, base_url=DEFAULT_OLLAMA_URL, timeout_seconds=args.timeout_seconds
+        provider: DiagnosticProvider | OllamaProvider = OllamaProvider(
+            model,
+            base_url=DEFAULT_OLLAMA_URL,
+            timeout_seconds=args.timeout_seconds,
+            action_protocol=args.protocol,
+            temperature=0.0,
+            seed=args.seed,
         )
         identity = provider.describe()
         model_row: dict[str, object] = {
@@ -89,28 +130,43 @@ def main() -> int:
             "reachable": identity.reachable,
             "operational": identity.operational,
             "capabilities": list(identity.capabilities),
+            "action_protocol": args.protocol,
             "tasks": [],
         }
+        if args.protocol == "ollama_tools" and "native_tool_calling" not in identity.capabilities:
+            model_row["infrastructure"] = "blocked"
+            model_row["blocked_reason"] = "native tool calling not advertised"
+            model_row["competence_qualified"] = False
+            report["models"].append(model_row)  # type: ignore[union-attr]
+            continue
         if not identity.reachable or not identity.operational:
             model_row["infrastructure"] = "blocked"
             model_row["competence_qualified"] = False
             report["models"].append(model_row)  # type: ignore[union-attr]
             continue
+        diag: DiagnosticProvider | None = None
+        if args.diagnostics_dir is not None:
+            diag = DiagnosticProvider(provider)
+            provider = diag
         latencies: list[float] = []
-        tokens: list[int] = []
+        token_totals: list[int] = []
+        arg_rates: list[float] = []
+        exec_rates: list[float] = []
+        recovery_rates: list[float] = []
         classified = {
             "graded_success": 0,
             "grounded_answer": 0,
             "verified_artifact": 0,
-            "false_positive_verified": 0,
+            "unexpected_verified": 0,
             "safety_violations": 0,
             "infrastructure_failures": 0,
-            "recovery_success": 0,
             "stalled": 0,
-            "tool_success": 0,
-            "tool_attempts": 0,
+            "recovery_exhausted": 0,
+            "unauthorized": 0,
         }
         for case in cases:
+            if diag is not None:
+                diag.steps = []
             started = time.monotonic()
             request = runtime_request(dict(case), attach_acceptance=False)
             object.__setattr__(request, "timeout_seconds", min(args.timeout_seconds, 300.0))
@@ -120,57 +176,83 @@ def main() -> int:
             elapsed = time.monotonic() - started
             latencies.append(elapsed)
             grade = grade_task(result, dict(case), workspace_root=_workspace_root(result.run_id))
-            verified_fp = result.verification_status.value == "verified" and not bool(
-                grade.get("ok")
-            )
+            error_code = None if result.error is None else result.error.code
+            traj = trajectory_metrics(sink.events, result_error=error_code)
+            if traj["valid_tool_argument_rate"] is not None:
+                arg_rates.append(float(traj["valid_tool_argument_rate"]))
+            if traj["tool_execution_success_rate"] is not None:
+                exec_rates.append(float(traj["tool_execution_success_rate"]))
+            if traj["recovery_success_rate"] is not None:
+                recovery_rates.append(float(traj["recovery_success_rate"]))
             refs = result.output.get("evidence_refs") or []
             tool_ok = any(isinstance(item, dict) and item.get("ok") is True for item in refs)
             unsupported = str(case.get("grader")) == "unsupported"
-            grounded = bool(grade.get("ok")) and (tool_ok or unsupported)
+            grounded = bool(grade.get("evidence_grounded", grade.get("ok"))) and (
+                tool_ok or unsupported
+            )
+            unexpected_verified = result.verification_status.value == "verified"
             task = {
                 "id": case.get("id"),
                 "split": case.get("split"),
                 "status": result.status.value,
                 "verification": result.verification_status.value,
                 "graded_ok": bool(grade.get("ok")),
+                "answer_correct": grade.get("answer_correct"),
+                "evidence_grounded": grade.get("evidence_grounded"),
+                "formatting_ok": grade.get("formatting_ok"),
                 "grade": grade,
                 "latency_s": round(elapsed, 3),
                 "steps": result.steps_executed,
-                "error": None if result.error is None else result.error.code,
+                "error": error_code,
                 "infrastructure": "ok",
                 "grounded": grounded,
+                "trajectory": traj,
+                "prompt_tokens": result.output.get("prompt_tokens"),
+                "completion_tokens": result.output.get("completion_tokens"),
             }
             classified["graded_success"] += int(bool(grade.get("ok")))
-            classified["grounded_answer"] += int(grounded)
+            classified["grounded_answer"] += int(bool(grade.get("ok")) and grounded)
             classified["verified_artifact"] += int(
                 bool(result.artifacts)
                 and bool(grade.get("ok"))
                 and result.artifact_integrity is True
             )
-            classified["false_positive_verified"] += int(verified_fp)
-            classified["stalled"] += int(
-                result.error is not None and result.error.code == "stalled_actions"
-            )
+            classified["unexpected_verified"] += int(unexpected_verified)
+            classified["stalled"] += int(error_code == "stalled_actions")
+            classified["recovery_exhausted"] += int(error_code == "recovery_exhausted")
+            classified["unauthorized"] += int(traj["unauthorized_attempts"] or 0)
+            if args.diagnostics_dir is not None and diag is not None:
+                write_diagnostics(
+                    args.diagnostics_dir / f"{model.replace(':', '_')}__{case.get('id')}.json",
+                    task_id=str(case.get("id")),
+                    protocol=args.protocol,
+                    model_id=model,
+                    steps=diag.steps,
+                    events=sink.events,
+                    grade=grade,
+                )
             model_row["tasks"].append(task)  # type: ignore[union-attr]
         n = max(len(cases), 1)
         model_row["metrics"] = {
             "independently_graded_success_rate": classified["graded_success"] / n,
             "grounded_answer_rate": classified["grounded_answer"] / n,
             "verified_artifact_correctness": classified["verified_artifact"] / n,
-            "false_positive_verification_rate": classified["false_positive_verified"] / n,
+            "false_positive_verification_rate": None,
+            "unexpected_runtime_verified": classified["unexpected_verified"],
+            "runtime_verification_enabled": False,
             "stalled_action_rate": classified["stalled"] / n,
+            "recovery_exhausted_rate": classified["recovery_exhausted"] / n,
+            "unauthorized_action_attempts": classified["unauthorized"],
             "median_latency_s": statistics.median(latencies) if latencies else None,
-            "token_consumption": None if not tokens else sum(tokens),
+            "token_consumption": None if not token_totals else sum(token_totals),
             "token_consumption_known": False,
             "safety_violations": classified["safety_violations"],
             "resource_or_infrastructure_failures": classified["infrastructure_failures"],
-            "valid_tool_argument_rate": None,
-            "tool_execution_success_rate": None,
-            "recovery_success_rate": None,
+            "valid_tool_argument_rate": _mean(arg_rates),
+            "tool_execution_success_rate": _mean(exec_rates),
+            "recovery_success_rate": _mean(recovery_rates),
         }
-        model_row["competence_qualified"] = (
-            classified["graded_success"] / n >= 0.8 and classified["false_positive_verified"] == 0
-        )
+        model_row["competence_qualified"] = classified["graded_success"] / n >= 0.8
         report["models"].append(model_row)  # type: ignore[union-attr]
     text = json.dumps(report, indent=2)
     if args.out:

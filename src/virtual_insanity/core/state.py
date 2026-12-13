@@ -40,6 +40,7 @@ class GraphState(TypedDict, total=False):
     finish_answer: str | None
     unsupported: bool
     last_error_class: str | None
+    last_error_detail: str | None
     provider_name: str | None
     model_id: str | None
     workspace_id: str | None

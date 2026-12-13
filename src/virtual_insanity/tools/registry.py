@@ -11,7 +11,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
@@ -39,6 +39,7 @@ from virtual_insanity.tools.io import (
     pdf_extract_handler,
     workspace_list_handler,
 )
+from virtual_insanity.tools.schema import compact_json_schema, format_validation_error
 
 SYNTHETIC_DATASETS: dict[str, dict[str, dict[str, object]]] = {
     "cities": {
@@ -132,21 +133,35 @@ class ToolSpec:
     resource_limits: dict[str, int] = field(default_factory=dict)
     trace_behavior: str = "metadata_only"
     isolated: bool = False
+    examples: tuple[dict[str, Any], ...] = ()
 
-    def model_tool_card(self) -> dict[str, Any]:
-        schema = self.input_schema.model_json_schema()
-        properties = {
-            key: (value.get("type") or value.get("anyOf") or "object")
-            for key, value in schema.get("properties", {}).items()
-        }
-        return {
+    def model_tool_card(self, *, protocol: str = "json_v2") -> dict[str, Any]:
+        if protocol == "json_v1":
+            schema = self.input_schema.model_json_schema()
+            properties = {
+                key: (value.get("type") or value.get("anyOf") or "object")
+                for key, value in schema.get("properties", {}).items()
+            }
+            return {
+                "tool_id": self.tool_id,
+                "description": self.description,
+                "modality": self.modality.value,
+                "permission": self.permission.value,
+                "properties": properties,
+                "required": schema.get("required", []),
+            }
+        schema = compact_json_schema(self.input_schema.model_json_schema())
+        card: dict[str, Any] = {
             "tool_id": self.tool_id,
             "description": self.description,
             "modality": self.modality.value,
             "permission": self.permission.value,
-            "properties": properties,
+            "input_schema": schema,
             "required": schema.get("required", []),
         }
+        if self.examples:
+            card["examples"] = list(self.examples)
+        return card
 
 
 def _eval_arithmetic(node: ast.AST) -> float:
@@ -271,7 +286,10 @@ def get_registry() -> dict[str, ToolSpec]:
         ),
         "workspace_list": ToolSpec(
             tool_id="workspace_list",
-            description="List workspace files by file_id. No host paths. No arguments.",
+            description=(
+                "List workspace files once. No arguments. Returns file_id, kind "
+                "(input or artifact), name, content_type. Do not repeat this call."
+            ),
             permission=read,
             modality=programmatic,
             timeout_seconds=1.0,
@@ -320,7 +338,12 @@ def get_registry() -> dict[str, ToolSpec]:
         ),
         "csv_query": ToolSpec(
             tool_id="csv_query",
-            description="CSV select/where/group_by/aggregate (sum|avg|min|max|count). Not SQL.",
+            description=(
+                "Filter and aggregate a workspace CSV by file_id. Not SQL. "
+                "where: list of {column, op, value}; op is eq|ne|gt|lt|ge|le|contains. "
+                "aggregate: {column, fn} with fn sum|avg|min|max|count. "
+                "Optional group_by, select, limit, offset."
+            ),
             permission=read,
             modality=programmatic,
             timeout_seconds=3.0,
@@ -329,6 +352,13 @@ def get_registry() -> dict[str, ToolSpec]:
             handler=csv_query_handler,
             needs_workspace=True,
             isolated=True,
+            examples=(
+                {
+                    "file_id": "in-004",
+                    "where": [{"column": "region", "op": "eq", "value": "nordland"}],
+                    "aggregate": {"column": "qty", "fn": "sum"},
+                },
+            ),
         ),
         "json_query": ToolSpec(
             tool_id="json_query",
@@ -344,7 +374,10 @@ def get_registry() -> dict[str, ToolSpec]:
         ),
         "artifact_write": ToolSpec(
             tool_id="artifact_write",
-            description="Write artifacts/<relative_path>. Requires write. args: path, content.",
+            description=(
+                "Write a file under artifacts/. arguments.relative_path is required "
+                "(not path). arguments.content is the file body. Requires write permission."
+            ),
             permission=write,
             modality=programmatic,
             timeout_seconds=2.0,
@@ -353,13 +386,24 @@ def get_registry() -> dict[str, ToolSpec]:
             handler=artifact_write_handler,
             needs_workspace=True,
             isolated=True,
+            examples=(
+                {
+                    "relative_path": "notes/ping.txt",
+                    "content": "pong",
+                    "content_type": "text/plain",
+                },
+            ),
         ),
     }
 
 
-def tool_cards(specs: dict[str, ToolSpec] | None = None) -> list[dict[str, Any]]:
+def tool_cards(
+    specs: dict[str, ToolSpec] | None = None,
+    *,
+    protocol: str = "json_v2",
+) -> list[dict[str, Any]]:
     selected = get_registry() if specs is None else specs
-    return [spec.model_tool_card() for spec in selected.values()]
+    return [spec.model_tool_card(protocol=protocol) for spec in selected.values()]
 
 
 def select_tools(
@@ -396,8 +440,8 @@ def execute_tool(
 ) -> dict[str, Any]:
     try:
         payload = spec.input_schema.model_validate(arguments)
-    except Exception as exc:
-        raise ToolError("invalid tool arguments", code="invalid_tool_arguments") from exc
+    except ValidationError as exc:
+        raise ToolError(format_validation_error(exc), code="invalid_tool_arguments") from exc
     timeout = min(spec.timeout_seconds, timeout_seconds)
     if spec.isolated:
         from virtual_insanity.tools.isolated import reject_if_closed, run_isolated

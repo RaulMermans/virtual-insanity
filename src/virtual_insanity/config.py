@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     policy_path: Path | None = None
     provider_timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     allow_cloud_inference: bool = False
+    action_protocol: Literal["json_v1", "json_v2", "ollama_tools"] = "json_v2"
+    model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    model_seed: int | None = Field(default=None, ge=0)
+    experimental_working_state: bool = False
     max_workspace_files: int = Field(default=32, ge=1, le=256)
     max_file_bytes: int = Field(default=2_000_000, ge=1)
     max_workspace_bytes: int = Field(default=8_000_000, ge=1)

@@ -39,8 +39,10 @@ from virtual_insanity.core.errors import (
 from virtual_insanity.core.limits import bounded_timeout, deadline_monotonic, ensure_deadline
 from virtual_insanity.core.state import GraphState
 from virtual_insanity.core.verification import bounded_observations, verify_finish
+from virtual_insanity.core.working_state import derive_working_state
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
 from virtual_insanity.models.base import ModelProvider, ModelRequest
+from virtual_insanity.models.protocol import ActionProtocol, parse_protocol
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
@@ -123,6 +125,19 @@ def _grader_id(config: RunnableConfig) -> str | None:
     configurable = config.get("configurable") or {}
     raw = configurable.get("grader_id")
     return raw if isinstance(raw, str) else None
+
+
+def _provider_protocol(provider: ModelProvider) -> ActionProtocol:
+    raw = getattr(provider, "action_protocol", ActionProtocol.JSON_V2)
+    try:
+        return parse_protocol(raw)
+    except ValueError:
+        return ActionProtocol.JSON_V2
+
+
+def _working_state_enabled(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    return bool(configurable.get("working_state"))
 
 
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
@@ -294,17 +309,31 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         )
         provider = _provider(config)
         timeout = bounded_timeout(remaining, float(state["deadline_monotonic"]))
+        protocol = _provider_protocol(provider)
+        remaining_steps = int(state["max_steps"]) - int(state.get("steps_executed", 0))
+        remaining_tools = int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
+        working = None
+        if _working_state_enabled(config):
+            working = derive_working_state(
+                compact,
+                remaining_steps=remaining_steps,
+                remaining_tool_calls=remaining_tools,
+            )
         completion = provider.complete(
             ModelRequest(
                 run_id=run_id,
                 objective=state["objective"],
                 timeout_seconds=timeout,
                 tool_ids=sorted(visible),
-                tools=tool_cards(visible),
+                tools=tool_cards(visible, protocol=protocol.value),
                 observations=compact,
                 last_error_class=state.get("last_error_class"),
+                last_error_detail=state.get("last_error_detail"),
                 max_output_tokens=min(1024, remaining_tokens),
                 remaining_tokens=remaining_tokens,
+                remaining_steps=max(0, remaining_steps),
+                remaining_tool_calls=max(0, remaining_tools),
+                working_state=working,
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
@@ -448,6 +477,9 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         return {
             "authorized": False,
             "last_error_class": "unknown_tool",
+            "last_error_detail": (
+                f"unknown tool {tool_id!r}; valid tools: {', '.join(sorted(registry))}"
+            ),
             "status": "unauthorized",
             "continue_loop": True,
         }
@@ -487,6 +519,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         return {
             "authorized": False,
             "last_error_class": exc.code,
+            "last_error_detail": str(exc),
             "status": "unauthorized",
             "continue_loop": True,
         }
@@ -495,6 +528,9 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         return {
             "authorized": False,
             "last_error_class": "stalled_actions",
+            "last_error_detail": (
+                "repeated the same tool and arguments; change arguments or finish"
+            ),
             "stall_count": int(state.get("stall_count", 0)) + 1,
             "status": "stalled",
             "continue_loop": True,
@@ -564,7 +600,13 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             duration_ms=None,
             modality=spec.modality.value,
         )
-        observation = {"tool_id": tool_id, "ok": True, "output": output, "action_id": action_id}
+        observation = {
+            "tool_id": tool_id,
+            "ok": True,
+            "output": output,
+            "action_id": action_id,
+            "arguments": arguments,
+        }
         artifacts = list(state.get("artifacts") or [])
         if tool_id == "artifact_write":
             artifacts.append(
@@ -599,12 +641,21 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             event_type=EventType.TOOL_FAILED,
             status="failed",
             tool_id=_trace_tool_id(tool_id) if tool_id else None,
-            error_class=type(exc).__name__,
+            error_class=exc.code,
         )
+        raw_args = (state.get("proposal") or {}).get("arguments")
+        failed_args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
         return {
-            "last_observation": {"tool_id": tool_id, "ok": False, "error_class": exc.code},
+            "last_observation": {
+                "tool_id": tool_id,
+                "ok": False,
+                "error_class": exc.code,
+                "error": str(exc),
+                "arguments": failed_args,
+            },
             "tool_calls": int(state.get("tool_calls", 0)) + 1,
             "last_error_class": exc.code,
+            "last_error_detail": str(exc),
             "status": "tool_failed",
             "continue_loop": True,
         }
@@ -634,6 +685,7 @@ def observe(state: GraphState, config: RunnableConfig) -> GraphState:
         "status": "observed",
         "continue_loop": True,
         "last_error_class": str(observation.get("error_class")) if failed else None,
+        "last_error_detail": str(observation.get("error")) if failed else None,
         "execution_complete": True,
     }
 
@@ -1005,6 +1057,7 @@ def run_agent_mission(
                         "workspace_write": request.workspace_write,
                         "acceptance": request.acceptance,
                         "grader_id": request.grader_id,
+                        "working_state": settings.experimental_working_state,
                     },
                 },
             ),

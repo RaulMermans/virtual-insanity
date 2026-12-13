@@ -236,6 +236,13 @@ def run(
         str | None,
         typer.Option("--output-dir", help="Export verified artifacts; enables workspace write"),
     ] = None,
+    protocol: Annotated[
+        str | None,
+        typer.Option(
+            "--protocol",
+            help="Action protocol: json_v1, json_v2, or ollama_tools",
+        ),
+    ] = None,
 ) -> None:
     """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
@@ -265,6 +272,8 @@ def run(
             updates["model_provider"] = provider_name
         if model:
             updates["model_id"] = model
+        if protocol:
+            updates["action_protocol"] = protocol
         if updates:
             settings = settings.model_copy(update=updates)
         if provider_name is None and settings.model_provider is None:

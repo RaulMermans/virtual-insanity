@@ -1,38 +1,37 @@
 # Status
 
-**Version:** 0.2.1
-**Active sprint:** Sprint 2.1 — Agent Reliability and Model Qualification
-**Maturity:** Bounded LangGraph programmatic agent with isolated workspaces and independent evaluation; not a computer-use agent. Not qualified for expanded browser autonomy until live competence targets are met.
+**Version:** 0.2.2
+**Active sprint:** Sprint 2.2 — Tool Intelligence
+**Maturity:** Bounded LangGraph programmatic agent with selectable action protocols; not a computer-use agent. Not qualified for expanded browser autonomy.
 
 ## Implemented
 
-- Sprint 1–2 graph, workspace tools, scripted/Ollama providers
-- Trusted verification: acceptance criteria or registered graders; open-ended tasks stay unverifiable
-- Export without overwrite; nested artifact paths; exclusive mission directories
-- Process isolation for mutating/expensive tools; workspace closed after termination
-- Bounded evidence-preserving model context (full evidence remains private)
-- Deterministic tool filtering by policy, workspace, and write permission
-- Competence v1 dataset, held-out financial fixture, independent graders, `evals/run_benchmark.py`
+- Sprint 2.1 runtime (verification, workspaces, isolation) preserved
+- Complete compact model-facing tool schemas; structured validation errors
+- Explicit protocols: `json_v1`, `json_v2`, `ollama_tools` (native calls translated, never auto-executed)
+- Bounded context with prior arguments, tool results, and validation detail
+- Optional experimental working state (`VI_EXPERIMENTAL_WORKING_STATE`)
+- Independent graders v1-r2; trajectory metrics from events
+- Opt-in local diagnostics excluded from Git
 
 ## Tested
 
-Deterministic pytest, security regressions, scripted JSONL, independent graders. Live Ollama qualification is separate (`evals/run_benchmark.py`, `tests/live`). Scripted financial-analysis is a runtime-path test, not a competence score.
+Deterministic pytest, security regressions, scripted JSONL, independent graders. Live Ollama via `evals/run_benchmark.py --protocol`.
 
 ## Blocked
 
-- `python_execute`: no approved isolated worker. Docker may be present; isolation is not claimed.
+- `python_execute`: no approved isolated worker
 - Browser and visual modalities
 - Cloud inference
 
 ## Known limitations
 
-- Not a computer-use agent
-- Live competence is measured independently; runtime `verified` is not a model self-score
-- Small local models may still fail multi-tool financial missions
+- Best frozen 20-task 30B native-tools run: **15/20** independently graded
+- Live 30B financial mission: **pass**; held-out financial: **fail** (artifact key names)
+- Runtime verification is off in the qualification runner; false-positive verified rate is unknown
+- Token consumption often unknown
 - License pending owner approval
-- No durable checkpoints
-- Hosted GitHub Actions not run for this sprint unless authorized
 
 ## Next sprint
 
-Sprint 3 — Browser Execution (Playwright), only after Sprint 2.1 competence evidence exists. Do not start from deterministic tests alone.
+Sprint 3 — Browser Execution (Playwright), only after stable live competence including held-out finance. Do not start from deterministic tests alone.

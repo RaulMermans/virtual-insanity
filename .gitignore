@@ -29,6 +29,7 @@ data/
 traces/
 artifacts/
 checkpoints/
+evals/diagnostics/
 *.jsonl
 !evals/**/*.jsonl
 
