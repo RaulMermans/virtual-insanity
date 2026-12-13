@@ -27,6 +27,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Correct verification, harden workspaces, cancellable mutating tools, context/tool quality, independent live qualification.
 **Dependencies:** Sprint 2.
+**Status:** Complete (see `docs/sprints/sprint-02.1-implementation-report.md`).
+
+## Sprint 2.2 — Tool Intelligence
+
+**Objective:** Tool-interface engineering, JSON vs native Ollama tool calling, live protocol comparison.
+**Dependencies:** Sprint 2.1.
 **Status:** This sprint.
 
 ## Sprint 3 — Browser Execution

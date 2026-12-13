@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 2.1)
+## Current (Sprint 2.2)
 
 ```mermaid
 flowchart TD
@@ -80,7 +80,7 @@ Sprint 2 tools: `workspace_list`, `file_read`, `pdf_extract`, `csv_inspect`, `cs
 
 `python_execute` is **not** registered.
 
-CSV queries are structured filters/aggregations, not SQL.
+CSV queries are structured filters/aggregations, not SQL. Tool cards expose the full compact input schema. Ollama may use JSON actions (`json_v1` / `json_v2`) or native tool calling (`ollama_tools`); native calls are translated to the same action contract and still pass authorization.
 
 ## Authorization
 

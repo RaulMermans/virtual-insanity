@@ -1,6 +1,6 @@
 # Evaluation strategy
 
-Sprint 2.1 separates **runtime correctness**, **security**, **scripted graph paths**, and **live model competence**.
+Sprint 2.2 keeps Sprint 2.1 suites and versions independent grading as **competence-v1-r2**. Protocols are selected explicitly (`json_v1`, `json_v2`, `ollama_tools`). Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score.
 
 ## Suites
 

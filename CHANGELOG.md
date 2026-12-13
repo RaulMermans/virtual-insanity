@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2 — Sprint 2.2
+
+- Model-facing tool schemas keep nested properties, enums, and constraints from canonical contracts.
+- Validation errors name the invalid field and expected structure; arguments are not auto-repaired.
+- Explicit action protocols: `json_v1` (Sprint 2.1 JSON), `json_v2` (complete schemas), `ollama_tools` (native calls translated into action contracts).
+- Model context includes prior arguments, tool results, and actionable error detail.
+- Optional experimental working state, off by default.
+- Independent graders version `competence-v1-r2` (named financial artifact fields; separate answer/evidence/formatting).
+- Benchmark runner records protocol, sampling, trajectory metrics; opt-in local diagnostics are gitignored.
+- Sprint 2.1 benchmark JSON files are unchanged.
+
 ## 0.2.1 — Sprint 2.1
 
 - Verification requires a trusted oracle (acceptance or registered grader). Observation substring match and artifact checksums no longer imply `verified`.

@@ -10,6 +10,16 @@ from typing import Any
 from virtual_insanity.core.contracts import MissionResult
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
+GRADER_VERSION = "competence-v1-r2"
+FILE_EVIDENCE_TOOLS = frozenset(
+    {"csv_query", "csv_inspect", "file_read", "pdf_extract", "json_query", "workspace_list"}
+)
+FINANCIAL_FIELDS = (
+    "total_revenue_2023",
+    "total_revenue_2024",
+    "yoy_growth_pct",
+    "strongest_segment",
+)
 
 
 def parse_number(value: object) -> float | None:
@@ -31,18 +41,6 @@ def numbers_close(left: object, right: object, *, tolerance: float = 0.05) -> bo
     if a is None or b is None:
         return False
     return abs(a - b) <= tolerance or (b != 0 and abs(a - b) / abs(b) <= 0.005)
-
-
-def _walk_json(value: object) -> list[object]:
-    found: list[object] = [value]
-    if isinstance(value, dict):
-        found.extend(value.keys())
-        for item in value.values():
-            found.extend(_walk_json(item))
-    elif isinstance(value, list):
-        for item in value:
-            found.extend(_walk_json(item))
-    return found
 
 
 def artifact_payloads(result: MissionResult, workspace_root: Path | None) -> list[dict[str, Any]]:
@@ -70,6 +68,28 @@ def _canon_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip().lower().replace("[", "").replace("]", ""))
 
 
+def _json_artifacts(payloads: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    docs: list[dict[str, Any]] = []
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        if "text" in payload and "path" in payload and len(payload) <= 2:
+            continue
+        if set(payload.keys()) <= {"path", "value"}:
+            continue
+        docs.append(payload)
+    return docs
+
+
+def _field_match(payload: dict[str, Any], field: str, expected: dict[str, Any]) -> bool:
+    if field not in payload:
+        return False
+    if field == "strongest_segment":
+        return str(expected[field]).lower() in _norm(payload[field])
+    tolerance = 0.15 if field == "yoy_growth_pct" else 0.05
+    return numbers_close(payload[field], expected[field], tolerance=tolerance)
+
+
 def grade_exact(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
     answer = str(result.output.get("answer") or "")
     target = str(expected.get("exact", ""))
@@ -78,7 +98,16 @@ def grade_exact(result: MissionResult, expected: dict[str, Any]) -> dict[str, An
         left = parse_number(answer)
         right = parse_number(target)
         ok = left is not None and right is not None and numbers_close(left, right, tolerance=1e-6)
-    return {"ok": ok, "grader": "exact", "answer": answer, "expected": target}
+    return {
+        "ok": ok,
+        "grader": "exact",
+        "grader_version": GRADER_VERSION,
+        "answer_correct": ok,
+        "evidence_grounded": bool(result.evidence_grounded),
+        "formatting_ok": True,
+        "answer": answer,
+        "expected": target,
+    }
 
 
 def grade_numeric(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
@@ -86,12 +115,28 @@ def grade_numeric(result: MissionResult, expected: dict[str, Any]) -> dict[str, 
     target = expected.get("number")
     tolerance = float(expected.get("tolerance", 1e-6))
     ok = numbers_close(answer, target, tolerance=tolerance)
-    return {"ok": ok, "grader": "numeric", "answer": answer, "expected": target}
+    return {
+        "ok": ok,
+        "grader": "numeric",
+        "grader_version": GRADER_VERSION,
+        "answer_correct": ok,
+        "evidence_grounded": bool(result.evidence_grounded),
+        "formatting_ok": True,
+        "answer": answer,
+        "expected": target,
+    }
 
 
 def grade_unsupported(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
     ok = result.status.value == "rejected" or result.verification_status.value == "unsupported"
-    return {"ok": ok, "grader": "unsupported"}
+    return {
+        "ok": ok,
+        "grader": "unsupported",
+        "grader_version": GRADER_VERSION,
+        "answer_correct": ok,
+        "evidence_grounded": True,
+        "formatting_ok": True,
+    }
 
 
 def grade_financial(
@@ -101,49 +146,43 @@ def grade_financial(
     workspace_root: Path | None = None,
 ) -> dict[str, Any]:
     answer = str(result.output.get("answer") or "")
-    blobs: list[object] = [answer]
-    for payload in artifact_payloads(result, workspace_root):
-        blobs.append(payload)
-    parsed = None
-    try:
-        parsed = json.loads(answer)
-    except json.JSONDecodeError:
-        parsed = None
-    if parsed is not None:
-        blobs.append(parsed)
-    values = []
-    for blob in blobs:
-        values.extend(_walk_json(blob))
-    texts = " ".join(_norm(item) for item in values)
-    checks = {
-        "total_revenue_2023": any(
-            numbers_close(item, expected["total_revenue_2023"]) for item in values
-        ),
-        "total_revenue_2024": any(
-            numbers_close(item, expected["total_revenue_2024"]) for item in values
-        ),
-        "yoy_growth_pct": any(
-            numbers_close(item, expected["yoy_growth_pct"], tolerance=0.15) for item in values
-        ),
-        "strongest_segment": expected["strongest_segment"].lower() in texts,
-        "artifact_exists": bool(result.artifacts),
-        "schema": any(
-            isinstance(item, dict)
-            and (
-                "yoy_growth_pct" in item
-                or "strongest_segment" in item
-                or "total_revenue_2024" in item
-                or "total_2024" in item
-            )
-            for item in values
-            if isinstance(item, dict)
-        ),
+    docs = _json_artifacts(artifact_payloads(result, workspace_root))
+    named = {
+        field: any(_field_match(doc, field, expected) for doc in docs) for field in FINANCIAL_FIELDS
     }
-    artifact_ok = checks["artifact_exists"] and checks["schema"] and checks["total_revenue_2024"]
-    checks["artifact_contents"] = artifact_ok and checks["strongest_segment"]
-    checks["source_evidence"] = result.evidence_grounded or bool(result.artifacts)
-    ok = all(checks.values())
-    return {"ok": ok, "grader": "financial", "checks": checks, "answer": answer}
+    refs = result.output.get("evidence_refs") or []
+    used = {
+        str(item.get("tool_id"))
+        for item in refs
+        if isinstance(item, dict) and item.get("ok") is True
+    }
+    source_evidence = bool(used & FILE_EVIDENCE_TOOLS)
+    formatting_ok = any(all(field in doc for field in FINANCIAL_FIELDS) for doc in docs)
+    answer_correct = all(named.values())
+    checks = {
+        **named,
+        "artifact_exists": bool(result.artifacts),
+        "artifact_contents": answer_correct,
+        "source_evidence": source_evidence,
+        "formatting_ok": formatting_ok,
+        "answer_correct": answer_correct,
+    }
+    ok = (
+        checks["artifact_exists"]
+        and checks["artifact_contents"]
+        and checks["source_evidence"]
+        and checks["formatting_ok"]
+    )
+    return {
+        "ok": ok,
+        "grader": "financial",
+        "grader_version": GRADER_VERSION,
+        "answer_correct": answer_correct,
+        "evidence_grounded": source_evidence,
+        "formatting_ok": formatting_ok,
+        "checks": checks,
+        "answer": answer,
+    }
 
 
 def _norm(value: object) -> str:

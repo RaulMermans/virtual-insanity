@@ -95,6 +95,14 @@ def compact_observations(
             "action_id": item.get("action_id"),
             "error_class": item.get("error_class"),
         }
+        if item.get("error"):
+            entry["error"] = item.get("error")
+        arguments = item.get("arguments")
+        if isinstance(arguments, dict):
+            clipped_args, cut_args = _clip(arguments, min(400, max_chars // 2))
+            entry["arguments"] = clipped_args
+            if cut_args:
+                entry["truncated"] = True
         output, cut = _compact_output(
             item.get("output"), max_chars=max_chars // max(len(selected), 1)
         )
@@ -124,6 +132,13 @@ def compact_observations(
             }
             if "rows" in output and isinstance(output["rows"], list) and output["rows"]:
                 entry["output"]["rows"] = output["rows"][:3]
+        if item.get("error"):
+            entry["error"] = item.get("error")
+        arguments = item.get("arguments")
+        if isinstance(arguments, dict):
+            entry["arguments"] = {
+                key: value for key, value in arguments.items() if not isinstance(value, list | dict)
+            }
         tighter.append(entry)
     return tighter
 

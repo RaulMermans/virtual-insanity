@@ -28,7 +28,7 @@ eval:
 	uv run python evals/run_programmatic.py
 
 qualify:
-	uv run python evals/run_benchmark.py --suite dev --timeout-seconds 180
+	uv run python evals/run_benchmark.py --suite dev --protocol json_v2 --timeout-seconds 180
 
 check: lint
 	uv run ruff format --check .

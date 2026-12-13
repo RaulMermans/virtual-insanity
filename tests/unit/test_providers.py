@@ -11,10 +11,13 @@ from virtual_insanity.core.errors import (
 from virtual_insanity.models.base import ModelCompletion, ModelRequest, UnconfiguredModelProvider
 from virtual_insanity.models.factory import provider_from_settings
 from virtual_insanity.models.ollama import (
+    OllamaProvider,
+    action_schema_v2,
     completion_from_payload,
     is_local_base_url,
     parse_model_json,
 )
+from virtual_insanity.models.protocol import ActionProtocol
 from virtual_insanity.models.scripted import ScriptedProvider
 
 
@@ -66,3 +69,10 @@ def test_structured_json_parser() -> None:
     assert completion.answer == "578"
     with pytest.raises(InvalidModelResponseError):
         parse_model_json("not json")
+
+
+def test_ollama_default_protocol_is_json_v2() -> None:
+    provider = OllamaProvider("qwen3-coder:30b")
+    assert provider.action_protocol is ActionProtocol.JSON_V2
+    schema = action_schema_v2(["csv_query", "calculator"])
+    assert schema["properties"]["tool_id"]["enum"] == ["csv_query", "calculator"]
