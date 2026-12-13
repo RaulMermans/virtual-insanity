@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Public brand lockup and emblem in `docs/assets/`, shown on the README.
+- Sprint 2.2 closure: optional output schema, format-only rewrite, grader `competence-v1-r3` metric split.
 
 ## 0.2.2 — Sprint 2.2
 

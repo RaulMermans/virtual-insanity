@@ -7,6 +7,7 @@ from virtual_insanity.core.contracts import (
     ExecutionMode,
     MissionRequest,
     MissionResult,
+    OutputContract,
     TerminalStatus,
     parse_mission_request,
     utcnow,
@@ -64,6 +65,17 @@ def test_unsafe_metadata_rejected() -> None:
 def test_safe_metadata_accepted() -> None:
     request = MissionRequest(objective="ok", metadata={"source": "unit", "label": "smoke"})
     assert request.metadata["source"] == "unit"
+
+
+def test_output_schema_rejects_expected_values_as_field_names() -> None:
+    with pytest.raises(ValidationError):
+        OutputContract(kind="object", fields=["350"])
+    request = MissionRequest(
+        objective="ok",
+        output_schema=OutputContract(kind="number"),
+    )
+    assert request.output_schema is not None
+    assert request.output_schema.kind == "number"
 
 
 def test_dry_run_result_cannot_claim_success() -> None:

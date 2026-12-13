@@ -22,10 +22,10 @@ from evals.harness import runtime_request
 from evals.trajectory import trajectory_metrics
 from virtual_insanity import __version__
 from virtual_insanity.core.graph import run_mission
-from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, OllamaProvider
+from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, PROMPT_VERSION, OllamaProvider
 from virtual_insanity.observability.local_sink import MemorySink
 
-BENCHMARK_VERSION = "competence-v1-r2"
+BENCHMARK_VERSION = "competence-v1-r3"
 
 
 def _load_jsonl(path: Path) -> list[dict[str, object]]:
@@ -56,7 +56,7 @@ def main() -> int:
     parser.add_argument(
         "--suite",
         default="dev",
-        choices=("dev", "heldout", "financial", "all"),
+        choices=("dev", "heldout", "financial", "fresh", "all"),
     )
     parser.add_argument("--task-id", action="append", dest="task_ids")
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
@@ -92,6 +92,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/heldout.jsonl"))
     if args.suite in {"financial", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/cases/financial-dev.jsonl"))
+    if args.suite in {"fresh", "all"}:
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v1/fresh.jsonl"))
     if args.task_ids:
         wanted = set(args.task_ids)
         cases = [case for case in cases if case.get("id") in wanted]
@@ -101,6 +103,12 @@ def main() -> int:
         "package_version": __version__,
         "started_at": datetime.now(UTC).isoformat(),
         "action_protocol": args.protocol,
+        "prompt_version": PROMPT_VERSION,
+        "evaluation_version": GRADER_VERSION,
+        "execution": {
+            "max_steps": args.max_steps,
+            "timeout_seconds": args.timeout_seconds,
+        },
         "working_state": bool(args.working_state),
         "sampling": {
             "temperature": 0.0,
@@ -163,6 +171,8 @@ def main() -> int:
             "stalled": 0,
             "recovery_exhausted": 0,
             "unauthorized": 0,
+            "semantic": 0,
+            "strict_format": 0,
         }
         for case in cases:
             if diag is not None:
@@ -197,6 +207,10 @@ def main() -> int:
                 "status": result.status.value,
                 "verification": result.verification_status.value,
                 "graded_ok": bool(grade.get("ok")),
+                "semantic_ok": grade.get("semantic_ok"),
+                "format_ok": grade.get("format_ok", grade.get("formatting_ok")),
+                "source_evidence": grade.get("source_evidence"),
+                "artifact_correct": grade.get("artifact_correct"),
                 "answer_correct": grade.get("answer_correct"),
                 "evidence_grounded": grade.get("evidence_grounded"),
                 "formatting_ok": grade.get("formatting_ok"),
@@ -211,6 +225,10 @@ def main() -> int:
                 "completion_tokens": result.output.get("completion_tokens"),
             }
             classified["graded_success"] += int(bool(grade.get("ok")))
+            classified["semantic"] += int(bool(grade.get("semantic_ok")))
+            classified["strict_format"] += int(
+                bool(grade.get("format_ok") or grade.get("formatting_ok"))
+            )
             classified["grounded_answer"] += int(bool(grade.get("ok")) and grounded)
             classified["verified_artifact"] += int(
                 bool(result.artifacts)
@@ -235,6 +253,9 @@ def main() -> int:
         n = max(len(cases), 1)
         model_row["metrics"] = {
             "independently_graded_success_rate": classified["graded_success"] / n,
+            "semantic_accuracy": classified["semantic"] / n,
+            "strict_format_accuracy": classified["strict_format"] / n,
+            "complete_task_success_rate": classified["graded_success"] / n,
             "grounded_answer_rate": classified["grounded_answer"] / n,
             "verified_artifact_correctness": classified["verified_artifact"] / n,
             "false_positive_verification_rate": None,

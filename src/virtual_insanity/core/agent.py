@@ -20,6 +20,7 @@ from virtual_insanity.core.contracts import (
     MissionError,
     MissionRequest,
     MissionResult,
+    OutputContract,
     PermissionClass,
     TerminalStatus,
     VerificationStatus,
@@ -37,6 +38,7 @@ from virtual_insanity.core.errors import (
     canonical_error_class,
 )
 from virtual_insanity.core.limits import bounded_timeout, deadline_monotonic, ensure_deadline
+from virtual_insanity.core.output import apply_output_contract
 from virtual_insanity.core.state import GraphState
 from virtual_insanity.core.verification import bounded_observations, verify_finish
 from virtual_insanity.core.working_state import derive_working_state
@@ -138,6 +140,12 @@ def _provider_protocol(provider: ModelProvider) -> ActionProtocol:
 def _working_state_enabled(config: RunnableConfig) -> bool:
     configurable = config.get("configurable") or {}
     return bool(configurable.get("working_state"))
+
+
+def _output_schema(config: RunnableConfig) -> OutputContract | None:
+    configurable = config.get("configurable") or {}
+    raw = configurable.get("output_schema")
+    return raw if isinstance(raw, OutputContract) else None
 
 
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
@@ -312,6 +320,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         protocol = _provider_protocol(provider)
         remaining_steps = int(state["max_steps"]) - int(state.get("steps_executed", 0))
         remaining_tools = int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
+        schema = _output_schema(config)
         working = None
         if _working_state_enabled(config):
             working = derive_working_state(
@@ -334,6 +343,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 remaining_steps=max(0, remaining_steps),
                 remaining_tool_calls=max(0, remaining_tools),
                 working_state=working,
+                output_schema=None if schema is None else schema.model_dump(),
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
@@ -703,6 +713,13 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
     if proposal.get("kind") == "finish":
         unsupported = bool(proposal.get("unsupported"))
         answer = proposal.get("answer")
+        schema = _output_schema(config)
+        format_ok = True
+        format_corrected = False
+        raw_answer = answer if isinstance(answer, str) else None
+        if isinstance(answer, str) and schema is not None:
+            serialized, format_ok, format_corrected = apply_output_contract(answer, schema)
+            answer = serialized
         artifacts = list(state.get("artifacts") or [])
         workspace = _workspace(config)
         artifacts_ok: bool | None = None
@@ -739,6 +756,11 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
                 "code": "unverifiable",
                 "message": "objective cannot be deterministically verified",
             }
+        if schema is not None:
+            output["format_ok"] = format_ok
+            output["format_corrected"] = format_corrected
+            if format_corrected:
+                output["raw_answer"] = raw_answer
         return {
             "verify_outcome": vstatus.value,
             "verification_status": vstatus.value,
@@ -1058,6 +1080,7 @@ def run_agent_mission(
                         "acceptance": request.acceptance,
                         "grader_id": request.grader_id,
                         "working_state": settings.experimental_working_state,
+                        "output_schema": request.output_schema,
                     },
                 },
             ),

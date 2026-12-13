@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from virtual_insanity.core.contracts import AnswerAcceptance, MissionRequest
+from virtual_insanity.core.contracts import AnswerAcceptance, MissionRequest, OutputContract
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,4 +40,6 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         payload["acceptance"] = AnswerAcceptance(exact=str(case["expect_answer"]))
     if attach_acceptance and case.get("grader_id"):
         payload["grader_id"] = case["grader_id"]
+    if case.get("output_schema"):
+        payload["output_schema"] = OutputContract.model_validate(case["output_schema"])
     return MissionRequest.model_validate(payload)

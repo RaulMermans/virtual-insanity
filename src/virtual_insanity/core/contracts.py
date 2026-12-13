@@ -6,7 +6,7 @@ import re
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -44,6 +44,29 @@ class VerificationStatus(StrEnum):
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
     UNVERIFIABLE = "unverifiable"
     UNSUPPORTED = "unsupported"
+
+
+class OutputContract(BaseModel):
+    """Caller-provided finish/artifact shape. Never includes expected answers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["number", "text", "list", "object"] = "text"
+    fields: list[str] = Field(default_factory=list)
+    artifact_fields: list[str] = Field(default_factory=list)
+
+    @field_validator("fields", "artifact_fields")
+    @classmethod
+    def identifier_fields(cls, value: list[str]) -> list[str]:
+        if len(value) > 16:
+            raise ValueError("too many output fields")
+        cleaned: list[str] = []
+        for item in value:
+            name = item.strip()
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+                raise ValueError("output field names must be identifiers")
+            cleaned.append(name)
+        return cleaned
 
 
 class AnswerAcceptance(BaseModel):
@@ -91,6 +114,7 @@ class MissionRequest(BaseModel):
     workspace_write: bool = False
     acceptance: AnswerAcceptance | None = None
     grader_id: str | None = None
+    output_schema: OutputContract | None = None
 
     @field_validator("objective")
     @classmethod

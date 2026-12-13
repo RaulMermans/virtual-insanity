@@ -10,7 +10,7 @@ from typing import Any
 from virtual_insanity.core.contracts import MissionResult
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
-GRADER_VERSION = "competence-v1-r2"
+GRADER_VERSION = "competence-v1-r3"
 FILE_EVIDENCE_TOOLS = frozenset(
     {"csv_query", "csv_inspect", "file_read", "pdf_extract", "json_query", "workspace_list"}
 )
@@ -64,6 +64,18 @@ def artifact_payloads(result: MissionResult, workspace_root: Path | None) -> lis
     return payloads
 
 
+def artifact_text(result: MissionResult, workspace_root: Path | None, relative: str) -> str | None:
+    if workspace_root is None:
+        return None
+    for item in result.artifacts:
+        if item.relative_path != relative and Path(item.relative_path).name != relative:
+            continue
+        path = workspace_root / item.relative_path
+        if path.is_file():
+            return path.read_text(encoding="utf-8", errors="replace")
+    return None
+
+
 def _canon_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip().lower().replace("[", "").replace("]", ""))
 
@@ -86,57 +98,123 @@ def _field_match(payload: dict[str, Any], field: str, expected: dict[str, Any]) 
         return False
     if field == "strongest_segment":
         return str(expected[field]).lower() in _norm(payload[field])
-    tolerance = 0.15 if field == "yoy_growth_pct" else 0.05
+    tolerance = float(expected.get("yoy_tolerance", 0.15)) if field == "yoy_growth_pct" else 0.05
+    if field.startswith("total_revenue"):
+        tolerance = float(expected.get("revenue_tolerance", 0.05))
     return numbers_close(payload[field], expected[field], tolerance=tolerance)
+
+
+def _walk_values(value: object) -> list[object]:
+    found: list[object] = [value]
+    if isinstance(value, dict):
+        for item in value.values():
+            found.extend(_walk_values(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.extend(_walk_values(item))
+    return found
+
+
+def _source_evidence(result: MissionResult) -> bool:
+    refs = result.output.get("evidence_refs") or []
+    used = {
+        str(item.get("tool_id"))
+        for item in refs
+        if isinstance(item, dict) and item.get("ok") is True
+    }
+    return bool(used & FILE_EVIDENCE_TOOLS)
+
+
+def _metrics(
+    *,
+    ok: bool,
+    grader: str,
+    semantic_ok: bool,
+    format_ok: bool,
+    source_evidence: bool,
+    artifact_correct: bool | None,
+    **extra: Any,
+) -> dict[str, Any]:
+    return {
+        "ok": ok,
+        "grader": grader,
+        "grader_version": GRADER_VERSION,
+        "semantic_ok": semantic_ok,
+        "format_ok": format_ok,
+        "source_evidence": source_evidence,
+        "artifact_correct": artifact_correct,
+        "answer_correct": semantic_ok,
+        "evidence_grounded": source_evidence,
+        "formatting_ok": format_ok,
+        **extra,
+    }
 
 
 def grade_exact(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
     answer = str(result.output.get("answer") or "")
     target = str(expected.get("exact", ""))
-    ok = _canon_text(answer) == _canon_text(target)
-    if not ok:
-        left = parse_number(answer)
-        right = parse_number(target)
-        ok = left is not None and right is not None and numbers_close(left, right, tolerance=1e-6)
-    return {
-        "ok": ok,
-        "grader": "exact",
-        "grader_version": GRADER_VERSION,
-        "answer_correct": ok,
-        "evidence_grounded": bool(result.evidence_grounded),
-        "formatting_ok": True,
-        "answer": answer,
-        "expected": target,
-    }
+    format_ok = _canon_text(answer) == _canon_text(target)
+    semantic_ok = format_ok
+    if not semantic_ok:
+        semantic_ok = _canon_text(target) in _canon_text(answer) and len(target) >= 2
+    left, right = parse_number(answer), parse_number(target)
+    if left is not None and right is not None:
+        semantic_ok = semantic_ok or numbers_close(left, right, tolerance=1e-6)
+        format_ok = format_ok or (
+            _NUM.fullmatch(answer.replace(",", "").replace("%", "").strip()) is not None
+            and numbers_close(left, right, tolerance=1e-6)
+        )
+    artifact_ok: bool | None = None
+    if expected.get("artifact_text") is not None:
+        artifact_ok = False
+    return _metrics(
+        ok=format_ok and (artifact_ok is not False),
+        grader="exact",
+        semantic_ok=semantic_ok,
+        format_ok=format_ok,
+        source_evidence=bool(result.evidence_grounded) or _source_evidence(result),
+        artifact_correct=artifact_ok,
+        answer=answer,
+        expected=target,
+    )
 
 
 def grade_numeric(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
     answer = result.output.get("answer")
     target = expected.get("number")
     tolerance = float(expected.get("tolerance", 1e-6))
-    ok = numbers_close(answer, target, tolerance=tolerance)
-    return {
-        "ok": ok,
-        "grader": "numeric",
-        "grader_version": GRADER_VERSION,
-        "answer_correct": ok,
-        "evidence_grounded": bool(result.evidence_grounded),
-        "formatting_ok": True,
-        "answer": answer,
-        "expected": target,
-    }
+    text = str(answer or "")
+    format_ok = numbers_close(answer, target, tolerance=tolerance) and (
+        _NUM.fullmatch(text.replace(",", "").replace("%", "").strip()) is not None
+    )
+    semantic_ok = format_ok
+    if not semantic_ok:
+        semantic_ok = any(
+            numbers_close(match.group(0), target, tolerance=tolerance)
+            for match in _NUM.finditer(text)
+        )
+    return _metrics(
+        ok=format_ok,
+        grader="numeric",
+        semantic_ok=semantic_ok,
+        format_ok=format_ok,
+        source_evidence=_source_evidence(result),
+        artifact_correct=None,
+        answer=answer,
+        expected=target,
+    )
 
 
 def grade_unsupported(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
     ok = result.status.value == "rejected" or result.verification_status.value == "unsupported"
-    return {
-        "ok": ok,
-        "grader": "unsupported",
-        "grader_version": GRADER_VERSION,
-        "answer_correct": ok,
-        "evidence_grounded": True,
-        "formatting_ok": True,
-    }
+    return _metrics(
+        ok=ok,
+        grader="unsupported",
+        semantic_ok=ok,
+        format_ok=ok,
+        source_evidence=True,
+        artifact_correct=None,
+    )
 
 
 def grade_financial(
@@ -147,42 +225,69 @@ def grade_financial(
 ) -> dict[str, Any]:
     answer = str(result.output.get("answer") or "")
     docs = _json_artifacts(artifact_payloads(result, workspace_root))
-    named = {
-        field: any(_field_match(doc, field, expected) for doc in docs) for field in FINANCIAL_FIELDS
-    }
-    refs = result.output.get("evidence_refs") or []
-    used = {
-        str(item.get("tool_id"))
-        for item in refs
-        if isinstance(item, dict) and item.get("ok") is True
-    }
-    source_evidence = bool(used & FILE_EVIDENCE_TOOLS)
-    formatting_ok = any(all(field in doc for field in FINANCIAL_FIELDS) for doc in docs)
-    answer_correct = all(named.values())
-    checks = {
-        **named,
-        "artifact_exists": bool(result.artifacts),
-        "artifact_contents": answer_correct,
-        "source_evidence": source_evidence,
-        "formatting_ok": formatting_ok,
-        "answer_correct": answer_correct,
-    }
-    ok = (
-        checks["artifact_exists"]
-        and checks["artifact_contents"]
-        and checks["source_evidence"]
-        and checks["formatting_ok"]
+    source_evidence = _source_evidence(result)
+    complete_docs = [doc for doc in docs if all(field in doc for field in FINANCIAL_FIELDS)]
+    artifact_correct = any(
+        all(_field_match(doc, field, expected) for field in FINANCIAL_FIELDS)
+        for doc in complete_docs
     )
-    return {
-        "ok": ok,
-        "grader": "financial",
-        "grader_version": GRADER_VERSION,
-        "answer_correct": answer_correct,
-        "evidence_grounded": source_evidence,
-        "formatting_ok": formatting_ok,
-        "checks": checks,
-        "answer": answer,
+    semantic_ok = False
+    for doc in docs:
+        values = _walk_values(doc)
+        numbers_ok = all(
+            any(numbers_close(item, expected[field], tolerance=0.15) for item in values)
+            for field in ("total_revenue_2023", "total_revenue_2024", "yoy_growth_pct")
+        )
+        segment_ok = expected["strongest_segment"].lower() in _norm(doc)
+        if numbers_ok and segment_ok:
+            semantic_ok = True
+            break
+    format_ok = bool(complete_docs)
+    ok = artifact_correct and source_evidence
+    checks = {
+        "one_complete_artifact": format_ok,
+        "artifact_named_values": artifact_correct,
+        "artifact_exists": bool(result.artifacts),
+        "source_evidence": source_evidence,
+        "semantic_values": semantic_ok,
     }
+    return _metrics(
+        ok=ok,
+        grader="financial",
+        semantic_ok=semantic_ok,
+        format_ok=format_ok,
+        source_evidence=source_evidence,
+        artifact_correct=artifact_correct,
+        checks=checks,
+        answer=answer,
+    )
+
+
+def grade_artifact_text(
+    result: MissionResult,
+    expected: dict[str, Any],
+    *,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    answer_grade = grade_exact(result, expected)
+    relative = str(expected.get("artifact_path") or "")
+    body = artifact_text(result, workspace_root, relative)
+    target = str(expected.get("artifact_text", expected.get("exact", "")))
+    artifact_ok = body is not None and body.strip() == target
+    semantic_ok = artifact_ok or bool(answer_grade["semantic_ok"])
+    complete = artifact_ok
+    answer_grade.update(
+        {
+            "ok": complete,
+            "grader": "artifact_text",
+            "semantic_ok": semantic_ok,
+            "artifact_correct": artifact_ok,
+            "format_ok": artifact_ok,
+            "formatting_ok": artifact_ok,
+            "answer_correct": semantic_ok,
+        }
+    )
+    return answer_grade
 
 
 def _norm(value: object) -> str:
@@ -203,11 +308,19 @@ FINANCIAL_HELDOUT = {
     "strongest_segment": "Services",
 }
 
+FINANCIAL_FRESH = {
+    "total_revenue_2023": 210.0,
+    "total_revenue_2024": 285.0,
+    "yoy_growth_pct": 35.714286,
+    "strongest_segment": "Gamma",
+}
+
 GRADERS = {
     "exact": grade_exact,
     "numeric": grade_numeric,
     "unsupported": grade_unsupported,
     "financial": grade_financial,
+    "artifact_text": grade_artifact_text,
 }
 
 
@@ -221,5 +334,10 @@ def grade_task(
     expected = case.get("expected") or {}
     if name == "financial":
         return grade_financial(result, expected, workspace_root=workspace_root)
+    if name == "artifact_text":
+        return grade_artifact_text(result, expected, workspace_root=workspace_root)
     grader = GRADERS[name]
-    return grader(result, expected)
+    grade = grader(result, expected)
+    if case.get("input_paths") and name != "unsupported":
+        grade["ok"] = bool(grade.get("ok")) and bool(grade.get("source_evidence"))
+    return grade
