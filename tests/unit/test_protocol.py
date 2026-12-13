@@ -5,6 +5,7 @@ import pytest
 from virtual_insanity.core.errors import InvalidModelResponseError
 from virtual_insanity.models.protocol import (
     completion_from_native_message,
+    native_messages,
     native_tool_definitions,
 )
 
@@ -69,6 +70,21 @@ def test_native_definitions_include_finish_and_never_call_registry() -> None:
     )
     names = [item["function"]["name"] for item in tools]
     assert names == ["calculator", "finish"]
+
+
+def test_native_messages_include_output_contract() -> None:
+    messages = native_messages(
+        system="sys",
+        objective="sum the csv",
+        observations=[],
+        last_error_class=None,
+        last_error_detail=None,
+        remaining=None,
+        working_state=None,
+        output_contract="finish.answer must be a single number with no extra words.",
+    )
+    assert "Output contract:" in messages[1]["content"]
+    assert "350" not in messages[1]["content"]
 
 
 def test_native_rejects_empty_message() -> None:

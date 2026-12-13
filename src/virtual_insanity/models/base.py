@@ -38,6 +38,7 @@ class ModelRequest(BaseModel):
     remaining_steps: int | None = Field(default=None, ge=0)
     remaining_tool_calls: int | None = Field(default=None, ge=0)
     working_state: dict[str, Any] | None = None
+    output_schema: dict[str, Any] | None = None
 
 
 class ModelCompletion(BaseModel):

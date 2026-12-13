@@ -139,8 +139,11 @@ def native_messages(
     last_error_detail: str | None,
     remaining: dict[str, Any] | None,
     working_state: dict[str, Any] | None,
+    output_contract: str | None = None,
 ) -> list[dict[str, Any]]:
     user_parts = [f"Objective: {objective}"]
+    if output_contract:
+        user_parts.append("Output contract: " + output_contract)
     if remaining:
         user_parts.append("Remaining: " + json.dumps(remaining))
     if working_state:

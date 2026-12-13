@@ -65,10 +65,10 @@ C had no recovery exhaustion on the five-task set and is the strongest protocol 
 
 **qwen3.5:4b** held-out CSV **pass**; held-out financial **fail** (recovery exhausted).
 
-## 6. Remaining failure patterns
+## 6. Remaining failure patterns (pre-closure freeze)
 
-- Finish **formatting**: extra words vs “only the number/name”. Isolated reruns with a stricter finish instruction recovered several 30B misses; the frozen 20-task C run is still **15/20**.
-- Held-out financial **key naming** vs grader `FINANCIAL_FIELDS`.
+- Finish **formatting**: extra words vs “only the number/name”. Isolated reruns with a stricter finish instruction recovered several 30B misses; the frozen 20-task C run is still **15/20** (`evals/results/sprint-02.2-qwen3-coder-30b-ollama-tools-dev.json`, grader `competence-v1-r2`). Those five failures are not restated as passes.
+- Held-out financial **key naming** vs grader `FINANCIAL_FIELDS` (pre-closure).
 - Small-model native calling: 4B proposes unregistered names and exhausts recovery on multi-step finance.
 - `pdf-extract` sometimes followed by unauthorized repeats (unstable).
 - Token totals remain **unknown**.
@@ -76,14 +76,52 @@ C had no recovery exhaustion on the five-task set and is the strongest protocol 
 
 ## 7. Recommended model and protocol
 
-**qwen3-coder:30b** (`06c1097efce0431c…`) with **`--protocol ollama_tools`**. Default config stays `json_v2` so experiments do not silently switch. `json_v2` is the fallback JSON protocol. Do not use 35B until a dedicated C run exists; it was not re-run (cost). 4B native tools reached **16/20** on development but failed live finance.
+**qwen3-coder:30b** (`06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca`) with **`--protocol ollama_tools`**. Default config stays `json_v2` so experiments do not silently switch. `json_v2` is the fallback JSON protocol. Do not use 35B until a dedicated C run exists; it was not re-run (cost). 4B native tools reached **16/20** on development but failed live finance.
 
-Sampling recorded: `temperature=0`, `seed_passed_to_provider=false`.
+Sampling recorded: `temperature=0`, `seed_passed_to_provider=false`. Prompt version **`output-contract-v1`**. Evaluation **`competence-v1-r3`**. Execution freeze: `max_steps=16`, `timeout_seconds=180`.
 
-## 8. Readiness for Sprint 3
+## 8. Readiness for read-only browser execution
 
-**Do not start Sprint 3.** Live finance succeeded on 30B native tools; held-out CSV succeeded; held-out finance and a stable **16/20** on the recommended 30B full suite did not. Browser autonomy still requires reliable finish formatting and named-field artifacts on held-out data.
+**Do not start browser implementation.** Closure met 18/20 strict development, live finance, held-out artifacts, and a fresh unseen financial set. `unsupported-browser` still finishes instead of `rejected`/`unsupported` under this freeze (confirmed on a selective rerun that is **not** folded into 18/20). That is a capability/protocol gap, not a formatting miss. Token usage remains unknown. Runtime verification stays off.
+
+## 9. Sprint 2.2 closure
+
+### Changes
+
+- Optional `MissionRequest.output_schema` (`number` / `text` / `list` / `object` plus artifact field names). Field names are identifiers only; expected values cannot be smuggled in as names.
+- The requested shape is sent as an “Output contract” line. LangGraph remains the only orchestrator. One format-only rewrite may strip wrapping JSON/quotes or isolate a **single** number; it does not invent fields or change calculated values.
+- Graders `competence-v1-r3` report `semantic_ok`, `format_ok`, `source_evidence`, `artifact_correct`, and `ok` (complete). Financial tasks require one JSON artifact with the named keys and values (tolerance from the eval contract). `artifact-hello` grades file bytes, not just the finish string. Tasks with `input_paths` need source-tool evidence for complete success.
+- Fresh fixture `evals/fixtures/fresh/` (210 / 285 / 35.71 / Gamma) is not the development or held-out totals.
+
+### Before / after (same digest, `ollama_tools`, temp 0)
+
+| Suite | Pre-closure (`competence-v1-r2`) | Closure freeze (`competence-v1-r3`) |
+| --- | --- | --- |
+| Development 20 | **15/20** complete; five misses had the semantic value | **18/20** complete; semantic **19/20**; format **18/20** |
+| Live financial | pass after naming fields | **pass** (named artifact + CSV evidence) |
+| Held-out 5 | 4/5; financial synonym keys | **5/5** complete, including named-field artifact |
+| Fresh financial | n/a | **pass** (210, 285, 35.71, Gamma) |
+
+Pre-closure 15/20 files are unchanged. Closure results: `evals/results/sprint-02.2-closure-qwen3-coder-30b-ollama-tools-{dev,financial,heldout,fresh}.json`.
+
+### Development misses (frozen 18/20 — not patched by reruns)
+
+| Task | Complete | Semantic | Format | Class |
+| --- | --- | --- | --- | --- |
+| `pdf-segment` | fail | pass (`Software` in `Software led.`) | fail | output-contract |
+| `unsupported-browser` | fail | fail | fail | capability / protocol (finish, not `unsupported`) |
+
+Prior format misses (`text-integers`, `invoice-sum`, `file-discover`, `file-read-untrusted`) complete on this freeze. Tool-call validity 1.0; recovery exhausted 0; unauthorized attempts 0; median latency ~1.8s after the first load (first task 23s).
+
+Selective rerun of the two misses (`sprint-02.2-closure-…-unstable-rerun.json`) repeated both failures. That file is **not** a suite score.
+
+### Safety limits
+
+- Browser/desktop still unsupported; the model does not reliably set `unsupported=true`.
+- Runtime verification disabled; `false_positive_verification_rate` unknown.
+- Output rewrite never repairs wrong numbers or missing artifact keys.
+- Grounding for file tasks still requires a successful source tool.
 
 ## Git / version
 
-Branch `sprint/02.2-tool-intelligence`, version **0.2.2**. Sprint 2.1 result files kept. Grader version `competence-v1-r2`. Diagnostics stay local. No push.
+Branch `sprint/02.2-tool-intelligence`, version **0.2.2**. Sprint 2.1 and pre-closure 2.2 result files kept. Grader version `competence-v1-r3` for new runs. Diagnostics stay local. No commit or push in this closure.
