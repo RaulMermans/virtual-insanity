@@ -6,8 +6,11 @@ import json
 from enum import StrEnum
 from typing import Any
 
+from virtual_insanity.core.contracts import FinishDisposition
 from virtual_insanity.core.errors import InvalidModelResponseError
 from virtual_insanity.models.base import ModelCompletion
+
+DISPOSITIONS = [item.value for item in FinishDisposition]
 
 JSON_V1 = "json_v1"
 JSON_V2 = "json_v2"
@@ -54,17 +57,19 @@ def native_tool_definitions(cards: list[dict[str, Any]]) -> list[dict[str, Any]]
             "function": {
                 "name": FINISH_TOOL,
                 "description": (
-                    "End the mission. arguments.answer is the user-visible result. "
-                    "Set unsupported true only if the objective needs browser or desktop."
+                    "End the mission. disposition is required and is not inferred. "
+                    "answer_produced/objective_completed need arguments.answer. "
+                    "capability_unavailable if a listed capability is missing. "
+                    "Never claim a browser or desktop action without a successful tool result."
                 ),
                 "parameters": {
                     "type": "object",
                     "additionalProperties": False,
                     "properties": {
                         "answer": {"type": "string"},
-                        "unsupported": {"type": "boolean"},
+                        "disposition": {"type": "string", "enum": DISPOSITIONS},
                     },
-                    "required": ["answer"],
+                    "required": ["disposition"],
                 },
             },
         }
@@ -105,12 +110,21 @@ def completion_from_native_message(message: dict[str, Any], *, model_id: str) ->
             answer = arguments.get("answer")
             if answer is not None and not isinstance(answer, str):
                 raise InvalidModelResponseError("finish answer must be a string")
+            raw_disposition = arguments.get("disposition")
+            if not isinstance(raw_disposition, str):
+                raise InvalidModelResponseError("finish requires disposition")
+            try:
+                disposition = FinishDisposition(raw_disposition)
+            except ValueError as exc:
+                raise InvalidModelResponseError("finish disposition is invalid") from exc
+            unavailable = disposition is FinishDisposition.CAPABILITY_UNAVAILABLE
             return ModelCompletion(
                 kind="finish",
                 provider="ollama",
                 model_id=model_id,
                 answer=answer if isinstance(answer, str) else "",
-                unsupported=bool(arguments.get("unsupported", False)),
+                disposition=disposition.value,
+                unsupported=unavailable,
             )
         return ModelCompletion(
             kind="tool",
@@ -119,15 +133,7 @@ def completion_from_native_message(message: dict[str, Any], *, model_id: str) ->
             tool_id=name,
             arguments=arguments,
         )
-    content = message.get("content")
-    if isinstance(content, str) and content.strip():
-        return ModelCompletion(
-            kind="finish",
-            provider="ollama",
-            model_id=model_id,
-            answer=content.strip(),
-        )
-    raise InvalidModelResponseError("native tool response had no tool call or answer")
+    raise InvalidModelResponseError("native tool response had no tool call")
 
 
 def native_messages(

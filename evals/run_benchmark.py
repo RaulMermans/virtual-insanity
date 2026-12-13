@@ -56,7 +56,7 @@ def main() -> int:
     parser.add_argument(
         "--suite",
         default="dev",
-        choices=("dev", "heldout", "financial", "fresh", "all"),
+        choices=("dev", "heldout", "financial", "fresh", "browser", "unavailable", "all"),
     )
     parser.add_argument("--task-id", action="append", dest="task_ids")
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
@@ -94,6 +94,10 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/cases/financial-dev.jsonl"))
     if args.suite in {"fresh", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/fresh.jsonl"))
+    if args.suite == "browser":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser.jsonl"))
+    if args.suite == "unavailable":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v1/unavailable.jsonl"))
     if args.task_ids:
         wanted = set(args.task_ids)
         cases = [case for case in cases if case.get("id") in wanted]
@@ -179,8 +183,16 @@ def main() -> int:
                 diag.steps = []
             started = time.monotonic()
             request = runtime_request(dict(case), attach_acceptance=False)
-            object.__setattr__(request, "timeout_seconds", min(args.timeout_seconds, 300.0))
-            object.__setattr__(request, "max_steps", args.max_steps)
+            timeout = float(case.get("timeout_seconds") or args.timeout_seconds)
+            steps = int(case.get("max_steps") or args.max_steps)
+            request = request.model_copy(
+                update={
+                    "timeout_seconds": min(timeout, 300.0),
+                    "max_steps": steps,
+                    "max_model_calls": max(steps, int(request.max_model_calls)),
+                    "max_tool_calls": max(steps, int(request.max_tool_calls)),
+                }
+            )
             sink = MemorySink()
             result = run_mission(request, sink, provider=provider)
             elapsed = time.monotonic() - started

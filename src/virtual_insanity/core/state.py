@@ -53,3 +53,6 @@ class GraphState(TypedDict, total=False):
     artifact_integrity: bool | None
     objective_correct: bool | None
     workspace_has_inputs: bool
+    finish_disposition: str | None
+    last_modality: str | None
+    browser_enabled: bool

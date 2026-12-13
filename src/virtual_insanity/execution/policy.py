@@ -30,6 +30,7 @@ class ExecutionPolicy(BaseModel):
     allow_external_side_effects: bool = False
     allow_non_dry_run: bool = False
     allow_workspace_write: bool = False
+    allow_browser: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
 
@@ -58,6 +59,7 @@ def authorize_action(
     *,
     registry: dict[str, ToolSpec] | None = None,
     workspace_write: bool = False,
+    enabled_modalities: set[ExecutionMode] | None = None,
 ) -> None:
     """Authorize using the policy and trusted registry, never model permission labels."""
 
@@ -65,10 +67,21 @@ def authorize_action(
     specs = get_registry() if registry is None else registry
 
     spec = specs.get(action.tool_id)
+    enabled = enabled_modalities or {ExecutionMode.PROGRAMMATIC}
+    if action.modality not in enabled:
+        raise UnsupportedExecutionError(
+            f"execution modality {action.modality} is not enabled for this mission",
+            code="capability_unavailable",
+        )
     if action.modality not in policy.supported_modalities:
         raise UnsupportedExecutionError(
             f"execution modality {action.modality} is not implemented",
             code="unsupported_modality",
+        )
+    if action.modality is ExecutionMode.BROWSER and not policy.allow_browser:
+        raise UnsupportedExecutionError(
+            "browser execution is not authorized by policy",
+            code="browser_not_authorized",
         )
     if spec is None or action.tool_id not in policy.supported_tools:
         raise AuthorizationError(f"tool {action.tool_id} is not authorized")

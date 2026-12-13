@@ -24,10 +24,15 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         "dry_run": False,
         "max_steps": case.get("max_steps", 12),
         "timeout_seconds": case.get("timeout_seconds", 30),
-        "max_model_calls": case.get("max_model_calls", 12),
-        "max_tool_calls": case.get("max_tool_calls", 12),
+        "max_model_calls": case.get("max_model_calls", case.get("max_steps", 12)),
+        "max_tool_calls": case.get("max_tool_calls", case.get("max_steps", 12)),
+        "max_tokens": case.get(
+            "max_tokens",
+            100_000 if case.get("enable_browser") else 32_768,
+        ),
         "input_paths": resolve_inputs(case.get("input_paths", [])),
         "workspace_write": case.get("workspace_write", False),
+        "enable_browser": case.get("enable_browser", False),
         "metadata": {
             "task_id": str(case.get("id", "task"))[:128],
             "suite": str(case.get("suite", "eval"))[:128],
@@ -42,4 +47,6 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         payload["grader_id"] = case["grader_id"]
     if case.get("output_schema"):
         payload["output_schema"] = OutputContract.model_validate(case["output_schema"])
+    if case.get("fixture_root"):
+        payload["fixture_root"] = str(resolve_inputs([str(case["fixture_root"])])[0])
     return MissionRequest.model_validate(payload)

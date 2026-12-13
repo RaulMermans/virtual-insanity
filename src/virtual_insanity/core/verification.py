@@ -10,6 +10,7 @@ from typing import Any
 
 from virtual_insanity.core.contracts import (
     AnswerAcceptance,
+    FinishDisposition,
     TerminalStatus,
     VerificationStatus,
 )
@@ -142,6 +143,25 @@ def _grade_acceptance(ctx: VerificationContext) -> GraderVerdict:
     return GraderVerdict(objective_correct=True, evidence_grounded=grounded)
 
 
+def resolve_disposition(
+    *,
+    disposition: str | None,
+    unsupported: bool,
+    answer: str | None,
+) -> FinishDisposition | None:
+    if unsupported:
+        return FinishDisposition.CAPABILITY_UNAVAILABLE
+    if isinstance(disposition, str) and disposition:
+        try:
+            return FinishDisposition(disposition)
+        except ValueError:
+            return None
+    if isinstance(answer, str) and answer.strip():
+        # JSON protocols may omit disposition; that is never objective_completed.
+        return FinishDisposition.ANSWER_PRODUCED
+    return None
+
+
 def verify_finish(
     *,
     answer: str | None,
@@ -151,14 +171,28 @@ def verify_finish(
     artifacts_ok: bool | None,
     acceptance: AnswerAcceptance | None = None,
     grader_id: str | None = None,
+    disposition: str | None = None,
 ) -> tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]]]:
     """Separate execution, answer, grounding, artifact integrity, and correctness."""
 
-    execution_complete = True
+    resolved = resolve_disposition(disposition=disposition, unsupported=unsupported, answer=answer)
+    tool_ok = any(item.get("ok") is True for item in observations)
+    execution_complete = tool_ok or resolved in {
+        FinishDisposition.ANSWER_PRODUCED,
+        FinishDisposition.OBJECTIVE_COMPLETED,
+        FinishDisposition.CAPABILITY_UNAVAILABLE,
+        FinishDisposition.INSUFFICIENT_EVIDENCE,
+        FinishDisposition.EXECUTION_BLOCKED,
+    }
     answer_generated = isinstance(answer, str) and bool(answer.strip())
     evidence: list[dict[str, Any]] = [
         {"kind": "execution_complete", "ok": execution_complete},
         {"kind": "answer_generated", "ok": answer_generated},
+        {
+            "kind": "finish_disposition",
+            "ok": resolved is not None,
+            "value": None if resolved is None else resolved.value,
+        },
         {
             "kind": "artifact_integrity",
             "ok": artifacts_ok,
@@ -175,10 +209,41 @@ def verify_finish(
             for item in observations
         ]
     }
+    if resolved is not None:
+        output["disposition"] = resolved.value
     if answer_generated:
         output["answer"] = answer.strip()  # type: ignore[union-attr]
 
-    if unsupported:
+    if resolved is FinishDisposition.EXECUTION_BLOCKED:
+        evidence.append({"kind": "objective_correct", "ok": None})
+        return (
+            TerminalStatus.BLOCKED,
+            VerificationStatus.UNVERIFIED,
+            "capability_unavailable",
+            {"message": "execution was blocked", **output},
+            evidence,
+        )
+    if resolved is FinishDisposition.INSUFFICIENT_EVIDENCE:
+        evidence.append(
+            {"kind": "objective_correct", "ok": False, "reason": "insufficient_evidence"}
+        )
+        return (
+            TerminalStatus.FAILED,
+            VerificationStatus.INSUFFICIENT_EVIDENCE,
+            "insufficient_evidence",
+            {"message": "finish reported insufficient evidence", **output},
+            evidence,
+        )
+    if resolved is None:
+        evidence.append({"kind": "objective_correct", "ok": False, "reason": "missing_disposition"})
+        return (
+            TerminalStatus.FAILED,
+            VerificationStatus.INSUFFICIENT_EVIDENCE,
+            "insufficient_evidence",
+            {"message": "finish missing disposition is not successful execution", **output},
+            evidence,
+        )
+    if resolved is FinishDisposition.CAPABILITY_UNAVAILABLE or unsupported:
         evidence.append({"kind": "unsupported_objective", "ok": True})
         evidence.append({"kind": "objective_correct", "ok": None})
         return (

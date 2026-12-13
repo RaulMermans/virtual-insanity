@@ -33,14 +33,17 @@ def test_native_tool_call_translates_to_action_contract() -> None:
     assert completion.arguments["file_id"] == "in-001"
 
 
-def test_native_finish_tool_does_not_execute() -> None:
+def test_native_finish_requires_disposition() -> None:
     completion = completion_from_native_message(
         {
             "tool_calls": [
                 {
                     "function": {
                         "name": "finish",
-                        "arguments": {"answer": "42", "unsupported": False},
+                        "arguments": {
+                            "answer": "42",
+                            "disposition": "answer_produced",
+                        },
                     }
                 }
             ]
@@ -49,7 +52,24 @@ def test_native_finish_tool_does_not_execute() -> None:
     )
     assert completion.kind == "finish"
     assert completion.answer == "42"
+    assert completion.disposition == "answer_produced"
     assert completion.tool_id is None
+
+
+def test_native_finish_without_disposition_is_invalid() -> None:
+    with pytest.raises(InvalidModelResponseError):
+        completion_from_native_message(
+            {"tool_calls": [{"function": {"name": "finish", "arguments": {"answer": "ok"}}}]},
+            model_id="local",
+        )
+
+
+def test_native_freeform_content_is_not_finish() -> None:
+    with pytest.raises(InvalidModelResponseError):
+        completion_from_native_message(
+            {"content": "I opened a browser and clicked the result."},
+            model_id="local",
+        )
 
 
 def test_native_string_arguments_are_parsed() -> None:
@@ -70,6 +90,9 @@ def test_native_definitions_include_finish_and_never_call_registry() -> None:
     )
     names = [item["function"]["name"] for item in tools]
     assert names == ["calculator", "finish"]
+    finish = tools[-1]["function"]["parameters"]
+    assert "disposition" in finish["properties"]
+    assert "disposition" in finish["required"]
 
 
 def test_native_messages_include_output_contract() -> None:

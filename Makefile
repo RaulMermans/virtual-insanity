@@ -27,6 +27,9 @@ doctor:
 eval:
 	uv run python evals/run_programmatic.py
 
+eval-browser:
+	uv run python evals/run_benchmark.py --suite browser --protocol ollama_tools --model qwen3-coder:30b --timeout-seconds 240
+
 qualify:
 	uv run python evals/run_benchmark.py --suite dev --protocol json_v2 --timeout-seconds 180
 

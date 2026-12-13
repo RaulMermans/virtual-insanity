@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 2.2)
+## Current (Sprint 3)
 
 ```mermaid
 flowchart TD
@@ -12,7 +12,8 @@ flowchart TD
     D2 --> D3[finalize]
     C -->|no| W[Workspace init]
     W --> E[Agent StateGraph]
-    E --> E1[initialize]
+    E --> E0[capability check]
+    E0 --> E1[initialize]
     E1 --> E2[reason]
     E2 -->|tool| E3[authorize]
     E2 -->|finish| E6[verify]
@@ -28,11 +29,11 @@ flowchart TD
     E --> H[Local JSONL sink]
 ```
 
-Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). The model proposes structured actions; it does not invoke tools. Deterministic code owns permissions, workspace bounds, verification, and termination.
+Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Browser tools are listed only when the mission enables them and isolation is ready. The model proposes structured actions; it does not invoke tools.
 
 ## Target
 
-Unchanged: programmatic, browser, and visual modalities with hybrid routing. Browser and visual adapters are **not** implemented. This is not a computer-use agent.
+Programmatic + bounded fixture browser are implemented. Visual remains an identifier only. This is not a computer-use agent and is not open-internet ready.
 
 ## Modules
 
@@ -48,7 +49,8 @@ Unchanged: programmatic, browser, and visual modalities with hybrid routing. Bro
 | `workspace.py` | Per-mission isolation and manifests |
 | `config.py` / `privacy.py` | `VI_*` settings; telemetry restrictions |
 | `execution/policy.py` | Authorization from one effective policy + registry |
-| `tools/registry.py` | Allowlisted programmatic tools |
+| `tools/registry.py` | Allowlisted programmatic and browser tools |
+| `browser/` | Isolated Chromium session and DOM tools |
 | `sandbox.py` | Readiness probe only; `python_execute` blocked |
 | `models/` | Scripted and local Ollama providers |
 | `observability/` | Local JSONL events |
@@ -77,6 +79,8 @@ Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is
 Sprint 1 tools remain: `calculator`, `dataset_lookup`, `text_transform`, `inspect_task_data`.
 
 Sprint 2 tools: `workspace_list`, `file_read`, `pdf_extract`, `csv_inspect`, `csv_query`, `json_query`, `artifact_write`.
+
+Sprint 3 browser tools (mission-enabled): `browser_navigate`, `browser_observe`, `browser_click`, `browser_extract`, `browser_back`, `browser_download`.
 
 `python_execute` is **not** registered.
 

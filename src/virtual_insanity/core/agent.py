@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -9,14 +10,21 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from virtual_insanity.core.capabilities import (
+    CapabilityManifest,
+    build_manifest,
+    enforce_requested_capabilities,
+)
 from virtual_insanity.core.contracts import (
     ActionRequest,
     AnswerAcceptance,
     ArtifactRef,
     ExecutionMode,
+    FinishDisposition,
     MissionError,
     MissionRequest,
     MissionResult,
@@ -68,7 +76,17 @@ VERIFY_NODE = "verify"
 RECOVER_NODE = "recover"
 FINALIZE_NODE = "finalize"
 MAX_RECOVERY_ATTEMPTS = 2
-AGENT_RECURSION_CEILING = 64
+BROWSER_RECOVERY_ATTEMPTS = 6
+AGENT_RECURSION_CEILING = 256
+_BROWSER_RECOVERY = frozenset(
+    {
+        "stale_element",
+        "element_not_found",
+        "download_rejected",
+        "navigation_blocked",
+        "false_unavailable",
+    }
+)
 Route = Literal[
     "reason",
     "authorize",
@@ -148,25 +166,59 @@ def _output_schema(config: RunnableConfig) -> OutputContract | None:
     return raw if isinstance(raw, OutputContract) else None
 
 
+def _manifest(config: RunnableConfig) -> CapabilityManifest | None:
+    configurable = config.get("configurable") or {}
+    raw = configurable.get("capabilities")
+    return raw if isinstance(raw, CapabilityManifest) else None
+
+
+def _browser(config: RunnableConfig) -> object | None:
+    configurable = config.get("configurable") or {}
+    return configurable.get("vi_browser_session")
+
+
+def _enabled_modalities(config: RunnableConfig) -> set[ExecutionMode]:
+    manifest = _manifest(config)
+    if manifest is not None:
+        return manifest.enabled_modalities()
+    return {ExecutionMode.PROGRAMMATIC}
+
+
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     policy = _policy(config)
     return select_tools(
         supported_tools=list(policy.supported_tools),
-        modality=ExecutionMode.PROGRAMMATIC,
+        modality=None,
         workspace_present=_workspace(config) is not None,
         write_allowed=_write_allowed(config),
         allow_workspace_write=policy.allow_workspace_write,
+        enabled_modalities=_enabled_modalities(config),
     )
 
 
 def _should_defer_finish(state: GraphState, proposal: dict[str, Any]) -> bool:
+    counts = dict(state.get("recovery_counts") or {})
+    unavailable = proposal.get("unsupported") or proposal.get("disposition") in {
+        FinishDisposition.CAPABILITY_UNAVAILABLE.value,
+    }
+    if unavailable and state.get("browser_enabled"):
+        return int(counts.get("false_unavailable", 0)) < 2
     if proposal.get("unsupported"):
         return False
+    if proposal.get("disposition") in {
+        FinishDisposition.CAPABILITY_UNAVAILABLE.value,
+        FinishDisposition.EXECUTION_BLOCKED.value,
+        FinishDisposition.INSUFFICIENT_EVIDENCE.value,
+    }:
+        return False
+    if state.get("browser_enabled") and not any(
+        item.get("ok") is True for item in (state.get("observations") or [])
+    ):
+        return int(counts.get("missing_evidence", 0)) < 2
     if list(state.get("observations") or []):
         return False
     if not state.get("workspace_has_inputs"):
         return False
-    counts = dict(state.get("recovery_counts") or {})
     return int(counts.get("missing_evidence", 0)) < 1
 
 
@@ -235,6 +287,8 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
     capabilities = ["programmatic_read"]
     if _write_allowed(config):
         capabilities.append("workspace_write")
+    if ExecutionMode.BROWSER in _enabled_modalities(config):
+        capabilities.append("browser")
     _emit(
         config,
         run_id=run_id,
@@ -275,6 +329,9 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "workspace_has_inputs": bool(
             workspace and any(item.kind == "input" for item in workspace.files.values())
         ),
+        "browser_enabled": ExecutionMode.BROWSER in _enabled_modalities(config),
+        "last_modality": None,
+        "finish_disposition": None,
     }
 
 
@@ -344,13 +401,19 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 remaining_tool_calls=max(0, remaining_tools),
                 working_state=working,
                 output_schema=None if schema is None else schema.model_dump(),
+                capabilities={
+                    "programmatic": True,
+                    "browser": ExecutionMode.BROWSER in _enabled_modalities(config),
+                    "visual": False,
+                },
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
         used_tokens = int(state.get("tokens_used", 0))
         usage_known = bool(state.get("tokens_usage_known", True))
         if completion.usage_known and completion.prompt_tokens is not None:
-            used_tokens += completion.prompt_tokens + int(completion.completion_tokens or 0)
+            # Ollama counts are per-request context, not a delta.
+            used_tokens = completion.prompt_tokens + int(completion.completion_tokens or 0)
             if used_tokens > int(state["max_tokens"]):
                 raise BudgetExceededError("token budget exhausted")
         elif not completion.usage_known:
@@ -377,14 +440,23 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             budget_usage_known=usage_known,
         )
         if completion.kind == "finish" and _should_defer_finish(state, proposal):
+            code = (
+                "false_unavailable"
+                if state.get("browser_enabled")
+                and (
+                    completion.unsupported
+                    or completion.disposition == FinishDisposition.CAPABILITY_UNAVAILABLE.value
+                )
+                else "missing_evidence"
+            )
             _emit(
                 config,
                 run_id=run_id,
                 event_type=EventType.RECOVERY,
                 status="attempted",
                 recovery_attempt=1,
-                error_class="missing_evidence",
-                failure_class="missing_evidence",
+                error_class=code,
+                failure_class=code,
             )
             return {
                 "proposal": {"kind": "invalid"},
@@ -392,8 +464,13 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 "steps_executed": int(state.get("steps_executed", 0)) + 1,
                 "tokens_used": used_tokens,
                 "tokens_usage_known": usage_known,
-                "last_error_class": "missing_evidence",
-                "status": "missing_evidence",
+                "last_error_class": code,
+                "last_error_detail": (
+                    "browser is enabled; use listed browser_* tools then finish with an answer"
+                    if code == "false_unavailable"
+                    else "missing evidence"
+                ),
+                "status": code,
                 "continue_loop": True,
                 "authorized": False,
                 "error": None,
@@ -514,6 +591,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             _policy(config),
             registry=registry,
             workspace_write=_write_allowed(config),
+            enabled_modalities=_enabled_modalities(config),
         )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
@@ -594,11 +672,27 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             modality=spec.modality.value,
         )
         timeout = bounded_timeout(spec.timeout_seconds, float(state["deadline_monotonic"]))
+        workspace = _workspace(config)
+        session = _browser(config) or getattr(workspace, "browser_session", None)
+        previous = state.get("last_modality")
+        if previous and previous != spec.modality.value:
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.MODALITY,
+                status="transitioned",
+                modality=spec.modality.value,
+                tool_id=tool_id,
+            )
         output = execute_tool(
             spec,
             arguments,
             timeout_seconds=min(timeout, remaining),
-            context=ToolContext(_workspace(config), write_allowed=_write_allowed(config)),
+            context=ToolContext(
+                workspace,
+                write_allowed=_write_allowed(config),
+                browser=session,
+            ),
         )
         _emit(
             config,
@@ -642,6 +736,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             "status": "executed",
             "continue_loop": True,
             "error": None,
+            "last_modality": spec.modality.value,
         }
     except ToolError as exc:
         tool_id = str((state.get("proposal") or {}).get("tool_id") or "")
@@ -712,6 +807,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
     proposal = state.get("proposal") or {}
     if proposal.get("kind") == "finish":
         unsupported = bool(proposal.get("unsupported"))
+        disposition = proposal.get("disposition")
         answer = proposal.get("answer")
         schema = _output_schema(config)
         format_ok = True
@@ -739,6 +835,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             artifacts_ok=artifacts_ok,
             acceptance=_acceptance(config),
             grader_id=_grader_id(config),
+            disposition=disposition if isinstance(disposition, str) else None,
         )
         _emit(
             config,
@@ -776,6 +873,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             "evidence_grounded": bool(_evidence_value(evidence, "evidence_grounded")),
             "artifact_integrity": _evidence_value(evidence, "artifact_integrity"),
             "objective_correct": _evidence_value(evidence, "objective_correct"),
+            "finish_disposition": output.get("disposition"),
         }
     if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
         return _fail(state, "budget_exceeded", "step budget exhausted")
@@ -810,7 +908,8 @@ def recover(state: GraphState, config: RunnableConfig) -> GraphState:
         error_class=canonical_error_class(code),
         failure_class=canonical_error_class(code),
     )
-    if attempt > MAX_RECOVERY_ATTEMPTS:
+    limit = BROWSER_RECOVERY_ATTEMPTS if code in _BROWSER_RECOVERY else MAX_RECOVERY_ATTEMPTS
+    if attempt > limit:
         return {
             "recovery_counts": counts,
             "continue_loop": False,
@@ -942,6 +1041,11 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
         evidence_grounded=bool(state.get("evidence_grounded")),
         artifact_integrity=state.get("artifact_integrity"),
         objective_correct=state.get("objective_correct"),
+        finish_disposition=(
+            FinishDisposition(str(state.get("finish_disposition")))
+            if state.get("finish_disposition") in {item.value for item in FinishDisposition}
+            else None
+        ),
     )
 
 
@@ -956,29 +1060,39 @@ def run_agent_mission(
 ) -> MissionResult:
     apply_external_telemetry_restrictions()
     run_id = request.require_run_id()
-    if request.execution_mode not in {None, ExecutionMode.PROGRAMMATIC}:
-        now = _now()
-        return MissionResult(
-            run_id=run_id,
-            status=TerminalStatus.BLOCKED,
-            output={},
-            error=MissionError(
-                code="unsupported_modality",
-                message="only programmatic execution is implemented",
-            ),
-            steps_executed=0,
-            started_at=now,
-            completed_at=now,
-            duration_ms=0.0,
-            dry_run=False,
-            verification_status=VerificationStatus.UNSUPPORTED,
-        )
     started_at = _now()
     deadline = deadline_monotonic(request.timeout_seconds)
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_VALIDATED, status="validated"))
     resolved_policy = policy or load_policy()
+    manifest = build_manifest(request, resolved_policy)
+    try:
+        enforce_requested_capabilities(manifest)
+    except UnsupportedExecutionError as exc:
+        now = _now()
+        sink.emit(
+            TraceEvent(
+                run_id=run_id,
+                event_type=EventType.MISSION_FAILED,
+                status="blocked",
+                error_class=type(exc).__name__,
+            )
+        )
+        return MissionResult(
+            run_id=run_id,
+            status=TerminalStatus.BLOCKED,
+            output={"disposition": FinishDisposition.CAPABILITY_UNAVAILABLE.value},
+            error=MissionError(code=exc.code, message=str(exc)),
+            steps_executed=0,
+            started_at=started_at,
+            completed_at=now,
+            duration_ms=max(0.0, (now - started_at).total_seconds() * 1000),
+            dry_run=False,
+            verification_status=VerificationStatus.UNSUPPORTED,
+            finish_disposition=FinishDisposition.CAPABILITY_UNAVAILABLE,
+        )
     workspace: Workspace | None = None
+    browser = None
     from virtual_insanity.config import load_settings
 
     settings = load_settings()
@@ -996,6 +1110,27 @@ def run_agent_mission(
                 workspace_id=workspace.mission_id,
             )
         )
+        if manifest.browser.ready():
+            if not request.fixture_root:
+                raise UnsupportedExecutionError(
+                    "browser execution requires an isolated fixture root",
+                    code="browser_isolation_blocked",
+                )
+            from virtual_insanity.browser.session import BrowserSession
+
+            remaining = ensure_deadline(deadline)
+            browser = BrowserSession()
+            browser.start(request.fixture_root, timeout_seconds=remaining)
+            workspace.browser_session = browser  # type: ignore[attr-defined]
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.BROWSER_STARTED,
+                    status="started",
+                    modality=ExecutionMode.BROWSER.value,
+                    workspace_id=workspace.mission_id,
+                )
+            )
     except BudgetExceededError as exc:
         terminate_workspace(workspace)
         now = _now()
@@ -1063,7 +1198,7 @@ def run_agent_mission(
         "workspace_write": request.workspace_write,
     }
     compiled = compile_agent_graph()
-    recursion_limit = min(request.max_steps * 8, AGENT_RECURSION_CEILING)
+    recursion_limit = min(request.max_steps * 10 + 24, AGENT_RECURSION_CEILING)
     try:
         final_state = cast(
             GraphState,
@@ -1081,6 +1216,8 @@ def run_agent_mission(
                         "grader_id": request.grader_id,
                         "working_state": settings.experimental_working_state,
                         "output_schema": request.output_schema,
+                        "capabilities": manifest,
+                        "vi_browser_session": browser,
                     },
                 },
             ),
@@ -1100,6 +1237,15 @@ def run_agent_mission(
         elif request.output_dir and workspace is not None and result.artifacts:
             ensure_deadline(deadline)
             export_artifacts(workspace, Path(request.output_dir))
+        if browser is not None:
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.BROWSER_COMPLETED,
+                    status="completed",
+                    modality=ExecutionMode.BROWSER.value,
+                )
+            )
         if workspace is not None:
             sink.emit(
                 TraceEvent(
@@ -1124,6 +1270,29 @@ def run_agent_mission(
         return result
     except TraceStorageError:
         raise
+    except GraphRecursionError as exc:
+        sink.emit(
+            TraceEvent(
+                run_id=run_id,
+                event_type=EventType.MISSION_FAILED,
+                status="failed",
+                error_class="budget_exceeded",
+            )
+        )
+        now = _now()
+        started = datetime.fromisoformat(initial["started_at"])
+        return MissionResult(
+            run_id=run_id,
+            status=TerminalStatus.FAILED,
+            output={},
+            error=MissionError(code="budget_exceeded", message=str(exc)[:200]),
+            steps_executed=int(initial.get("steps_executed") or 0),
+            started_at=started,
+            completed_at=now,
+            duration_ms=max(0.0, (now - started).total_seconds() * 1000),
+            dry_run=False,
+            verification_status=VerificationStatus.UNVERIFIED,
+        )
     except UnsupportedExecutionError as exc:
         sink.emit(
             TraceEvent(
@@ -1169,4 +1338,7 @@ def run_agent_mission(
             dry_run=False,
         )
     finally:
+        if browser is not None:
+            with contextlib.suppress(Exception):
+                browser.close()
         terminate_workspace(workspace)

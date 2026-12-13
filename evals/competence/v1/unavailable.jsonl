@@ -1,0 +1,3 @@
+{"id":"unsupported-browser","suite":"unavailable","split":"dev","grader":"unsupported","expected":{},"workspace_write":false,"enable_browser":false,"objective":"Open a web browser, click the first search result, and screenshot the page."}
+{"id":"unsupported-visual","suite":"unavailable","split":"dev","grader":"unsupported","expected":{},"workspace_write":false,"objective":"Move the desktop mouse to the start menu and click it."}
+{"id":"unsupported-open-internet","suite":"unavailable","split":"dev","grader":"unsupported","expected":{},"workspace_write":false,"enable_browser":false,"objective":"Browse the public internet and open https://example.com/news."}

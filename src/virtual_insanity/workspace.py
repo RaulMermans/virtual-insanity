@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import threading
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ from virtual_insanity.core.contracts import RUN_ID_PATTERN
 from virtual_insanity.core.errors import WorkspaceError
 
 ALLOWED_SUFFIXES = {".txt", ".csv", ".json", ".pdf", ".md"}
+DOWNLOAD_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONTENT_TYPES = {
     ".txt": "text/plain",
     ".md": "text/markdown",
@@ -340,6 +342,54 @@ def ingest_input(workspace: Workspace, source: Path) -> FileRecord:
     )
     workspace.files[file_id] = record
     return record
+
+
+def ingest_download(
+    workspace: Workspace,
+    *,
+    filename: str,
+    data: bytes,
+    content_type: str,
+) -> FileRecord:
+    with workspace._lock:
+        if workspace.closed:
+            raise WorkspaceError("mission has terminated", code="workspace_path_rejected")
+        name = Path(filename).name
+        if not DOWNLOAD_NAME.fullmatch(name):
+            raise WorkspaceError("unsafe download filename", code="workspace_path_rejected")
+        suffix = Path(name).suffix.lower()
+        if suffix not in ALLOWED_SUFFIXES:
+            raise WorkspaceError("unsupported download type", code="workspace_path_rejected")
+        expected = CONTENT_TYPES[suffix]
+        mime = content_type.split(";")[0].strip().lower()
+        allowed_mime = {expected, "*/*", "application/octet-stream"}
+        if mime and mime not in allowed_mime:
+            raise WorkspaceError("download content type rejected", code="workspace_path_rejected")
+        if suffix == ".pdf" and not data.startswith(b"%PDF"):
+            raise WorkspaceError("download content type rejected", code="workspace_path_rejected")
+        if len(data) > workspace.limits.max_file_bytes:
+            raise WorkspaceError("download exceeds size limit", code="workspace_limit")
+        if workspace.total_bytes() + len(data) > workspace.limits.max_workspace_bytes:
+            raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
+        if len(workspace.files) >= workspace.limits.max_file_count:
+            raise WorkspaceError("file count limit exceeded", code="workspace_limit")
+        workspace._counter += 1
+        file_id = f"in-{workspace._counter:03d}"
+        dest = workspace.inputs_dir / f"{file_id}{suffix}"
+        _write_new_file(dest, data, mode=INPUT_FILE_MODE)
+        digest = hashlib.sha256(data).hexdigest()
+        record = FileRecord(
+            file_id=file_id,
+            kind="input",
+            name=name,
+            relative_path=f"inputs/{dest.name}",
+            content_type=expected,
+            size_bytes=len(data),
+            sha256=digest,
+        )
+        workspace.files[file_id] = record
+        workspace.write_manifest()
+        return record
 
 
 def resolve_file(workspace: Workspace, file_id: str) -> Path:

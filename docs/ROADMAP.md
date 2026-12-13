@@ -33,12 +33,13 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Tool-interface engineering, JSON vs native Ollama tool calling, live protocol comparison.
 **Dependencies:** Sprint 2.1.
-**Status:** This sprint.
+**Status:** Complete (see `docs/sprints/sprint-02.2-implementation-report.md`).
 
 ## Sprint 3 — Browser Execution
 
 **Objective:** Playwright modality.
-**Dependencies:** Sprint 2 for shared adapter patterns.
+**Dependencies:** Sprint 2.2 closure including held-out finance and an explicit capability boundary.
+**Status:** This sprint.
 
 ## Sprint 4 — GAIA Evaluation and Hugging Face Release
 

@@ -39,6 +39,7 @@ class ModelRequest(BaseModel):
     remaining_tool_calls: int | None = Field(default=None, ge=0)
     working_state: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
+    capabilities: dict[str, bool] = Field(default_factory=dict)
 
 
 class ModelCompletion(BaseModel):
@@ -51,6 +52,7 @@ class ModelCompletion(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     answer: str | None = None
     unsupported: bool = False
+    disposition: str | None = None
     permission: str | None = None
     prompt_tokens: int | None = Field(default=None, ge=0)
     completion_tokens: int | None = Field(default=None, ge=0)

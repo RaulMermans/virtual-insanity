@@ -6,9 +6,9 @@
 
 **Intelligence in motion.**
 
-Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph programmatic runtime.
+Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools and opt-in fixture browser execution.
 
-**Current milestone — Sprint 2.2 (12 December 2026):** tool schemas, native Ollama tool calling, and protocol comparison. Browser control, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
+**Current milestone — Sprint 3 (13 December 2026):** Playwright fixture browser, explicit finish dispositions, hybrid financial missions. Open-internet browsing, visual desktop control and sandboxed Python execution are not implemented. Live competence is **not** qualified for expanded autonomy.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -18,17 +18,17 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 2.2 status |
+| Modality | Intent | Sprint 3 status |
 | --- | --- | --- |
 | `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
-| `browser` | Playwright-structured interaction | Identifier only; adapter not implemented |
+| `browser` | Playwright-structured interaction | Opt-in fixture Chromium; no user profile; no open internet |
 | `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
 
 `--dry-run` still executes the compiled smoke graph with no model and no side effects.
 
 ## Current status
 
-**Bounded LangGraph programmatic agent with isolated workspaces; not a computer-use agent.**
+**Bounded LangGraph hybrid agent with isolated workspaces and opt-in fixture browser; not a computer-use agent.**
 
 Implemented:
 
@@ -39,8 +39,9 @@ Implemented:
 - Calculator, synthetic lookup, text transform, synthetic task inspect
 - Workspace file tools; `python_execute` blocked
 - Trusted verification oracles; process-isolated mutating tools; independent graders
+- Opt-in browser tools (`--enable-browser --browser-fixture`); default missions stay programmatic
 
-Not implemented: browser/desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
+Not implemented: open internet, desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
 See [docs/STATUS.md](docs/STATUS.md).
 
@@ -51,13 +52,13 @@ flowchart LR
     A["Mission + explicit workspace"] --> B["LangGraph runtime"]
     B --> C["Model proposal"]
     C --> D{"Validation / policy / budget"}
-    D -->|admitted| E["Allowlisted programmatic tool"]
+    D -->|admitted| E["Allowlisted programmatic or browser tool"]
     E --> B
     D -->|blocked or complete| F["Bounded outcome"]
     B -.-> G["Local JSONL trace"]
 ```
 
-The graph is a conceptual view of the current programmatic runtime. The model proposes actions; deterministic controls decide whether they can run. Browser and visual adapters remain future work.
+The model proposes actions; deterministic controls decide whether they can run. Browser tools require `--enable-browser` and a synthetic fixture root. Visual control remains unimplemented.
 
 ## Installation
 
@@ -67,6 +68,7 @@ Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 git clone https://github.com/RaulMermans/virtual-insanity.git
 cd virtual-insanity
 uv sync --locked --group dev
+uv run playwright install chromium
 ```
 
 No API keys are required. Live local inference uses Ollama on `127.0.0.1` when you pass `--provider ollama`.
@@ -103,6 +105,20 @@ uv run vi-agent run "Analyse the supplied sales data" \
 ```
 
 `--output-dir` is explicit workspace-write consent. It does not enable shell or host filesystem access.
+
+Fixture browser example (synthetic site only):
+
+```bash
+uv run vi-agent run "Open the site metrics page and finish with the active site code only." \
+  --provider ollama \
+  --model qwen3-coder:30b \
+  --protocol ollama_tools \
+  --enable-browser \
+  --browser-fixture evals/fixtures/browser/site \
+  --timeout 180 \
+  --max-steps 16 \
+  --json
+```
 
 Programmatic dry-run equivalent: `examples/hello_mission.py`.
 

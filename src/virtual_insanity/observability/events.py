@@ -25,6 +25,12 @@ KNOWN_TOOL_IDS = frozenset(
         "csv_query",
         "json_query",
         "artifact_write",
+        "browser_navigate",
+        "browser_observe",
+        "browser_click",
+        "browser_extract",
+        "browser_back",
+        "browser_download",
         "unregistered_tool",
     }
 )
@@ -54,6 +60,10 @@ class EventType(StrEnum):
     WORKSPACE_COMPLETED = "workspace.completed"
     ARTIFACT_CREATED = "artifact.created"
     ARTIFACT_VERIFIED = "artifact.verified"
+    BROWSER_STARTED = "browser.started"
+    BROWSER_COMPLETED = "browser.completed"
+    BROWSER_FAILED = "browser.failed"
+    MODALITY = "modality.transition"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
 

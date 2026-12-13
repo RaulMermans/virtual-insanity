@@ -13,6 +13,21 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from virtual_insanity.browser.tools import (
+    BROWSER_DESCRIPTIONS,
+    DownloadOutput,
+    ExtractOutput,
+    NavigateInput,
+    ObserveInput,
+    RefInput,
+    SnapshotOutput,
+    back_handler,
+    click_handler,
+    download_handler,
+    extract_handler,
+    navigate_handler,
+    observe_handler,
+)
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.tools.io import (
@@ -243,7 +258,7 @@ def get_registry() -> dict[str, ToolSpec]:
     programmatic = ExecutionMode.PROGRAMMATIC
     read = PermissionClass.READ_ONLY
     write = PermissionClass.WRITE
-    return {
+    specs = {
         "calculator": ToolSpec(
             tool_id="calculator",
             description="Evaluate + - * / // % on numbers. arguments.expression required string.",
@@ -395,6 +410,78 @@ def get_registry() -> dict[str, ToolSpec]:
             ),
         ),
     }
+    browser = ExecutionMode.BROWSER
+    specs.update(
+        {
+            "browser_navigate": ToolSpec(
+                tool_id="browser_navigate",
+                description=BROWSER_DESCRIPTIONS["browser_navigate"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=NavigateInput,
+                output_schema=SnapshotOutput,
+                handler=navigate_handler,
+                needs_workspace=True,
+            ),
+            "browser_observe": ToolSpec(
+                tool_id="browser_observe",
+                description=BROWSER_DESCRIPTIONS["browser_observe"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=ObserveInput,
+                output_schema=SnapshotOutput,
+                handler=observe_handler,
+                needs_workspace=True,
+            ),
+            "browser_click": ToolSpec(
+                tool_id="browser_click",
+                description=BROWSER_DESCRIPTIONS["browser_click"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=RefInput,
+                output_schema=SnapshotOutput,
+                handler=click_handler,
+                needs_workspace=True,
+            ),
+            "browser_extract": ToolSpec(
+                tool_id="browser_extract",
+                description=BROWSER_DESCRIPTIONS["browser_extract"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=RefInput,
+                output_schema=ExtractOutput,
+                handler=extract_handler,
+                needs_workspace=True,
+            ),
+            "browser_back": ToolSpec(
+                tool_id="browser_back",
+                description=BROWSER_DESCRIPTIONS["browser_back"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=ObserveInput,
+                output_schema=SnapshotOutput,
+                handler=back_handler,
+                needs_workspace=True,
+            ),
+            "browser_download": ToolSpec(
+                tool_id="browser_download",
+                description=BROWSER_DESCRIPTIONS["browser_download"],
+                permission=read,
+                modality=browser,
+                timeout_seconds=8.0,
+                input_schema=RefInput,
+                output_schema=DownloadOutput,
+                handler=download_handler,
+                needs_workspace=True,
+            ),
+        }
+    )
+    return specs
 
 
 def tool_cards(
@@ -409,15 +496,19 @@ def tool_cards(
 def select_tools(
     *,
     supported_tools: list[str],
-    modality: ExecutionMode,
+    modality: ExecutionMode | None,
     workspace_present: bool,
     write_allowed: bool,
     allow_workspace_write: bool,
+    enabled_modalities: set[ExecutionMode] | None = None,
 ) -> dict[str, ToolSpec]:
     allowed = set(supported_tools)
+    modes = enabled_modalities or (
+        {modality} if modality is not None else {ExecutionMode.PROGRAMMATIC}
+    )
     visible: dict[str, ToolSpec] = {}
     for tool_id, spec in get_registry().items():
-        if spec.modality != modality:
+        if spec.modality not in modes:
             continue
         if spec.tool_id not in allowed:
             continue

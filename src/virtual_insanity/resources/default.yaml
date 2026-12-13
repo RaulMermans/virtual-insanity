@@ -3,8 +3,10 @@ default_authority: read_only
 allow_external_side_effects: false
 allow_non_dry_run: true
 allow_workspace_write: true
+allow_browser: true
 supported_modalities:
   - programmatic
+  - browser
 supported_tools:
   - calculator
   - dataset_lookup
@@ -17,3 +19,9 @@ supported_tools:
   - csv_query
   - json_query
   - artifact_write
+  - browser_navigate
+  - browser_observe
+  - browser_click
+  - browser_extract
+  - browser_back
+  - browser_download

@@ -1,39 +1,40 @@
 # Status
 
-**Version:** 0.2.2
-**Active sprint:** Sprint 2.2 — Tool Intelligence
-**Maturity:** Bounded LangGraph programmatic agent with selectable action protocols; not a computer-use agent. Not qualified for expanded browser autonomy.
+**Version:** 0.3.0
+**Active sprint:** Sprint 3 — Browser Execution
+**Maturity:** Bounded LangGraph hybrid agent with programmatic tools and opt-in fixture browser execution. Not a computer-use agent. Not qualified for open internet or desktop control.
 
 ## Implemented
 
-- Sprint 2.1 runtime (verification, workspaces, isolation) preserved
-- Complete compact model-facing tool schemas; structured validation errors
-- Explicit protocols: `json_v1`, `json_v2`, `ollama_tools` (native calls translated, never auto-executed)
-- Bounded context with prior arguments, tool results, and validation detail
-- Optional experimental working state (`VI_EXPERIMENTAL_WORKING_STATE`)
-- Optional output schema on the mission contract; one format-only rewrite
-- Independent graders v1-r3 (semantic / format / evidence / artifact / complete); trajectory metrics from events
-- Opt-in local diagnostics excluded from Git
+- Sprint 2.2 programmatic runtime, protocols, and graders preserved
+- Explicit finish disposition (`answer_produced`, `objective_completed`, `capability_unavailable`, `insufficient_evidence`, `execution_blocked`)
+- Trusted capability manifest (available / enabled / authorized); requested browser is enforced before launch
+- Playwright Chromium tools on the existing LangGraph loop when `--enable-browser` and a synthetic fixture root are set
+- Isolated per-mission context: no user profile, cookies, or extensions
+- Fixture hostname resolver mapping plus origin allowlist routing
+- Workspace ingest of allowed downloads (txt/csv/json/pdf/md)
 
 ## Tested
 
-Deterministic pytest, security regressions, scripted JSONL, independent graders. Live Ollama via `evals/run_benchmark.py --protocol`.
+Deterministic pytest, security regressions (including browser boundaries), scripted JSONL, independent graders. Live Ollama via `evals/run_benchmark.py --protocol ollama_tools`.
+
+Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): browser suite **5/11** independently graded (`evals/results/sprint-03-qwen3-coder-30b-ollama-tools-browser.json`); programmatic financial **pass**; unavailable latest **2/3**. Engineering fixture browser is in; model competence is not at the 80% bar. Sprint 2.2 result files were not rewritten.
 
 ## Blocked
 
 - `python_execute`: no approved isolated worker
-- Browser and visual modalities
+- Visual modality
+- Open-internet browsing
 - Cloud inference
 
 ## Known limitations
 
-- Best frozen 20-task 30B native-tools run: **18/20** complete (`competence-v1-r3`); prior **15/20** (`r2`) kept
-- Live 30B financial, held-out financial artifact, and fresh unseen financial: **pass**
-- `unsupported-browser` still finishes instead of `unsupported` under the freeze
-- Runtime verification is off in the qualification runner; false-positive verified rate is unknown
-- Token consumption often unknown
-- License pending owner approval
+- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Live browser competence is 5/11 on the recorded suite.
+- Native finish requires `disposition`; free-form assistant content is not a finish.
+- Runtime verification remains off in the qualification runner; false-positive verified rate is unknown.
+- Token consumption often unknown.
+- License pending owner approval.
 
 ## Next sprint
 
-Sprint 3 — Browser Execution (Playwright), only after stable live competence including held-out finance. Do not start from deterministic tests alone.
+Sprint 4 — GAIA Evaluation and Hugging Face Release, only after browser live evidence is recorded. Do not start from tests alone.

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Sprint 3: explicit finish dispositions, capability manifest, opt-in Playwright fixture browser, hybrid financial missions.
+
+## 0.3.0 — Sprint 3
+
+- Native finish requires `disposition`; free-form assistant content is not treated as a successful finish.
+- Trusted capability manifest distinguishes available, enabled, and authorized modalities.
+- Browser tools run inside the existing LangGraph loop when `--enable-browser` and a synthetic fixture root are set.
+- Default missions remain programmatic-only.
+
+## 0.2.2 — Sprint 2.2 closure notes
+
 - Public brand lockup and emblem in `docs/assets/`, shown on the README.
 - Sprint 2.2 closure: optional output schema, format-only rewrite, grader `competence-v1-r3` metric split.
 
