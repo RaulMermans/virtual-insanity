@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Public brand lockup and emblem in `docs/assets/`, shown on the README.
+
 ## 0.2.2 — Sprint 2.2
 
 - Model-facing tool schemas keep nested properties, enums, and constraints from canonical contracts.
