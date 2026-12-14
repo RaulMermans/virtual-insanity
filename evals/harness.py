@@ -5,7 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from virtual_insanity.core.contracts import AnswerAcceptance, MissionRequest, OutputContract
+from virtual_insanity.core.contracts import (
+    AnswerAcceptance,
+    MissionRequest,
+    MissionResult,
+    OutputContract,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,3 +55,48 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
     if case.get("fixture_root"):
         payload["fixture_root"] = str(resolve_inputs([str(case["fixture_root"])])[0])
     return MissionRequest.model_validate(payload)
+
+
+ARTIFACT_GRADERS = frozenset({"artifact_text", "financial", "hybrid_financial"})
+
+
+def resolve_eval_workspace(
+    result: MissionResult,
+    *,
+    data_dir: Path | None = None,
+) -> tuple[Path | None, str]:
+    """Use the same resolved data dir as the runtime. Never require VI_DATA_DIR."""
+
+    if data_dir is None:
+        from virtual_insanity.config import load_settings
+
+        data_dir = load_settings().resolved_data_dir()
+    ident = result.workspace_id or result.run_id
+    root = Path(data_dir) / "workspaces" / ident
+    if root.is_dir():
+        return root, "workspace_found"
+    return None, "workspace_missing"
+
+
+def public_workspace_ref(workspace_id: str | None, status: str) -> str | None:
+    if status != "workspace_found" or not workspace_id:
+        return None
+    return f"workspaces/{workspace_id}"
+
+
+def evaluation_status(
+    *,
+    grader: str,
+    workspace_status: str,
+    result: MissionResult,
+    grade: dict[str, Any],
+) -> str:
+    if grader in ARTIFACT_GRADERS and workspace_status == "workspace_missing":
+        return "workspace_missing"
+    if grader in ARTIFACT_GRADERS and not result.artifacts:
+        return "artifact_missing"
+    if grade.get("artifact_correct") is False:
+        return "artifact_incorrect"
+    if workspace_status == "workspace_found":
+        return "workspace_found"
+    return "not_required"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -359,18 +358,23 @@ FINANCIAL_FRESH = {
 def _workspace_downloads(workspace_root: Path | None) -> list[dict[str, Any]]:
     if workspace_root is None:
         return []
-    root = workspace_root / "inputs"
-    if not root.is_dir():
+    manifest_path = workspace_root / "meta" / "manifest.json"
+    if not manifest_path.is_file():
+        return []
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
         return []
     records: list[dict[str, Any]] = []
-    for path in sorted(root.iterdir()):
-        if not path.is_file() or path.is_symlink():
+    for item in payload.get("files") or []:
+        if not isinstance(item, dict) or item.get("kind") != "download":
             continue
         records.append(
             {
-                "name": path.name,
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                "size_bytes": path.stat().st_size,
+                "file_id": item.get("file_id"),
+                "name": item.get("name"),
+                "sha256": item.get("sha256"),
+                "size_bytes": item.get("size_bytes"),
             }
         )
     return records

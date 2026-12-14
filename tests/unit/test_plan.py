@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from virtual_insanity.core.agent import _accumulate_usage
 from virtual_insanity.core.contracts import (
     AnswerAcceptance,
     MissionRequest,
@@ -302,6 +303,42 @@ def test_unbounded_replan_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
         if event.event_type is EventType.MODEL_STARTED and event.node_id == "plan"
     )
     assert plan_starts <= MAX_REPLANS + 1
+
+
+def test_token_usage_accumulates_instead_of_replacing() -> None:
+    state = {"tokens_used": 10, "tokens_usage_known": True}
+    first = ModelCompletion(
+        kind="plan",
+        provider="scripted",
+        model_id="scripted",
+        usage_known=True,
+        prompt_tokens=20,
+        completion_tokens=5,
+        plan=VALID_PLAN,
+    )
+    used, known = _accumulate_usage(state, first)  # type: ignore[arg-type]
+    assert used == 35
+    assert known is True
+    state["tokens_used"] = used
+    second = ModelCompletion(
+        kind="finish",
+        provider="scripted",
+        model_id="scripted",
+        usage_known=True,
+        prompt_tokens=40,
+        completion_tokens=3,
+    )
+    used2, _ = _accumulate_usage(state, second)  # type: ignore[arg-type]
+    assert used2 == 78
+    unknown = ModelCompletion(
+        kind="finish",
+        provider="scripted",
+        model_id="scripted",
+        usage_known=False,
+    )
+    used3, known3 = _accumulate_usage({"tokens_used": 8, "tokens_usage_known": True}, unknown)  # type: ignore[arg-type]
+    assert used3 == 8
+    assert known3 is False
 
 
 def test_page_oscillation_without_new_facts_is_no_progress() -> None:

@@ -380,7 +380,7 @@ def ingest_download(
         digest = hashlib.sha256(data).hexdigest()
         record = FileRecord(
             file_id=file_id,
-            kind="input",
+            kind="download",
             name=name,
             relative_path=f"inputs/{dest.name}",
             content_type=expected,

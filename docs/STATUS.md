@@ -22,7 +22,7 @@ Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): brows
 
 Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, identity-based refs, explicit home snapshot, no silent download substitution. Live Config C frozen suite **6/11** (`evals/results/sprint-03.1-qwen3-coder-30b-ollama-tools-browser-c.json`); Config B **5/11**. Neither meets 9/11. Programmatic financial **pass**; unavailable **3/3**. Sprint 2.2 result files were not rewritten.
 
-Sprint 3.2: optional `plan_execute` inside the same LangGraph. Frozen Config C suite **8/11** (`evals/results/sprint-03.2-qwen3-coder-30b-ollama-tools-browser-c.json`). Target 9/11 missed. Hybrids failed. Fresh browser **3/3**. Unavailable **3/3**. Unauthorized successes **0**. Default strategy remains `react`. Sprint 3 and 3.1 result files were not rewritten.
+Sprint 3.2: optional `plan_execute` inside the same LangGraph. Original Config C file remains **8/11** (`evals/results/sprint-03.2-qwen3-coder-30b-ollama-tools-browser-c.json`); those hybrid/artifact rows were evaluation false negatives (`VI_DATA_DIR` unset vs `resolved_data_dir()`). Closure Config B (ReAct + continuity + progress) **10/11** (`evals/results/sprint-03.2-closure-qwen3-coder-30b-ollama-tools-browser-b.json`); both hybrids and live financial artifacts inspected on disk. Fresh **3/3**. Unavailable **3/3**. Unauthorized successes **0**. Remaining genuine miss: `browser-follow-document`. Default strategy remains `react`; experimental browser path is B, not the planner. Sprint 3, 3.1, and original 3.2 result files were not rewritten.
 
 ## Blocked
 
@@ -33,7 +33,7 @@ Sprint 3.2: optional `plan_execute` inside the same LangGraph. Frozen Config C s
 
 ## Known limitations
 
-- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Open-internet isolation is not claimed. Sprint 3 recorded competence remains 5/11. Sprint 3.1 strongest frozen suite is 6/11. Sprint 3.2 strongest frozen suite is 8/11.
+- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Open-internet isolation is not claimed. Sprint 3 recorded competence remains 5/11. Sprint 3.1 strongest frozen suite is 6/11. Sprint 3.2 original Config C file remains 8/11; strongest closure suite is 10/11 (Config B).
 - Native finish requires `disposition`; free-form assistant content is not a finish.
 - Runtime verification remains off in the qualification runner; false-positive verified rate is unknown.
 - Token consumption often unknown.
@@ -41,4 +41,4 @@ Sprint 3.2: optional `plan_execute` inside the same LangGraph. Frozen Config C s
 
 ## Next sprint
 
-Sprint 4 — GAIA Evaluation and Hugging Face Release, only after Sprint 3.x live evidence is recorded. Do not start Sprint 4 from tests alone. 8/11 with failing hybrids is not Sprint 4 evidence.
+Sprint 4 — GAIA Evaluation and Hugging Face Release is **not** started. Fixture 10/11 with download-backed hybrids is not open-internet or GAIA evidence.
