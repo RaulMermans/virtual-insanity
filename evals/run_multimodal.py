@@ -80,7 +80,7 @@ def _speech_mp3(path: Path) -> bool:
         return encoded.returncode == 0 and path.is_file() and path.stat().st_size > 256
 
 
-def _write_fixtures(dest: Path) -> dict[str, str]:
+def _write_fixtures(dest: Path, *, qty_values: tuple[int, int]) -> dict[str, str]:
     dest.mkdir(parents=True, exist_ok=True)
     xlsx = dest / "sales.xlsx"
     from openpyxl import Workbook
@@ -92,9 +92,9 @@ def _write_fixtures(dest: Path) -> dict[str, str]:
     sheet["A1"] = "region"
     sheet["B1"] = "qty"
     sheet["A2"] = "north"
-    sheet["B2"] = 4
-    sheet["B3"] = 6
+    sheet["B2"] = qty_values[0]
     sheet["A3"] = "south"
+    sheet["B3"] = qty_values[1]
     book.save(xlsx)
     py_path = dest / "mod.py"
     py_path.write_text("VALUE = 42\n\ndef answer() -> int:\n    return VALUE\n", encoding="utf-8")
@@ -116,7 +116,7 @@ def _write_fixtures(dest: Path) -> dict[str, str]:
     }
 
 
-def _cases(paths: dict[str, str]) -> list[dict[str, object]]:
+def _cases(paths: dict[str, str], *, qty_sum: int) -> list[dict[str, object]]:
     vision = vision_status()
     audio = audio_status()
     cases: list[dict[str, object]] = [
@@ -156,13 +156,14 @@ def _cases(paths: dict[str, str]) -> list[dict[str, object]]:
             "id": "mm-excel-sum",
             "suite": "multimodal",
             "grader": "exact",
-            "expected": {"exact": "10"},
+            "expected": {"exact": str(qty_sum)},
             "input_paths": [paths["xlsx"]],
             "max_steps": 8,
             "timeout_seconds": 180,
             "output_schema": {"kind": "number"},
             "objective": (
-                "The workspace contains sales.xlsx. Sum the qty column. Return only the integer."
+                "The workspace contains sales.xlsx. Use excel_query with aggregate fn sum on "
+                "qty. Return only the integer from the tool result."
             ),
         },
         {
@@ -226,7 +227,9 @@ def _cases(paths: dict[str, str]) -> list[dict[str, object]]:
             "suite": "multimodal",
             "grader": "unsupported" if not audio.get("ready") or not paths["mp3"] else "contains",
             "expected": (
-                {} if not audio.get("ready") or not paths["mp3"] else {"contains": ["country"]}
+                {}
+                if not audio.get("ready") or not paths["mp3"]
+                else {"contains": ["ask not", "your country", "can do for you"]}
             ),
             "input_paths": [paths["mp3"]] if paths["mp3"] else [],
             "max_steps": 6,
@@ -251,8 +254,9 @@ def main() -> int:
     profile = load_execution_profile(args.profile)
     for key, value in apply_profile_env(profile).items():
         os.environ[key] = value
-    fixtures = _write_fixtures(ROOT / "evals" / "fixtures" / "multimodal")
-    cases = _cases(fixtures)
+    qty_values = (3, 11)
+    fixtures = _write_fixtures(ROOT / "evals" / "fixtures" / "multimodal", qty_values=qty_values)
+    cases = _cases(fixtures, qty_sum=sum(qty_values))
     provider = OllamaProvider(
         profile.model,
         base_url=DEFAULT_OLLAMA_URL,
@@ -299,6 +303,11 @@ def main() -> int:
                     "finish_disposition": None
                     if result.finish_disposition is None
                     else result.finish_disposition.value,
+                    "tools_used": [
+                        item.get("tool_id")
+                        for item in (result.output.get("evidence_refs") or [])
+                        if isinstance(item, dict)
+                    ],
                     "grade": grade,
                 }
             )

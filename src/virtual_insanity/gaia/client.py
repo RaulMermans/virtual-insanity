@@ -12,6 +12,7 @@ from virtual_insanity.core.errors import ConfigurationError
 from virtual_insanity.research.http import retrieve, retrieve_json
 
 DEFAULT_SCORING_URL = "https://agents-course-unit4-scoring.hf.space"
+OFFICIAL_SPACE_SOURCE = "https://huggingface.co/spaces/RaulMermans/virtual-insanity/tree/main"
 ALLOWED_QUESTION_KEYS = frozenset({"task_id", "question", "Level", "file_name", "level"})
 
 
@@ -110,20 +111,30 @@ def validate_submission_preview(
     fingerprint: str,
     expected_hash: str,
     expected_username: str,
+    expected_agent_code: str,
+    expected_task_ids: list[str],
     expected_task_count: int = 20,
 ) -> None:
+    if not expected_hash.strip() or not expected_username.strip():
+        raise ConfigurationError(
+            "submit requires an independently supplied preview hash and operator identity"
+        )
     actual = preview_content_hash(preview, fingerprint=fingerprint)
     if actual != expected_hash.strip().lower() and actual != expected_hash.strip():
         raise ConfigurationError("submission preview hash mismatch")
     if preview.username != expected_username.strip():
         raise ConfigurationError("submission username does not match the approved identity")
-    if len(preview.answers) != expected_task_count:
-        raise ConfigurationError("submission task count does not match the official set")
+    if preview.agent_code != expected_agent_code.strip():
+        raise ConfigurationError("agent_code is not the approved Space URL")
+    if expected_agent_code.strip() != OFFICIAL_SPACE_SOURCE:
+        raise ConfigurationError("approved Space URL is not the official course Space")
     ids = [item.task_id for item in preview.answers]
+    if len(ids) != expected_task_count or len(expected_task_ids) != expected_task_count:
+        raise ConfigurationError("submission task count does not match the official set")
     if len(ids) != len(set(ids)):
         raise ConfigurationError("submission contains duplicate task ids")
-    if "huggingface.co/spaces/" not in preview.agent_code:
-        raise ConfigurationError("agent_code must be a Hugging Face Space source URL")
+    if ids != list(expected_task_ids):
+        raise ConfigurationError("submission task ids do not match the official set")
 
 
 def submit_answers(

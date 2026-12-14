@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
+import wave
 from pathlib import Path
 from typing import Any, Literal
 
@@ -70,6 +72,19 @@ def _weights_present(path: Path) -> bool:
     return path.is_dir() and (path / "config.json").is_file()
 
 
+def _weights_fingerprint(path: Path) -> str | None:
+    if not path.is_dir():
+        return None
+    import hashlib
+
+    digest = hashlib.sha256()
+    for child in sorted(path.iterdir()):
+        if child.is_file():
+            digest.update(child.name.encode("utf-8"))
+            digest.update(str(child.stat().st_size).encode("ascii"))
+    return digest.hexdigest()
+
+
 def audio_status() -> dict[str, object]:
     lib = _library_installed()
     weights = _weights_dir()
@@ -85,6 +100,7 @@ def audio_status() -> dict[str, object]:
         "engine": "faster-whisper" if lib else None,
         "model_id": PINNED_MODEL_ID if ready else None,
         "weights": str(weights),
+        "weights_fingerprint": _weights_fingerprint(weights) if cached else None,
         "library": lib,
         "cached_weights": cached,
         "reason": reason,
@@ -157,27 +173,56 @@ def audio_transcribe_handler(
     ).model_dump()
 
 
+def _ffmpeg_wav(path: str) -> str:
+    binary = shutil.which("ffmpeg") or str(Path.home() / ".local/bin/ffmpeg")
+    if not Path(binary).is_file():
+        raise ToolError("ffmpeg is required to decode audio", code="capability_unavailable")
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as handle:
+        wav_name = handle.name
+    proc = subprocess.run(
+        [binary, "-y", "-i", path, "-ac", "1", "-ar", "16000", wav_name],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    wav = Path(wav_name)
+    if proc.returncode != 0 or not wav.is_file() or wav.stat().st_size < 64:
+        wav.unlink(missing_ok=True)
+        raise ToolError("audio could not be decoded", code="tool_error")
+    return str(wav)
+
+
 def _faster_whisper(path: str, max_seconds: int) -> tuple[list[dict[str, object]], bool]:
     from faster_whisper import WhisperModel
 
-    weights = _weights_dir()
-    model = WhisperModel(
-        str(weights),
-        device="cpu",
-        compute_type="int8",
-        local_files_only=True,
-    )
-    parts, _info = model.transcribe(path, beam_size=1, vad_filter=True)
-    segments: list[dict[str, object]] = []
-    truncated = False
-    for item in parts:
-        if item.start is not None and item.start > max_seconds:
-            truncated = True
-            break
-        segments.append(
-            {"start": item.start, "end": item.end, "text": (item.text or "").strip()[:500]}
+    # shortcut: PyAV/faster-whisper decode is incompatible here; ffmpeg PCM is the stable path.
+    wav = _ffmpeg_wav(path)
+    try:
+        weights = _weights_dir()
+        model = WhisperModel(
+            str(weights),
+            device="cpu",
+            compute_type="int8",
+            local_files_only=True,
         )
-        if len(segments) >= 64:
-            truncated = True
-            break
-    return segments, truncated
+        import numpy as np
+
+        with wave.open(wav, "rb") as container:
+            frames = container.readframes(container.getnframes())
+            audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+        parts, _info = model.transcribe(audio, beam_size=1, vad_filter=True)
+        segments: list[dict[str, object]] = []
+        truncated = False
+        for item in parts:
+            if item.start is not None and item.start > max_seconds:
+                truncated = True
+                break
+            segments.append(
+                {"start": item.start, "end": item.end, "text": (item.text or "").strip()[:500]}
+            )
+            if len(segments) >= 64:
+                truncated = True
+                break
+        return segments, truncated
+    finally:
+        Path(wav).unlink(missing_ok=True)

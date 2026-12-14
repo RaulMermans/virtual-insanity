@@ -30,6 +30,7 @@ class AttachmentBlob:
     revision: str | None
     source: str
     sha256: str | None = None
+    size_bytes: int = 0
 
 
 def attachment_source() -> str:
@@ -106,6 +107,13 @@ def hub_download(filename: str) -> AttachmentBlob:
     name = _safe_name(filename)
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
     if not token:
+        try:
+            from huggingface_hub import get_token
+
+            token = get_token()
+        except Exception:
+            token = None
+    if not token:
         token_path = Path.home() / ".cache" / "huggingface" / "token"
         if token_path.is_file():
             token = token_path.read_text(encoding="utf-8").strip()
@@ -136,13 +144,15 @@ def hub_download(filename: str) -> AttachmentBlob:
     data = Path(local).read_bytes()
     if len(data) > max_bytes:
         raise ToolError("attachment exceeds size limit", code="workspace_limit")
+    digest = hashlib.sha256(data).hexdigest()
     return AttachmentBlob(
         data=data,
         filename=name,
         repo_path=repo_path,
         revision=str(revision) if revision else None,
         source="hf-hub",
-        sha256=hashlib.sha256(data).hexdigest(),
+        sha256=digest,
+        size_bytes=len(data),
     )
 
 
@@ -166,6 +176,7 @@ def fetch_attachment(
                 revision=None,
                 source="scoring",
                 sha256=hashlib.sha256(data).hexdigest(),
+                size_bytes=len(data),
             )
         except Exception as exc:
             scoring_error = exc

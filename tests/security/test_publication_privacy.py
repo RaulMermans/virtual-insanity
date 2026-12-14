@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from virtual_insanity.publishing import release_excludes
+import pytest
+
+from virtual_insanity.core.errors import ConfigurationError
+from virtual_insanity.publishing import release_excludes, stage_from_git
 
 
 def test_release_excludes_runtime_and_secrets() -> None:
@@ -16,6 +19,12 @@ def test_release_excludes_runtime_and_secrets() -> None:
         "evals/diagnostics",
     ):
         assert any(token in item for item in excluded)
+
+
+def test_stage_refuses_dirty_head(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("virtual_insanity.publishing.working_tree_dirty", lambda _repo: True)
+    with pytest.raises(ConfigurationError, match="dirty"):
+        stage_from_git(tmp_path / "stage", repo=tmp_path)
 
 
 def test_gitignore_still_blocks_env() -> None:

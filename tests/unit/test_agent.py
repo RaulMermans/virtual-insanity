@@ -181,6 +181,41 @@ def test_provider_failure_recovers_then_exhausts() -> None:
     assert result.status == TerminalStatus.FAILED
 
 
+def test_capability_unavailable_defers_when_attachment_tool_listed(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    source = tmp_path / "speech.mp3"
+    source.write_bytes(b"ID3" + b"\x00" * 16 + b"\xff\xfb" + b"\x00" * 32)
+    result, _ = _run(
+        "transcribe the mp3",
+        [
+            ModelCompletion(
+                kind="finish",
+                provider="scripted",
+                model_id="scripted",
+                unsupported=True,
+                disposition="capability_unavailable",
+            ),
+            ModelCompletion(
+                kind="finish",
+                provider="scripted",
+                model_id="scripted",
+                answer="ask not what your country can do for you",
+                disposition="answer_produced",
+            ),
+            ModelCompletion(
+                kind="finish",
+                provider="scripted",
+                model_id="scripted",
+                answer="ask not what your country can do for you",
+                disposition="answer_produced",
+            ),
+        ],
+        input_paths=[str(source)],
+        max_steps=6,
+    )
+    assert result.steps_executed >= 2
+    assert result.output.get("answer") == "ask not what your country can do for you"
+
+
 def test_unsupported_finish_is_not_success() -> None:
     result, _ = _run(
         "Control the desktop",

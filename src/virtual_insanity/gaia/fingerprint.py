@@ -41,6 +41,23 @@ def git_revision() -> str | None:
     return proc.stdout.strip() or None
 
 
+def git_execution_identity() -> dict[str, object]:
+    repo = Path(__file__).resolve().parents[3]
+    head = git_revision()
+    dirty_proc = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    dirty = bool(dirty_proc.stdout.strip()) if dirty_proc.returncode == 0 else True
+    return {
+        "head": head,
+        "dirty": dirty,
+        "execution_matches_head": bool(head) and not dirty,
+    }
+
+
 def configuration_payload(
     profile: ExecutionProfile,
     identity: ModelProviderDescriptor,
@@ -54,8 +71,18 @@ def configuration_payload(
         "primary_model": identity.model_id,
         "digest": identity.digest,
         "specialized_models": {
-            "vision": vision.get("model_id"),
-            "audio_engine": audio.get("engine"),
+            "vision": {
+                "model_id": vision.get("model_id"),
+                "digest": vision.get("digest"),
+                "ready": vision.get("ready"),
+            },
+            "audio": {
+                "engine": audio.get("engine"),
+                "model_id": audio.get("model_id"),
+                "ready": audio.get("ready"),
+                "weights": audio.get("weights"),
+                "weights_fingerprint": audio.get("weights_fingerprint"),
+            },
         },
         "protocol": profile.protocol,
         "prompt_version": PROMPT_VERSION,
@@ -69,7 +96,7 @@ def configuration_payload(
         "conversation_continuity": profile.conversation_continuity,
         "progress_recovery": profile.progress_recovery,
         "working_state": profile.working_state,
-        "git_revision": git_revision(),
+        "code_snapshot": git_execution_identity(),
         "attachment_source": attachment_source(),
     }
 

@@ -138,6 +138,37 @@ def test_excel_and_python_tools(tmp_path: Path) -> None:
     assert "boom" in source["functions"]
 
 
+def test_excel_query_sum_follows_sheet_values(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
+    values = (2, 9, 13)
+    workspace = create_workspace("attach-qty", tmp_path / "data", [])
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.title = "sales"
+    sheet["A1"] = "sku"
+    sheet["B1"] = "qty"
+    for index, qty in enumerate(values, start=2):
+        sheet[f"A{index}"] = f"row{index}"
+        sheet[f"B{index}"] = qty
+    path = tmp_path / "sales.xlsx"
+    book.save(path)
+    ingest_download(
+        workspace,
+        filename="sales.xlsx",
+        data=path.read_bytes(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    queried = execute_tool(
+        get_registry()["excel_query"],
+        {"file_id": "in-001", "sheet": "sales", "aggregate": {"column": "qty", "fn": "sum"}},
+        timeout_seconds=5,
+        context=ToolContext(workspace, write_allowed=False),
+    )
+    assert queried["rows"][0]["sum"] == float(sum(values))
+
+
 def test_content_tools_hidden_without_matching_files() -> None:
     visible = select_tools(
         supported_tools=["calculator", "excel_inspect", "python_inspect", "image_ask"],

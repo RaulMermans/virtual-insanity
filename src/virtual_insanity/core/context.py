@@ -39,6 +39,9 @@ SCALAR_KEYS = frozenset(
         "source_url",
         "offset",
         "untrusted",
+        "duration_s",
+        "engine",
+        "model_id",
     }
 )
 BROWSER_SNAPSHOT_TOOLS = frozenset(

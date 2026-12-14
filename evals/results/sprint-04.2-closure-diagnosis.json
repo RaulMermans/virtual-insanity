@@ -1,0 +1,127 @@
+{
+  "excel": [
+    {
+      "name": "reproduce-4-6",
+      "values": [
+        4,
+        6
+      ],
+      "expected_sum": 10,
+      "tool_sum": 10.0,
+      "tool_matches": true,
+      "agent": {
+        "latency_s": 4.872,
+        "answer": "10",
+        "status": "completed",
+        "error": "unverifiable",
+        "steps": 4,
+        "tools": [
+          "workspace_list",
+          "excel_inspect",
+          "excel_query"
+        ]
+      },
+      "agent_matches": true
+    },
+    {
+      "name": "synth-a",
+      "values": [
+        2,
+        9,
+        13
+      ],
+      "expected_sum": 24,
+      "tool_sum": 24.0,
+      "tool_matches": true,
+      "agent": {
+        "latency_s": 3.832,
+        "answer": "24",
+        "status": "completed",
+        "error": "unverifiable",
+        "steps": 4,
+        "tools": [
+          "workspace_list",
+          "excel_inspect",
+          "excel_query"
+        ]
+      },
+      "agent_matches": true
+    },
+    {
+      "name": "synth-b",
+      "values": [
+        7,
+        1,
+        8
+      ],
+      "expected_sum": 16,
+      "tool_sum": 16.0,
+      "tool_matches": true,
+      "agent": {
+        "latency_s": 3.808,
+        "answer": "16",
+        "status": "completed",
+        "error": "unverifiable",
+        "steps": 4,
+        "tools": [
+          "workspace_list",
+          "excel_inspect",
+          "excel_query"
+        ]
+      },
+      "agent_matches": true
+    },
+    {
+      "name": "synth-c",
+      "values": [
+        3,
+        11
+      ],
+      "expected_sum": 14,
+      "tool_sum": 14.0,
+      "tool_matches": true,
+      "agent": {
+        "latency_s": 3.827,
+        "answer": "14",
+        "status": "completed",
+        "error": "unverifiable",
+        "steps": 4,
+        "tools": [
+          "workspace_list",
+          "excel_inspect",
+          "excel_query"
+        ]
+      },
+      "agent_matches": true
+    }
+  ],
+  "audio": {
+    "agent": {
+      "latency_s": 26.796,
+      "status": "completed",
+      "error": "unverifiable",
+      "disposition": "answer_produced",
+      "steps": 3,
+      "tools": [
+        "workspace_list",
+        "audio_transcribe"
+      ],
+      "chars": 108,
+      "needles": {
+        "ask not": true,
+        "your country": true,
+        "can do for you": true
+      }
+    },
+    "direct": {
+      "latency_s": 1.675,
+      "duration_s": 11.049796,
+      "chars": 108,
+      "needles": {
+        "ask not": true,
+        "your country": true,
+        "can do for you": true
+      }
+    }
+  }
+}

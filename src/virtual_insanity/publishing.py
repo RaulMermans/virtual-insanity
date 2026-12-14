@@ -63,12 +63,26 @@ def audit_staged(dest: Path) -> None:
                         f"staged tree contains credential marker in {relative}"
                     )
             elif marker in text:
-                raise ConfigurationError(
-                    f"staged tree contains credential marker in {relative}"
-                )
+                raise ConfigurationError(f"staged tree contains credential marker in {relative}")
+
+
+def working_tree_dirty(repo: Path) -> bool:
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return True
+    return bool(proc.stdout.strip())
 
 
 def stage_from_git(dest: Path, *, repo: Path) -> Path:
+    if working_tree_dirty(repo):
+        raise ConfigurationError(
+            "working tree is dirty; git HEAD is not the assessed implementation"
+        )
     if dest.exists() and any(dest.iterdir()):
         raise ConfigurationError("staging directory is not empty")
     dest.mkdir(parents=True, exist_ok=True)

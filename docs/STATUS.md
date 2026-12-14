@@ -31,7 +31,9 @@ Sprint 3.2: optional `plan_execute` inside the same LangGraph. Original Config C
 
 Sprint 4.1 live qualification remains on disk (`evals/results/sprint-04.1-*.json`). Those files were not rewritten.
 
-Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financial **pass** with source evidence; fixture browser `browser-extract-code` **pass**; multimodal **6/8** (vision OCR/spatial/shape **3/3** exact; Excel qty sum competence miss `75`; audio engine ready, live mission `capability_unavailable`). Official GAIA run `20261214T162452Z-3af7ed1c` ingested **20**, executed **15**, nonempty **6**, attachments **0** (scoring 404; Hub download **403 gated**). No scoring POST. Coverage is not a score.
+Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financial **pass** with source evidence; fixture browser `browser-extract-code` **pass**; multimodal **6/8** (vision OCR/spatial/shape **3/3** exact; Excel qty sum competence miss `75`; audio engine ready, live mission `capability_unavailable`). Official GAIA run `20261214T162452Z-3af7ed1c` ingested **20**, executed **15**, nonempty **6**, attachments **0** (scoring 404; Hub download **403 gated**). No scoring POST. Coverage is not a score. Those files were not rewritten.
+
+Sprint 4.2 closure (`evals/results/sprint-04.2-closure-*.json`): research **5/6** (miss `research-multi-source` recovery_exhausted); financial **pass** with source evidence; multimodal **7/8** (Excel qty **14** via `excel_query`; vision **3/3**; audio transcript needles pass; same Wikipedia creator miss). Official GAIA run `20261214T165343Z-d97502d1` ingested **20**, attachments **5/5** (Hub after scoring 404), executed **20**, nonempty **13**. No scoring POST. Coverage is not a score.
 
 ## Blocked
 
@@ -39,8 +41,9 @@ Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financia
 - Unrestricted open-internet browsing (Chromium remains fixture-only)
 - Cloud inference
 - Brave Search until `VI_SEARCH_API_KEY` is present **and** `VI_SEARCH_AUTHORIZED=1`
-- Official GAIA attachments: scoring `GET /files/{id}` 404; Hub fallback lists files but download is **403 gated** until the operator accepts `gaia-benchmark/GAIA` terms
+- Official GAIA scoring file endpoint still 404; Hub fallback is authorized and used
 - Official GAIA certification until operator-approved submit-only returns a score
+- Hugging Face Space staging until the assessed tree is committed (dirty HEAD is refused)
 
 ## Known limitations
 
@@ -52,4 +55,4 @@ Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financia
 
 ## Next sprint
 
-Sprint 5 — Visual Computer Use is **not** started. Official scoring submit remains operator-gated.
+Sprint 5 — Visual Computer Use is **not** started. Continue it independently of certification. Official scoring submit remains operator-gated.

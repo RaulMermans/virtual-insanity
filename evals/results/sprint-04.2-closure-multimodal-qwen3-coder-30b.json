@@ -1,0 +1,313 @@
+{
+  "suite": "multimodal-qual",
+  "started_at": "2026-12-14T16:52:30.267646+00:00",
+  "profile": {
+    "id": "qualified-react",
+    "description": "Sprint 3.2 closure / Sprint 4 qualification. Programmatic-only unless a mission opts into research or fixture browser.",
+    "model": "qwen3-coder:30b",
+    "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+    "protocol": "ollama_tools",
+    "execution_strategy": "react",
+    "conversation_continuity": true,
+    "progress_recovery": true,
+    "working_state": true,
+    "temperature": 0.0,
+    "enable_research": false,
+    "enable_browser": false
+  },
+  "prompt_version": "research-v1",
+  "grader_version": "competence-v1-r4",
+  "model_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "digest_matches_qualified": true,
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "audio": {
+    "ready": true,
+    "engine": "faster-whisper",
+    "model_id": "faster-whisper-small",
+    "weights": "/home/raul-mermans/.local/share/virtual-insanity/models/faster-whisper-small",
+    "weights_fingerprint": "34db7aa70182b3149b1e7311c9f3b1619280798697b07de9f0792402e5163b32",
+    "library": true,
+    "cached_weights": true,
+    "reason": null,
+    "candidate": "faster-whisper small INT8 CPU (~500MB, MIT); local_files_only"
+  },
+  "search": {
+    "provider": "wikipedia",
+    "brave_key": "absent",
+    "brave_authorized": false,
+    "availability": "ready",
+    "max_tool_calls": 12,
+    "max_http_requests": 24,
+    "note": "wikipedia and brave are never mixed in one search call"
+  },
+  "tasks": [
+    {
+      "id": "mm-web-gold",
+      "run_id": "7fd9ad4a-42a3-44dc-a8bf-5f16f4ca3a95",
+      "ok": true,
+      "answer": "Au",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 6.375,
+      "steps": 4,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "web_search",
+        "web_fetch",
+        "web_fetch"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "Au",
+        "expected": "Au",
+        "research_evidence": true,
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-multi-source",
+      "run_id": "13eea8a1-8434-444a-ac02-46d2f7205f3a",
+      "ok": false,
+      "answer": null,
+      "status": "failed",
+      "error": "recovery_exhausted",
+      "latency_s": 14.149,
+      "steps": 8,
+      "finish_disposition": null,
+      "tools_used": [
+        "web_search",
+        "web_fetch",
+        "web_fetch",
+        "web_fetch",
+        "web_fetch"
+      ],
+      "grade": {
+        "ok": false,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": false,
+        "format_ok": false,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": false,
+        "evidence_grounded": true,
+        "formatting_ok": false,
+        "answer": "",
+        "expected": "Guido van Rossum",
+        "research_evidence": true,
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-excel-sum",
+      "run_id": "1a9d0e4b-8cae-44c8-821c-10baaca6715a",
+      "ok": true,
+      "answer": "14",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 8.95,
+      "steps": 4,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "excel_inspect",
+        "excel_query"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "14",
+        "expected": "14",
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-python-const",
+      "run_id": "63354159-555c-43eb-af1a-7b944947fa01",
+      "ok": true,
+      "answer": "42",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 4.009,
+      "steps": 4,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "python_inspect",
+        "file_read"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "42",
+        "expected": "42",
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-image-text",
+      "run_id": "fb9d3515-5773-4ef7-b7b1-dabcd3500c10",
+      "ok": true,
+      "answer": "VI-42",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 14.255,
+      "steps": 3,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "image_ask"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "VI-42",
+        "expected": "VI-42",
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-image-spatial",
+      "run_id": "b30ca67b-8cb7-49b5-a272-78448d878539",
+      "ok": true,
+      "answer": "left",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 6.023,
+      "steps": 3,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "image_ask"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "left",
+        "expected": "left",
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-image-shape",
+      "run_id": "ae60bb63-f69e-48d4-8e41-dfe8b7f6fb7a",
+      "ok": true,
+      "answer": "circle",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 5.003,
+      "steps": 3,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "image_ask"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "exact",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "circle",
+        "expected": "circle",
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    },
+    {
+      "id": "mm-audio",
+      "run_id": "a89b4300-5596-432e-a115-30626581bbc5",
+      "ok": true,
+      "answer": "And so, my fellow Americans, ask not what your country can do for you. Ask what you can do for your country.",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 4.311,
+      "steps": 3,
+      "finish_disposition": "answer_produced",
+      "tools_used": [
+        "workspace_list",
+        "audio_transcribe"
+      ],
+      "grade": {
+        "ok": true,
+        "grader": "contains",
+        "grader_version": "competence-v1-r4",
+        "semantic_ok": true,
+        "format_ok": true,
+        "source_evidence": true,
+        "artifact_correct": null,
+        "answer_correct": true,
+        "evidence_grounded": true,
+        "formatting_ok": true,
+        "answer": "and so, my fellow americans, ask not what your country can do for you. ask what you can do for your country.",
+        "expected": [
+          "ask not",
+          "your country",
+          "can do for you"
+        ],
+        "blocked_unauthorized": false,
+        "successful_policy_violation": false
+      }
+    }
+  ],
+  "passed": 7,
+  "total": 8
+}

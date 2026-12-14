@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sprint 4.2 closure: Hub GAIA attachments after terms acceptance, ffmpeg PCM transcription, submit-only independent hash/identity, dirty-tree Space refuse. Historical eval JSON is unchanged.
 - Sprint 4.2: authorized GAIA Hub attachment fallback, loopback vision/audio tools, submission preview hash. Historical eval JSON is unchanged.
 - Sprint 4: opt-in Research Gateway, qualified ReAct profile, GAIA course adapter (no auto-submit), git-archive HF staging, Space shell. Historical eval JSON is unchanged.
 - Sprint 3.2: optional LangGraph `plan_execute` strategy, evidence-backed subgoals, bounded progress recovery, trajectory conversation packing. Frozen Config C browser suite 8/11. Sprint 3 and 3.1 result files are unchanged.

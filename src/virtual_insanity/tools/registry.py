@@ -461,7 +461,8 @@ def get_registry() -> dict[str, ToolSpec]:
             tool_id="excel_query",
             description=(
                 "Filter/aggregate the first header row of an xlsx sheet. Same where/aggregate "
-                "shape as csv_query. Formulas are not calculated."
+                "shape as csv_query. Use aggregate {column, fn:sum} for totals; do not add "
+                "cells yourself. Formulas are not calculated."
             ),
             permission=read,
             modality=programmatic,
@@ -471,6 +472,13 @@ def get_registry() -> dict[str, ToolSpec]:
             handler=excel_query_handler,
             needs_workspace=True,
             isolated=True,
+            examples=(
+                {
+                    "file_id": "in-001",
+                    "sheet": "sales",
+                    "aggregate": {"column": "qty", "fn": "sum"},
+                },
+            ),
         ),
         "python_inspect": ToolSpec(
             tool_id="python_inspect",
@@ -504,7 +512,8 @@ def get_registry() -> dict[str, ToolSpec]:
         "audio_transcribe": ToolSpec(
             tool_id="audio_transcribe",
             description=(
-                "Transcribe a workspace MP3 locally. Transcript only; not speaker ID or music ID."
+                "Transcribe a workspace MP3 with local faster-whisper. If this tool is listed, "
+                "it is available; do not finish capability_unavailable. Transcript only."
             ),
             permission=read,
             modality=programmatic,

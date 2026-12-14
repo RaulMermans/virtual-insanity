@@ -69,7 +69,13 @@ from virtual_insanity.privacy import apply_external_telemetry_restrictions
 from virtual_insanity.research.gateway import ResearchBudget
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.tools.isolated import terminate_workspace
-from virtual_insanity.tools.registry import execute_tool, get_registry, select_tools, tool_cards
+from virtual_insanity.tools.registry import (
+    CONTENT_TOOLS,
+    execute_tool,
+    get_registry,
+    select_tools,
+    tool_cards,
+)
 from virtual_insanity.workspace import (
     Workspace,
     WorkspaceLimits,
@@ -294,9 +300,18 @@ def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     )
 
 
+def _unused_content_tools(state: GraphState, config: RunnableConfig) -> list[str]:
+    visible = _visible_tools(state, config)
+    used = {str(item.get("tool_id") or "") for item in (state.get("observations") or [])}
+    return [tool_id for tool_id in visible if tool_id in CONTENT_TOOLS and tool_id not in used]
+
+
 def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
+    from virtual_insanity.tools.audio import audio_status
+
     browser_on = ExecutionMode.BROWSER in _enabled_modalities(config)
     research_on = _research_enabled(config)
+    audio_ready = bool(audio_status().get("ready"))
     return {
         "programmatic": True,
         "browser": browser_on,
@@ -306,6 +321,7 @@ def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
         "public_internet": False,
         "controlled_research": research_on,
         "research_enabled": research_on,
+        "local_transcription": audio_ready,
         "visual": False,
         "browser_actions": {
             "navigate": browser_on,
@@ -322,6 +338,10 @@ def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
 
 def _finish_defer_detail(code: str, state: GraphState, config: RunnableConfig) -> str:
     if code == "false_unavailable":
+        unused = _unused_content_tools(state, config)
+        if unused:
+            listed = ", ".join(unused)
+            return f"listed tools are available ({listed}); use them before finishing unavailable"
         return "browser is enabled; use listed browser_* tools then finish with an answer"
     schema = _output_schema(config)
     if schema is not None and schema.artifact_fields and not list(state.get("artifacts") or []):
@@ -333,6 +353,12 @@ def _should_defer_finish(
     state: GraphState, proposal: dict[str, Any], config: RunnableConfig
 ) -> bool:
     counts = dict(state.get("recovery_counts") or {})
+    unused = _unused_content_tools(state, config)
+    if unused and (
+        proposal.get("unsupported")
+        or proposal.get("disposition") == FinishDisposition.CAPABILITY_UNAVAILABLE.value
+    ):
+        return int(counts.get("false_unavailable", 0)) < 1
     if proposal.get("unsupported"):
         return False
     if proposal.get("disposition") in {
@@ -800,13 +826,15 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             budget_usage_known=usage_known,
         )
         if completion.kind == "finish" and _should_defer_finish(state, proposal, config):
+            unused = _unused_content_tools(state, config)
+            claimed_unavailable = bool(
+                completion.unsupported
+                or completion.disposition == FinishDisposition.CAPABILITY_UNAVAILABLE.value
+            )
             code = (
                 "false_unavailable"
-                if state.get("browser_enabled")
-                and (
-                    completion.unsupported
-                    or completion.disposition == FinishDisposition.CAPABILITY_UNAVAILABLE.value
-                )
+                if (unused and claimed_unavailable)
+                or (state.get("browser_enabled") and claimed_unavailable)
                 else "missing_evidence"
             )
             _emit(

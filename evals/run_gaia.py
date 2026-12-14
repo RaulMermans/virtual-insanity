@@ -19,6 +19,7 @@ from virtual_insanity.core.errors import ConfigurationError, VirtualInsanityErro
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.gaia.attachments import fetch_attachment
 from virtual_insanity.gaia.client import (
+    OFFICIAL_SPACE_SOURCE,
     build_submission_preview,
     fetch_questions,
     preview_content_hash,
@@ -73,7 +74,14 @@ def _classify(row: dict[str, object]) -> str:
     return "infrastructure_or_runtime"
 
 
-def _submit_only(preview_path: Path, *, approve: bool) -> dict[str, object]:
+def _submit_only(
+    preview_path: Path,
+    *,
+    approve: bool,
+    expected_hash: str,
+    expected_username: str,
+    expected_agent_code: str,
+) -> dict[str, object]:
     preview = json.loads(preview_path.read_text(encoding="utf-8"))
     sidecar = preview_path.with_name("run-config.json")
     config = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else {}
@@ -93,7 +101,11 @@ def _submit_only(preview_path: Path, *, approve: bool) -> dict[str, object]:
     if not approve:
         report["blocked"] = "operator approval required; scoring endpoint not called"
         return report
-    expected_hash = str(config.get("preview_hash") or "")
+    if not expected_hash.strip() or not expected_username.strip():
+        raise ConfigurationError(
+            "submit-only requires independently supplied --expected-hash and --expected-username"
+        )
+    official_ids = [item.task_id for item in fetch_questions()]
     parsed = build_submission_preview(
         username=str(preview.get("username") or ""),
         agent_code=str(preview.get("agent_code") or ""),
@@ -103,7 +115,9 @@ def _submit_only(preview_path: Path, *, approve: bool) -> dict[str, object]:
         parsed,
         fingerprint=str(config.get("fingerprint") or ""),
         expected_hash=expected_hash,
-        expected_username=str(preview.get("username") or ""),
+        expected_username=expected_username,
+        expected_agent_code=expected_agent_code,
+        expected_task_ids=official_ids,
     )
     report["preview_hash"] = expected_hash
     report["score_response"] = submit_answers(parsed, approved=True)
@@ -119,8 +133,10 @@ def main() -> int:
     parser.add_argument("--username", default="")
     parser.add_argument(
         "--agent-code",
-        default="https://huggingface.co/spaces/RaulMermans/virtual-insanity/tree/main",
+        default=OFFICIAL_SPACE_SOURCE,
     )
+    parser.add_argument("--expected-hash", default="")
+    parser.add_argument("--expected-username", default="")
     parser.add_argument(
         "--submit",
         action="store_true",
@@ -148,7 +164,13 @@ def main() -> int:
     if args.submit_only:
         if args.preview is None:
             raise ConfigurationError("--submit-only requires --preview")
-        payload = _submit_only(args.preview, approve=args.approve)
+        payload = _submit_only(
+            args.preview,
+            approve=args.approve,
+            expected_hash=args.expected_hash,
+            expected_username=args.expected_username,
+            expected_agent_code=args.agent_code,
+        )
         json.dump(payload, sys.stdout, indent=2)
         sys.stdout.write("\n")
         return 0
@@ -174,10 +196,13 @@ def main() -> int:
     manifest_path = run_dir / "manifest.json"
     preview_path = run_dir / "submission-preview.json"
     config_path = run_dir / "run-config.json"
+    official_questions = fetch_questions()
+    questions = list(official_questions)
     config_path.write_text(
         json.dumps(
             {
                 "fingerprint": fingerprint,
+                "official_task_ids": [item.task_id for item in official_questions],
                 "config": config,
                 "submitted": False,
             },
@@ -186,7 +211,6 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
-    questions = fetch_questions()
     if args.task_id:
         wanted = set(args.task_id)
         questions = [item for item in questions if item.task_id in wanted]
@@ -238,6 +262,7 @@ def main() -> int:
                         "repo_path": fetched.repo_path,
                         "revision": fetched.revision,
                         "sha256": fetched.sha256,
+                        "size_bytes": fetched.size_bytes,
                     }
             except Exception as exc:
                 file_error = type(exc).__name__
@@ -344,6 +369,7 @@ def main() -> int:
                 "fingerprint": fingerprint,
                 "preview_hash": preview_hash,
                 "username": preview.username,
+                "official_task_ids": [item.task_id for item in questions],
                 "config": config,
                 "submitted": False,
             },

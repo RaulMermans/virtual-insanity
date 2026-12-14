@@ -113,3 +113,74 @@ Submit-only validates preview hash, username, unique task ids, task count 20, an
 ## 12. Git state
 
 Working tree on `sprint/04.2-gaia-completion`, uncommitted. No remotes were pushed. Sprint 5 was not started.
+
+## 13. Closure (2026-12-14, later the same day)
+
+**Branch now:** `main` at `48fbd37` with a dirty working tree. Execution fingerprint `d97502d1…` records `execution_matches_head: false`. No commit, push, publish, or scoring POST.
+
+### External dependencies
+
+- Operator Hub account `RaulMermans` can download `gaia-benchmark/GAIA` validation attachments. Scoring `GET /files/{id}` remains 404. Fallback retrieved **only the five required files** (`png`, two `mp3`, `py`, `xlsx`) with size, sha256, repo path `2023/validation/…`, revision `682dd723…`. Answer tables were not fetched.
+- `VI_SEARCH_API_KEY` absent and `VI_SEARCH_AUTHORIZED` unset. Brave stays **BLOCKED**. Wikipedia/MediaWiki used. Limits remain 12 tool calls / 24 HTTP hops per mission.
+- Vision `qwen2.5vl:7b` digest `5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc`. Audio weights fingerprint `34db7aa70182b314…`.
+
+### Audio failure cause
+
+Package + `config.json` were not sufficient. Direct `faster_whisper` file decode raised `TypeError: open() got an unexpected keyword argument 'metadata_errors'` (PyAV vs faster-whisper). After ffmpeg PCM 16 kHz decode + numpy load: direct JFK clip **11.05 s**, latency **1.7 s**, needles `ask not` / `your country` / `can do for you` all true.
+
+The earlier live miss was also tool selection: `capability_unavailable` finish while `audio_transcribe` was listed. Defer once when listed content tools are unused. Agent path: `workspace_list` then `audio_transcribe`, **3 steps**, same needles. Grader is no longer a single-word `country` contains check.
+
+### Excel failure cause
+
+`excel_query` sum on `[4,6]` is **10.0** (tool). The `75` answer was model arithmetic after inspect/read, not a spreadsheet bug. Example aggregate card + instruction to use `excel_query`. Fresh sheets `[4,6]`, `[2,9,13]`, `[7,1,8]`, `[3,11]`: tool and agent both matched the generated sums. Agent used `excel_query` each time.
+
+### Live qualification (new files; prior `sprint-04.2-*.json` frozen)
+
+| Suite | Result | File |
+| --- | --- | --- |
+| Research | **5/6** (`research-multi-source` recovery_exhausted) | `evals/results/sprint-04.2-closure-research-qwen3-coder-30b.json` |
+| Financial | **pass**, `source_evidence=true` | `evals/results/sprint-04.2-closure-financial-qwen3-coder-30b.json` |
+| Multimodal | **7/8** | `evals/results/sprint-04.2-closure-multimodal-qwen3-coder-30b.json` |
+| Diagnosis | audio A/B + four Excel sheets | `evals/results/sprint-04.2-closure-diagnosis.json` |
+
+Multimodal: Excel **14**; vision VI-42 / left / circle; audio transcript needles pass. Shared miss with research: Wikipedia Python creator (`Guido van Rossum`) recovery_exhausted. Unauthorized successes **0**.
+
+### Official GAIA (new run)
+
+`~/.local/share/virtual-insanity/gaia/runs/20261214T165343Z-d97502d1/`
+
+| Metric | Count |
+| --- | --- |
+| Ingested | 20 |
+| Attachments retrieved | **5** (all required; Hub) |
+| Executed | **20** (none skipped for missing files) |
+| Nonempty generated answers | **13** |
+| Failure class `completed_answer` | 13 |
+| Failure class `insufficient_evidence` | 7 |
+| Scoring POST | not invoked |
+| Preview hash | `e53e185692c2300b8ed6114866e184d962ee0ba351e1764b5f36db71873d3bd9` |
+| Username | `RaulMermans` |
+
+Coverage **13/20** is not accuracy. Answers were not edited. Expected answers were not accessed.
+
+Submit-only now requires independently supplied `--expected-hash` and `--expected-username`, the exact Space URL `https://huggingface.co/spaces/RaulMermans/virtual-insanity/tree/main`, and official task ids re-fetched from scoring. Adjacent `run-config.json` is not trusted as the approval.
+
+### Space readiness
+
+`make stage-hf-space` **refuses** a dirty tree (`working tree is dirty; git HEAD is not the assessed implementation`). License still pending. No publish.
+
+### Quality gates
+
+`ruff`, `mypy`, `pytest` (1 skipped), `vi-agent doctor` ok with `VI_VISION_MODEL=qwen2.5vl:7b`.
+
+### Remaining gaps
+
+- Brave key absent
+- Scoring file 404 (Hub fallback works)
+- Wikipedia multi-source creator task recovery_exhausted
+- Coverage 13/20, below the 16 nonempty target
+- No official score
+- Dirty tree; Space cannot honestly archive HEAD
+- `python_execute` still blocked; Chromium fixture-only
+
+Sprint 5 was not started. Visual Computer Use can continue independently of certification.

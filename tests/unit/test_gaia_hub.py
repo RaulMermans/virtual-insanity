@@ -39,12 +39,16 @@ def test_submission_preview_hash_mismatch() -> None:
         answers=[SubmissionAnswer(task_id="a" * 8, submitted_answer="1")],
     )
     digest = preview_content_hash(preview, fingerprint="abc")
+    space = "https://huggingface.co/spaces/RaulMermans/virtual-insanity/tree/main"
+    ids = ["a" * 8]
     with pytest.raises(ConfigurationError):
         validate_submission_preview(
             preview,
             fingerprint="abc",
             expected_hash="0" * 64,
             expected_username="RaulMermans",
+            expected_agent_code=space,
+            expected_task_ids=ids,
             expected_task_count=1,
         )
     validate_submission_preview(
@@ -52,5 +56,17 @@ def test_submission_preview_hash_mismatch() -> None:
         fingerprint="abc",
         expected_hash=digest,
         expected_username="RaulMermans",
+        expected_agent_code=space,
+        expected_task_ids=ids,
         expected_task_count=1,
     )
+    with pytest.raises(ConfigurationError, match="approved identity"):
+        validate_submission_preview(
+            preview,
+            fingerprint="abc",
+            expected_hash=digest,
+            expected_username="someone-else",
+            expected_agent_code=space,
+            expected_task_ids=ids,
+            expected_task_count=1,
+        )
