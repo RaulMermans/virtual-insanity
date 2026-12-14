@@ -15,6 +15,17 @@ from virtual_insanity.core.contracts import (
     VerificationStatus,
 )
 
+BROWSER_EVIDENCE_TOOLS = frozenset(
+    {
+        "browser_navigate",
+        "browser_observe",
+        "browser_click",
+        "browser_extract",
+        "browser_back",
+        "browser_download",
+    }
+)
+
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 Grader = Callable[["VerificationContext"], "GraderVerdict"]
 _GRADERS: dict[str, Grader] = {}
@@ -172,6 +183,7 @@ def verify_finish(
     acceptance: AnswerAcceptance | None = None,
     grader_id: str | None = None,
     disposition: str | None = None,
+    require_browser_evidence: bool = False,
 ) -> tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]]]:
     """Separate execution, answer, grounding, artifact integrity, and correctness."""
 
@@ -253,6 +265,35 @@ def verify_finish(
             {"message": "objective is unsupported", **output},
             evidence,
         )
+    if (
+        resolved
+        in {
+            FinishDisposition.ANSWER_PRODUCED,
+            FinishDisposition.OBJECTIVE_COMPLETED,
+        }
+        and require_browser_evidence
+    ):
+        browser_ok = any(
+            item.get("ok") is True
+            and item.get("tool_id") in BROWSER_EVIDENCE_TOOLS
+            and item.get("action_id") != "act-0000"
+            for item in observations
+        )
+        evidence.append({"kind": "browser_evidence", "ok": browser_ok})
+        if not browser_ok:
+            evidence.append(
+                {"kind": "objective_correct", "ok": False, "reason": "missing_browser_evidence"}
+            )
+            return (
+                TerminalStatus.FAILED,
+                VerificationStatus.INSUFFICIENT_EVIDENCE,
+                "insufficient_evidence",
+                {
+                    "message": "completed browser claims require successful browser tool evidence",
+                    **output,
+                },
+                evidence,
+            )
     if not answer_generated:
         evidence.append({"kind": "objective_correct", "ok": False, "reason": "missing_answer"})
         return (

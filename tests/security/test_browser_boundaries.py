@@ -161,6 +161,45 @@ def test_download_rejects_executables(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not _probe(), reason="chromium runtime is not operational")
+def test_session_starts_on_authorized_home() -> None:
+    from virtual_insanity.browser.session import BrowserSession
+
+    session = BrowserSession()
+    try:
+        started = session.start(str(_site()), timeout_seconds=30)
+        snapshot = started["snapshot"]
+        assert snapshot["title"] == "Fixture Home"
+        assert snapshot["location"] == "/index.html"
+        assert snapshot["generation"] == 1
+        assert any(item.get("href") == "/metrics.html" for item in snapshot["elements"])
+    finally:
+        session.close()
+
+
+@pytest.mark.skipif(not _probe(), reason="chromium runtime is not operational")
+def test_stale_ref_after_navigation_requires_new_observe() -> None:
+    from virtual_insanity.browser.session import BrowserSession
+    from virtual_insanity.core.errors import ToolError
+
+    session = BrowserSession()
+    try:
+        session.start(str(_site()), timeout_seconds=30)
+        first = session.call("navigate", {"path": "/stale.html"}, timeout_seconds=8)
+        stale_ref = next(
+            item["ref"] for item in first["elements"] if item.get("name") == "Continue"
+        )
+        session.call("click", {"ref": stale_ref}, timeout_seconds=8)
+        try:
+            session.call("click", {"ref": stale_ref}, timeout_seconds=8)
+            raise AssertionError("stale ref must fail")
+        except ToolError as exc:
+                assert exc.code in {"stale_element", "element_not_found"}
+                assert "observe" in str(exc).lower()
+    finally:
+        session.close()
+
+
+@pytest.mark.skipif(not _probe(), reason="chromium runtime is not operational")
 def test_sessions_do_not_share_cookies() -> None:
     from virtual_insanity.browser.session import BrowserSession
 

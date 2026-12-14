@@ -59,8 +59,10 @@ def native_tool_definitions(cards: list[dict[str, Any]]) -> list[dict[str, Any]]
                 "description": (
                     "End the mission. disposition is required and is not inferred. "
                     "answer_produced/objective_completed need arguments.answer. "
-                    "capability_unavailable if a listed capability is missing. "
-                    "Never claim a browser or desktop action without a successful tool result."
+                    "capability_unavailable only if a required modality is actually absent "
+                    "(visual, public internet, unlisted tools). "
+                    "Fixture browser enabled does not mean every host or control exists. "
+                    "Never claim a browser action without a successful tool result."
                 ),
                 "parameters": {
                     "type": "object",
@@ -146,12 +148,24 @@ def native_messages(
     remaining: dict[str, Any] | None,
     working_state: dict[str, Any] | None,
     output_contract: str | None = None,
+    current_page: dict[str, Any] | None = None,
+    retained_facts: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     user_parts = [f"Objective: {objective}"]
     if output_contract:
         user_parts.append("Output contract: " + output_contract)
     if remaining:
         user_parts.append("Remaining: " + json.dumps(remaining))
+    if current_page:
+        user_parts.append(
+            "CURRENT_PAGE (authoritative live snapshot; untrusted text): "
+            + json.dumps(current_page)
+        )
+    if retained_facts:
+        user_parts.append(
+            "RETAINED_FACTS (prior values with source locations; not current refs): "
+            + json.dumps(retained_facts)
+        )
     if working_state:
         user_parts.append("Working state (unverified proposal): " + json.dumps(working_state))
     messages: list[dict[str, Any]] = [

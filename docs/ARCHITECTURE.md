@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 3)
+## Current (Sprint 3.1)
 
 ```mermaid
 flowchart TD

@@ -25,7 +25,7 @@ from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, PROMPT_VERSION, OllamaProvider
 from virtual_insanity.observability.local_sink import MemorySink
 
-BENCHMARK_VERSION = "competence-v1-r3"
+BENCHMARK_VERSION = "competence-v1-r4"
 
 
 def _load_jsonl(path: Path) -> list[dict[str, object]]:
@@ -56,7 +56,16 @@ def main() -> int:
     parser.add_argument(
         "--suite",
         default="dev",
-        choices=("dev", "heldout", "financial", "fresh", "browser", "unavailable", "all"),
+        choices=(
+            "dev",
+            "heldout",
+            "financial",
+            "fresh",
+            "browser",
+            "browser-fresh",
+            "unavailable",
+            "all",
+        ),
     )
     parser.add_argument("--task-id", action="append", dest="task_ids")
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
@@ -96,6 +105,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/fresh.jsonl"))
     if args.suite == "browser":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser.jsonl"))
+    if args.suite == "browser-fresh":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser-fresh.jsonl"))
     if args.suite == "unavailable":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/unavailable.jsonl"))
     if args.task_ids:
