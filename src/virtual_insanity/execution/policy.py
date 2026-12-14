@@ -13,7 +13,7 @@ from virtual_insanity.core.errors import (
     ConfigurationError,
     UnsupportedExecutionError,
 )
-from virtual_insanity.tools.registry import ToolSpec, get_registry
+from virtual_insanity.tools.registry import RESEARCH_TOOLS, ToolSpec, get_registry
 
 _PERMISSION_RANK = {
     PermissionClass.READ_ONLY: 0,
@@ -31,6 +31,7 @@ class ExecutionPolicy(BaseModel):
     allow_non_dry_run: bool = False
     allow_workspace_write: bool = False
     allow_browser: bool = False
+    allow_research: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
 
@@ -60,6 +61,7 @@ def authorize_action(
     registry: dict[str, ToolSpec] | None = None,
     workspace_write: bool = False,
     enabled_modalities: set[ExecutionMode] | None = None,
+    research_enabled: bool = False,
 ) -> None:
     """Authorize using the policy and trusted registry, never model permission labels."""
 
@@ -85,6 +87,11 @@ def authorize_action(
         )
     if spec is None or action.tool_id not in policy.supported_tools:
         raise AuthorizationError(f"tool {action.tool_id} is not authorized")
+    if action.tool_id in RESEARCH_TOOLS:
+        if not policy.allow_research:
+            raise AuthorizationError("research is not authorized by policy")
+        if not research_enabled:
+            raise AuthorizationError("research is not enabled for this mission")
     if spec.modality != action.modality:
         raise AuthorizationError("tool modality mismatch")
     trusted = spec.permission

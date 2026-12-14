@@ -29,7 +29,7 @@ def derive_working_state(
                 if key in output:
                     ref[key] = output[key]
             evidence.append(ref)
-            if tool_id == "browser_download":
+            if tool_id in {"browser_download", "web_download"}:
                 downloads.append(
                     {
                         "file_id": output.get("file_id"),
@@ -45,7 +45,30 @@ def derive_working_state(
                     "error": item.get("error"),
                 }
             )
+    searches = [
+        str((item.get("arguments") or {}).get("query"))
+        for item in observations
+        if item.get("tool_id") == "web_search" and item.get("ok") is True
+    ]
+    sources = []
+    for item in observations:
+        payload = item.get("output")
+        fetched = payload if isinstance(payload, dict) else {}
+        if item.get("tool_id") in {"web_search", "web_fetch", "web_download"} and item.get("ok"):
+            if item.get("tool_id") == "web_search":
+                for hit in fetched.get("results") or []:
+                    if isinstance(hit, dict) and hit.get("url"):
+                        sources.append({"source_id": hit.get("source_id"), "url": hit.get("url")})
+            elif fetched.get("url") or fetched.get("source_url"):
+                sources.append(
+                    {
+                        "source_id": fetched.get("source_id") or fetched.get("file_id"),
+                        "url": fetched.get("url") or fetched.get("source_url"),
+                    }
+                )
     pending = ["finish with the objective answer using tool evidence"]
+    if searches and sources:
+        pending = ["finish using retrieved sources; do not repeat the same search"]
     if not any(item.get("ok") is True for item in observations):
         pending = ["use an available tool on workspace inputs", pending[0]]
     page = None
@@ -62,6 +85,8 @@ def derive_working_state(
         "last_errors": errors[-4:],
         "current_page": page,
         "downloaded_files": downloads[-8:],
+        "search_queries": searches[-8:],
+        "candidate_sources": sources[-8:],
         "remaining_steps": remaining_steps,
         "remaining_tool_calls": remaining_tool_calls,
         "note": "working state is a runtime proposal, not verified completion",

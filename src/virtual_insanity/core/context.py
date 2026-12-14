@@ -30,6 +30,15 @@ SCALAR_KEYS = frozenset(
         "kind",
         "name",
         "filename",
+        "url",
+        "source_id",
+        "snippet",
+        "published",
+        "query",
+        "provider",
+        "source_url",
+        "offset",
+        "untrusted",
     }
 )
 BROWSER_SNAPSHOT_TOOLS = frozenset(
@@ -64,7 +73,7 @@ def _compact_output(output: object, *, max_chars: int) -> tuple[object, bool]:
         if key in SCALAR_KEYS or isinstance(value, int | float | bool) or value is None:
             compact[key] = value
             continue
-        if key in {"rows", "files", "sample"} and isinstance(value, list):
+        if key in {"rows", "files", "sample", "results"} and isinstance(value, list):
             compact[key], cut = _clip(value, max_chars)
             truncated = truncated or cut or len(value) > 8
             continue

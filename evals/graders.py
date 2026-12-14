@@ -23,6 +23,9 @@ FILE_EVIDENCE_TOOLS = frozenset(
         "browser_extract",
         "browser_observe",
         "browser_navigate",
+        "web_search",
+        "web_fetch",
+        "web_download",
     }
 )
 BROWSER_TOOLS = frozenset(
@@ -432,6 +435,14 @@ def grade_task(
         grade = grader(result, expected)
         if case.get("input_paths") and name != "unsupported":
             grade["ok"] = bool(grade.get("ok")) and bool(grade.get("source_evidence"))
+    if case.get("enable_research") and name != "unsupported":
+        used = _used_tools(result)
+        research_ok = bool(used & {"web_search", "web_fetch", "web_download"})
+        grade["research_evidence"] = research_ok
+        if not research_ok:
+            grade["ok"] = False
+            grade["source_evidence"] = False
+            grade["evidence_grounded"] = False
     if case.get("enable_browser") and name != "unsupported":
         used = _used_tools(result)
         browser_ok = bool(used & BROWSER_TOOLS)

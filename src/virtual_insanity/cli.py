@@ -190,6 +190,7 @@ def run_doctor_checks() -> list[DoctorCheck]:
     )
     from virtual_insanity.core.capabilities import inspect_browser_runtime
     from virtual_insanity.execution.policy import load_policy as _load_policy
+    from virtual_insanity.research.gateway import configured_provider
 
     browser_probe = inspect_browser_runtime()
     checks.append(
@@ -238,6 +239,15 @@ def run_doctor_checks() -> list[DoctorCheck]:
             False,
             "open-internet isolation is not claimed; DNS mapping plus route abort only, "
             "no OS netns",
+        )
+    )
+    provider_name = configured_provider()
+    checks.append(
+        DoctorCheck(
+            "research_provider",
+            provider_name in {"wikipedia", "mediawiki", "brave"},
+            False,
+            f"provider={provider_name}; tools remain off until --enable-research",
         )
     )
     checks.append(
@@ -328,6 +338,13 @@ def run(
             help="Enable isolated fixture browser tools for this mission. Default off.",
         ),
     ] = False,
+    enable_research: Annotated[
+        bool,
+        typer.Option(
+            "--enable-research",
+            help="Enable controlled Research Gateway tools for this mission. Default off.",
+        ),
+    ] = False,
     browser_fixture: Annotated[
         str | None,
         typer.Option(
@@ -356,6 +373,7 @@ def run(
             "max_tokens": max_tokens,
             "input_paths": list(inputs or []),
             "enable_browser": enable_browser,
+            "enable_research": enable_research,
         }
         if output_dir:
             payload["output_dir"] = output_dir

@@ -4,6 +4,7 @@ allow_external_side_effects: false
 allow_non_dry_run: true
 allow_workspace_write: true
 allow_browser: true
+allow_research: true
 supported_modalities:
   - programmatic
   - browser
@@ -18,6 +19,9 @@ supported_tools:
   - csv_inspect
   - csv_query
   - json_query
+  - web_search
+  - web_fetch
+  - web_download
   - artifact_write
   - browser_navigate
   - browser_observe

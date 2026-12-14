@@ -66,6 +66,7 @@ from virtual_insanity.models.protocol import ActionProtocol, parse_protocol
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
+from virtual_insanity.research.gateway import ResearchBudget
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.tools.isolated import terminate_workspace
 from virtual_insanity.tools.registry import execute_tool, get_registry, select_tools, tool_cards
@@ -264,6 +265,17 @@ def _enabled_modalities(config: RunnableConfig) -> set[ExecutionMode]:
     return {ExecutionMode.PROGRAMMATIC}
 
 
+def _research_enabled(config: RunnableConfig) -> bool:
+    manifest = _manifest(config)
+    return bool(manifest is not None and manifest.research.ready())
+
+
+def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
+    configurable = config.get("configurable") or {}
+    budget = configurable.get("research_budget")
+    return budget if isinstance(budget, ResearchBudget) else None
+
+
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     policy = _policy(config)
     return select_tools(
@@ -273,11 +285,13 @@ def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         write_allowed=_write_allowed(config),
         allow_workspace_write=policy.allow_workspace_write,
         enabled_modalities=_enabled_modalities(config),
+        research_enabled=_research_enabled(config),
     )
 
 
 def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
     browser_on = ExecutionMode.BROWSER in _enabled_modalities(config)
+    research_on = _research_enabled(config)
     return {
         "programmatic": True,
         "browser": browser_on,
@@ -285,6 +299,8 @@ def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
         "browser_enabled": browser_on,
         "fixture_navigation": browser_on,
         "public_internet": False,
+        "controlled_research": research_on,
+        "research_enabled": research_on,
         "visual": False,
         "browser_actions": {
             "navigate": browser_on,
@@ -327,6 +343,11 @@ def _should_defer_finish(
         return int(counts.get("missing_evidence", 0)) < 2
     if state.get("browser_enabled") and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("browser_")
+        for item in (state.get("observations") or [])
+    ):
+        return int(counts.get("missing_evidence", 0)) < 2
+    if state.get("research_enabled") and not any(
+        item.get("ok") is True and str(item.get("tool_id") or "").startswith("web_")
         for item in (state.get("observations") or [])
     ):
         return int(counts.get("missing_evidence", 0)) < 2
@@ -415,6 +436,8 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         capabilities.append("workspace_write")
     if ExecutionMode.BROWSER in _enabled_modalities(config):
         capabilities.append("browser")
+    if _research_enabled(config):
+        capabilities.append("research")
     schema = _output_schema(config)
     _emit(
         config,
@@ -457,6 +480,7 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
             and any(item.kind in {"input", "download"} for item in workspace.files.values())
         ),
         "browser_enabled": ExecutionMode.BROWSER in _enabled_modalities(config),
+        "research_enabled": _research_enabled(config),
         "last_modality": None,
         "finish_disposition": None,
         "observations": _initial_observations(config),
@@ -556,6 +580,8 @@ def plan(state: GraphState, config: RunnableConfig) -> GraphState:
             raise InvalidModelResponseError("planner did not return a mission plan")
         parsed = parse_mission_plan(completion.plan)
         enabled = {item.value for item in _enabled_modalities(config)}
+        if _research_enabled(config):
+            enabled.add("research")
         validate_plan_capabilities(parsed, enabled)
         ready = ready_subgoal_ids(parsed, set())
         return {
@@ -917,6 +943,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             registry=registry,
             workspace_write=_write_allowed(config),
             enabled_modalities=_enabled_modalities(config),
+            research_enabled=_research_enabled(config),
         )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
@@ -1017,6 +1044,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
                 workspace,
                 write_allowed=_write_allowed(config),
                 browser=session,
+                research=_research_budget(config),
             ),
         )
         _emit(
@@ -1183,6 +1211,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             grader_id=_grader_id(config),
             disposition=disposition if isinstance(disposition, str) else None,
             require_browser_evidence=bool(state.get("browser_enabled")),
+            require_research_evidence=bool(state.get("research_enabled")),
         )
         _emit(
             config,
@@ -1606,6 +1635,7 @@ def run_agent_mission(
                         "capabilities": manifest,
                         "vi_browser_session": browser,
                         "browser_initial_observation": browser_initial,
+                        "research_budget": ResearchBudget() if manifest.research.ready() else None,
                     },
                 },
             ),

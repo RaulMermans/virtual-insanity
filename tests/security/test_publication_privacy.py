@@ -1,0 +1,24 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from virtual_insanity.publishing import release_excludes
+
+
+def test_release_excludes_runtime_and_secrets() -> None:
+    excluded = release_excludes()
+    for token in (
+        ".env",
+        "traces",
+        "workspaces",
+        "gaia/manifest.json",
+        ".venv",
+        "evals/diagnostics",
+    ):
+        assert any(token in item for item in excluded)
+
+
+def test_gitignore_still_blocks_env() -> None:
+    text = (Path(__file__).resolve().parents[2] / ".gitignore").read_text(encoding="utf-8")
+    assert ".env" in text
+    assert "traces/" in text

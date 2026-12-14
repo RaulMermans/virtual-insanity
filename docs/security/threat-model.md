@@ -12,6 +12,7 @@
 | False-positive mission success | Trusted oracles only; checksum ≠ correctness | Same |
 | Late writes after timeout | Kill isolated workers; close workspace | Same |
 | Browser attacks | Fresh context; fixture origin only; no user profile; route abort; no JS eval tool | Open internet remains out of scope |
+| SSRF / internal fetch | Research Gateway: no loopback/private/link-local/metadata IPs; pinned connect; no credential URLs; size/time/request budgets | OS netns still not claimed |
 | Silent cloud exfiltration | Cloud disabled; Ollama local URL only; no fallback | Explicit opt-in cloud adapter |
 | Trace leakage | Local JSONL, no objectives, 0600 files | Export review, optional Reeprov only to private instances |
 | Unsafe publication | No publish automation | Manual HF review, secret scan |

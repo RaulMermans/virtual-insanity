@@ -38,7 +38,7 @@ class FinishDisposition(StrEnum):
     EXECUTION_BLOCKED = "execution_blocked"
 
 
-KNOWN_CAPABILITIES = frozenset({"programmatic", "browser", "visual"})
+KNOWN_CAPABILITIES = frozenset({"programmatic", "browser", "visual", "research"})
 
 
 class TerminalStatus(StrEnum):
@@ -64,7 +64,7 @@ class OutputContract(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["number", "text", "list", "object"] = "text"
+    kind: Literal["number", "text", "list", "object", "date", "name"] = "text"
     fields: list[str] = Field(default_factory=list)
     artifact_fields: list[str] = Field(default_factory=list)
 
@@ -126,6 +126,7 @@ class MissionRequest(BaseModel):
     output_dir: str | None = None
     workspace_write: bool = False
     enable_browser: bool = False
+    enable_research: bool = False
     fixture_root: str | None = None
     required_capabilities: list[str] = Field(default_factory=list)
     acceptance: AnswerAcceptance | None = None
@@ -210,6 +211,9 @@ class MissionRequest(BaseModel):
         if self.enable_browser or self.execution_mode is ExecutionMode.BROWSER:
             return True
         return "browser" in self.required_capabilities
+
+    def research_requested(self) -> bool:
+        return self.enable_research or "research" in self.required_capabilities
 
     @model_validator(mode="after")
     def assign_run_id(self) -> Self:

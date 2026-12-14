@@ -20,6 +20,10 @@ def describe_output_contract(contract: OutputContract) -> str:
     elif contract.kind == "object":
         keys = ", ".join(contract.fields) or "the requested keys"
         line = f"finish.answer must be JSON containing keys: {keys}."
+    elif contract.kind == "date":
+        line = "finish.answer must be the requested date only."
+    elif contract.kind == "name":
+        line = "finish.answer must be the requested name only."
     else:
         line = "finish.answer must be only the requested text, with no extra words."
     if contract.artifact_fields:
@@ -35,10 +39,18 @@ def _canonical_number(match: str) -> str:
     return match
 
 
+def _strip_gaia_prefix(text: str) -> str:
+    stripped = text.strip()
+    for prefix in ("FINAL ANSWER:", "Final Answer:", "final answer:"):
+        if stripped.lower().startswith(prefix.lower()):
+            return stripped[len(prefix) :].strip()
+    return stripped
+
+
 def apply_output_contract(answer: str, contract: OutputContract) -> tuple[str, bool, bool]:
     """Return (serialized, format_ok, corrected). At most one formatting pass."""
 
-    text = answer.strip()
+    text = _strip_gaia_prefix(answer.strip())
     if contract.kind == "number":
         compact = text.replace(",", "").replace("%", "").strip()
         if _NUM.fullmatch(compact):

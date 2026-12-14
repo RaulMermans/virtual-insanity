@@ -1,6 +1,6 @@
 # Evaluation strategy
 
-Sprint 3.2 keeps Sprint 3 / 3.1 suites. Independent grading is **competence-v1-r4** (browser evidence required on browser tasks; hybrid downloads must exist on disk). Sprint 3 and 3.1 result files are not rewritten. Protocols and execution strategy are selected explicitly. Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score. Do not merge passing tasks across runs into one suite score.
+Sprint 4 keeps Sprint 3 / 3.1 / 3.2 suites unchanged. Independent grading is **competence-v1-r4**. Research missions are `evals/competence/v1/research.jsonl`. Official course GAIA runs use `evals/run_gaia.py` and private manifests under the data directory. Do not search for GAIA keys. Do not rewrite historical result files.
 
 ## Suites
 
@@ -16,6 +16,8 @@ Sprint 3.2 keeps Sprint 3 / 3.1 suites. Independent grading is **competence-v1-r
 | Live financial | `evals/cases/financial-dev.jsonl` | Independent financial grader |
 | Unavailable capability | `evals/competence/v1/unavailable.jsonl` | Finish disposition without browser launch |
 | Browser live | `evals/competence/v1/browser.jsonl` | Chromium fixture missions + hybrid finance |
+| Research live | `evals/competence/v1/research.jsonl` | Public Wikipedia/IETF retrieval |
+| Course GAIA | `evals/run_gaia.py` | Official 20-question adapter; no auto-submit |
 | Benchmark runner | `evals/run_benchmark.py` | Explicit model, subset, timeout, seed |
 | Live Ollama pytest | `tests/live/` | Optional `--run-live-ollama` |
 

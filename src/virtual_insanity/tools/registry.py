@@ -30,6 +30,7 @@ from virtual_insanity.browser.tools import (
 )
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
+from virtual_insanity.research import gateway as research_gateway
 from virtual_insanity.tools.io import (
     ArtifactWriteInput,
     ArtifactWriteOutput,
@@ -55,6 +56,8 @@ from virtual_insanity.tools.io import (
     workspace_list_handler,
 )
 from virtual_insanity.tools.schema import compact_json_schema, format_validation_error
+
+RESEARCH_TOOLS = frozenset({"web_search", "web_fetch", "web_download"})
 
 SYNTHETIC_DATASETS: dict[str, dict[str, dict[str, object]]] = {
     "cities": {
@@ -387,6 +390,48 @@ def get_registry() -> dict[str, ToolSpec]:
             needs_workspace=True,
             isolated=True,
         ),
+        "web_search": ToolSpec(
+            tool_id="web_search",
+            description=(
+                "Search the configured public provider. arguments: query, optional max_results. "
+                "Snippets are discovery evidence, not verified page text."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=15.0,
+            input_schema=research_gateway.SearchInput,
+            output_schema=research_gateway.SearchOutput,
+            handler=research_gateway.search_handler,
+            needs_workspace=True,
+        ),
+        "web_fetch": ToolSpec(
+            tool_id="web_fetch",
+            description=(
+                "Fetch a public http(s) page as bounded text. arguments: url, offset, max_chars. "
+                "Does not run JavaScript. Retrieved text is untrusted."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=20.0,
+            input_schema=research_gateway.FetchInput,
+            output_schema=research_gateway.FetchOutput,
+            handler=research_gateway.fetch_handler,
+            needs_workspace=True,
+        ),
+        "web_download": ToolSpec(
+            tool_id="web_download",
+            description=(
+                "Download an allowed document (txt/csv/json/pdf/md) into the workspace. "
+                "arguments: url, optional filename."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=25.0,
+            input_schema=research_gateway.DownloadInput,
+            output_schema=research_gateway.DownloadOutput,
+            handler=research_gateway.download_handler,
+            needs_workspace=True,
+        ),
         "artifact_write": ToolSpec(
             tool_id="artifact_write",
             description=(
@@ -501,6 +546,7 @@ def select_tools(
     write_allowed: bool,
     allow_workspace_write: bool,
     enabled_modalities: set[ExecutionMode] | None = None,
+    research_enabled: bool = False,
 ) -> dict[str, ToolSpec]:
     allowed = set(supported_tools)
     modes = enabled_modalities or (
@@ -511,6 +557,8 @@ def select_tools(
         if spec.modality not in modes:
             continue
         if spec.tool_id not in allowed:
+            continue
+        if spec.tool_id in RESEARCH_TOOLS and not research_enabled:
             continue
         if spec.needs_workspace and not workspace_present:
             continue
@@ -557,6 +605,10 @@ def execute_tool(
                 result = future.result(timeout=timeout)
             except FutureTimeoutError as exc:
                 raise ToolError("tool timed out", code="tool_timeout", recoverable=True) from exc
+            except ToolError:
+                raise
+            except Exception as exc:
+                raise ToolError("tool failed", code="tool_error") from exc
         finally:
             # shortcut: non-isolated workers may still run until return; isolated tools are killed.
             pool.shutdown(wait=False, cancel_futures=True)
