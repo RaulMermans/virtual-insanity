@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from virtual_insanity.core.plan import MissionPlan, ready_subgoal_ids, structural_subgoal_complete
+
 
 def derive_working_state(
     observations: list[dict[str, Any]],
@@ -63,4 +65,89 @@ def derive_working_state(
         "remaining_steps": remaining_steps,
         "remaining_tool_calls": remaining_tool_calls,
         "note": "working state is a runtime proposal, not verified completion",
+    }
+
+
+def mission_working_state(
+    observations: list[dict[str, Any]],
+    *,
+    remaining_steps: int,
+    remaining_tool_calls: int,
+    current_page: dict[str, Any] | None,
+    facts: list[dict[str, Any]],
+    plan: MissionPlan | None,
+    active_subgoal_id: str | None,
+    proposed_complete: list[str],
+    verified_complete: list[str],
+    artifacts: list[dict[str, Any]],
+    required_artifact_fields: list[str],
+    valid_refs: list[str],
+) -> dict[str, Any]:
+    actions = [
+        {
+            "tool_id": item.get("tool_id"),
+            "ok": item.get("ok"),
+            "action_id": item.get("action_id"),
+        }
+        for item in observations[-12:]
+    ]
+    pending: list[str] = []
+    active = None
+    if plan is not None:
+        completed = set(verified_complete)
+        pending = [item.id for item in plan.subgoals if item.id not in completed]
+        if active_subgoal_id:
+            match = next((item for item in plan.subgoals if item.id == active_subgoal_id), None)
+            if match is not None:
+                active = {
+                    "id": match.id,
+                    "description": match.description,
+                    "expected_evidence": match.expected_evidence,
+                    "completion_condition": match.completion_condition,
+                    "structurally_complete": structural_subgoal_complete(
+                        match, observations=observations, artifacts=artifacts
+                    ),
+                }
+        pending_ready = ready_subgoal_ids(plan, completed)
+    else:
+        pending_ready = []
+    refs = []
+    if current_page and isinstance(current_page.get("elements"), list):
+        refs = [
+            str(el.get("ref"))
+            for el in current_page["elements"]
+            if isinstance(el, dict) and el.get("ref")
+        ]
+    artifact_present = bool(artifacts)
+    return {
+        "actions_executed": actions,
+        "facts_collected": facts[-12:],
+        "current_page": (
+            {
+                "title": current_page.get("title"),
+                "location": current_page.get("location"),
+                "generation": current_page.get("generation"),
+            }
+            if current_page
+            else None
+        ),
+        "valid_refs": valid_refs or refs,
+        "active_subgoal": active,
+        "pending_subgoals": pending,
+        "ready_subgoals": pending_ready,
+        "proposed_subgoal_completion": list(proposed_complete),
+        "verified_structural_completion": list(verified_complete),
+        "required_artifacts": {
+            "fields": required_artifact_fields,
+            "present": artifact_present,
+        },
+        "remaining_execution_budget": {
+            "steps": remaining_steps,
+            "tool_calls": remaining_tool_calls,
+            "reserve_for_artifact": bool(required_artifact_fields) and not artifact_present,
+        },
+        "note": (
+            "structural completion is independent of model claims; "
+            "all subgoals marked complete is not objective verification"
+        ),
     }

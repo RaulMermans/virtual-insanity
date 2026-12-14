@@ -16,6 +16,8 @@ Runtime files go to `VI_DATA_DIR` or `~/.local/share/virtual-insanity` on Linux.
 
 See the Makefile: `setup`, `lint`, `format`, `typecheck`, `test`, `smoke`, `check`.
 
+Live strategy is explicit: `VI_EXECUTION_STRATEGY=react` (default) or `plan_execute` (`vi-agent run --execution-strategy`). Benchmark flags: `--conversation-continuity` and `--progress-recovery`. Do not enable cloud inference.
+
 ## Tracing
 
 JSONL files: `$VI_DATA_DIR/traces/<run_id>.jsonl`. Delete the directory to clear history. Do not copy traces into git or issues.

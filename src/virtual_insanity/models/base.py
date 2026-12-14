@@ -42,12 +42,15 @@ class ModelRequest(BaseModel):
     capabilities: dict[str, Any] = Field(default_factory=dict)
     current_page: dict[str, Any] | None = None
     retained_facts: list[dict[str, Any]] = Field(default_factory=list)
+    prompt_role: Literal["act", "plan", "replan"] = "act"
+    mission_plan: dict[str, Any] | None = None
+    active_subgoal: dict[str, Any] | None = None
 
 
 class ModelCompletion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["tool", "finish", "invalid"]
+    kind: Literal["tool", "finish", "invalid", "plan"]
     provider: str
     model_id: str
     tool_id: str | None = None
@@ -59,6 +62,7 @@ class ModelCompletion(BaseModel):
     prompt_tokens: int | None = Field(default=None, ge=0)
     completion_tokens: int | None = Field(default=None, ge=0)
     usage_known: bool = False
+    plan: dict[str, Any] | None = None
 
 
 class ModelProvider(Protocol):

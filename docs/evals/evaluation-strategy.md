@@ -1,6 +1,6 @@
 # Evaluation strategy
 
-Sprint 3.1 keeps Sprint 3 suites. Independent grading is **competence-v1-r4** (browser evidence required on browser tasks; hybrid downloads must exist on disk). Sprint 3 results remain **competence-v1-r3** in `evals/results/sprint-03-*` and are not rewritten. Protocols are selected explicitly (`json_v1`, `json_v2`, `ollama_tools`). Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score. Do not merge passing tasks across runs into one suite score.
+Sprint 3.2 keeps Sprint 3 / 3.1 suites. Independent grading is **competence-v1-r4** (browser evidence required on browser tasks; hybrid downloads must exist on disk). Sprint 3 and 3.1 result files are not rewritten. Protocols and execution strategy are selected explicitly. Trajectories use execution events; unmeasured metrics stay unknown. Qualification runs do not attach runtime acceptance, so false-positive `verified` is not a meaningful score. Do not merge passing tasks across runs into one suite score.
 
 ## Suites
 

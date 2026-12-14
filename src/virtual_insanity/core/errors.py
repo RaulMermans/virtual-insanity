@@ -35,6 +35,8 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "operation_cancelled",
         "recovery_exhausted",
         "stalled_actions",
+        "invalid_plan",
+        "no_progress",
         "unknown_tool",
         "insufficient_evidence",
         "unverifiable",

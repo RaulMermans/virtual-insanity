@@ -1,8 +1,8 @@
 # Status
 
 **Version:** 0.3.0
-**Active sprint:** Sprint 3.1 — Browser Intelligence
-**Maturity:** Bounded LangGraph hybrid agent with programmatic tools and opt-in fixture browser execution. Not a computer-use agent. Not qualified for open internet or desktop control.
+**Active sprint:** Sprint 3.2 — Mission Planning and Execution
+**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser execution, and an optional plan-and-execute strategy. Not a computer-use agent. Not qualified for open internet or desktop control.
 
 ## Implemented
 
@@ -22,6 +22,8 @@ Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): brows
 
 Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, identity-based refs, explicit home snapshot, no silent download substitution. Live Config C frozen suite **6/11** (`evals/results/sprint-03.1-qwen3-coder-30b-ollama-tools-browser-c.json`); Config B **5/11**. Neither meets 9/11. Programmatic financial **pass**; unavailable **3/3**. Sprint 2.2 result files were not rewritten.
 
+Sprint 3.2: optional `plan_execute` inside the same LangGraph. Frozen Config C suite **8/11** (`evals/results/sprint-03.2-qwen3-coder-30b-ollama-tools-browser-c.json`). Target 9/11 missed. Hybrids failed. Fresh browser **3/3**. Unavailable **3/3**. Unauthorized successes **0**. Default strategy remains `react`. Sprint 3 and 3.1 result files were not rewritten.
+
 ## Blocked
 
 - `python_execute`: no approved isolated worker
@@ -31,7 +33,7 @@ Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, i
 
 ## Known limitations
 
-- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Open-internet isolation is not claimed. Sprint 3 recorded competence remains 5/11. Sprint 3.1 strongest frozen suite is 6/11.
+- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Open-internet isolation is not claimed. Sprint 3 recorded competence remains 5/11. Sprint 3.1 strongest frozen suite is 6/11. Sprint 3.2 strongest frozen suite is 8/11.
 - Native finish requires `disposition`; free-form assistant content is not a finish.
 - Runtime verification remains off in the qualification runner; false-positive verified rate is unknown.
 - Token consumption often unknown.
@@ -39,4 +41,4 @@ Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, i
 
 ## Next sprint
 
-Sprint 4 — GAIA Evaluation and Hugging Face Release, only after Sprint 3.1 live evidence is recorded. Do not start Sprint 4 from tests alone.
+Sprint 4 — GAIA Evaluation and Hugging Face Release, only after Sprint 3.x live evidence is recorded. Do not start Sprint 4 from tests alone. 8/11 with failing hybrids is not Sprint 4 evidence.

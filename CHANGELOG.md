@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sprint 3.2: optional LangGraph `plan_execute` strategy, evidence-backed subgoals, bounded progress recovery, trajectory conversation packing. Frozen Config C browser suite 8/11. Sprint 3 and 3.1 result files are unchanged.
 - Sprint 3.1: browser-aware context packing, identity-based element refs, explicit fixture home snapshot, no silent download substitution, versioned graders `competence-v1-r4`. Sprint 3 5/11 JSON is unchanged.
 
 ## 0.3.0 — Sprint 3
