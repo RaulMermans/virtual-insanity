@@ -193,8 +193,8 @@ def test_stale_ref_after_navigation_requires_new_observe() -> None:
             session.call("click", {"ref": stale_ref}, timeout_seconds=8)
             raise AssertionError("stale ref must fail")
         except ToolError as exc:
-                assert exc.code in {"stale_element", "element_not_found"}
-                assert "observe" in str(exc).lower()
+            assert exc.code in {"stale_element", "element_not_found"}
+            assert "observe" in str(exc).lower()
     finally:
         session.close()
 

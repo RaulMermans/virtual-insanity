@@ -56,3 +56,14 @@ class GraphState(TypedDict, total=False):
     finish_disposition: str | None
     last_modality: str | None
     browser_enabled: bool
+    execution_strategy: str
+    mission_plan: dict[str, Any] | None
+    active_subgoal_id: str | None
+    proposed_subgoal_completion: list[str]
+    verified_subgoal_completion: list[str]
+    required_artifact_fields: list[str]
+    replan_count: int
+    plan_calls: int
+    action_fingerprints: list[str]
+    progress_recovery: bool
+    conversation_continuity: bool

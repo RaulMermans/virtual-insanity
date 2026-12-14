@@ -216,12 +216,28 @@ def _history_entry(item: dict[str, Any], *, keep_page: bool, max_chars: int) -> 
     return entry
 
 
+def _trajectory_entry(item: dict[str, Any], *, max_chars: int) -> dict[str, Any]:
+    """Validated action-result pair without live page element lists."""
+
+    entry = _history_entry(item, keep_page=False, max_chars=max_chars)
+    output = entry.get("output")
+    if isinstance(output, dict):
+        cleaned = {key: value for key, value in output.items() if key not in {"elements", "text"}}
+        if "title" in output or "location" in output:
+            cleaned["title"] = output.get("title")
+            cleaned["location"] = output.get("location")
+            cleaned["generation"] = output.get("generation")
+        entry["output"] = cleaned
+    return entry
+
+
 @dataclass
 class PackedContext:
     observations: list[dict[str, Any]]
     current_page: dict[str, Any] | None = None
     facts: list[dict[str, Any]] = field(default_factory=list)
     truncated: bool = False
+    trajectory: list[dict[str, Any]] = field(default_factory=list)
 
 
 def pack_model_context(
@@ -229,6 +245,7 @@ def pack_model_context(
     *,
     max_items: int = 6,
     max_chars: int = 4_000,
+    trajectory_pairs: bool = False,
 ) -> PackedContext:
     """Select history under a real serialized budget. Never drop current page state."""
 
@@ -316,11 +333,16 @@ def pack_model_context(
 
     if truncated and current_page is not None:
         current_page["truncated"] = True
+    pair_source = numbered[-max(max_items, 8) :]
+    pair_budget = min(400, max_chars // 4)
+    trajectory = [_trajectory_entry(item, max_chars=pair_budget) for item in pair_source]
+    history_out = trajectory if trajectory_pairs else history
     return PackedContext(
-        observations=history,
+        observations=history_out,
         current_page=current_page,
         facts=facts,
         truncated=truncated or len(blob()) > max_chars,
+        trajectory=trajectory,
     )
 
 

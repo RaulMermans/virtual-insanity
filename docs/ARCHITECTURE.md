@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 3.1)
+## Current (Sprint 3.2)
 
 ```mermaid
 flowchart TD
@@ -14,7 +14,9 @@ flowchart TD
     W --> E[Agent StateGraph]
     E --> E0[capability check]
     E0 --> E1[initialize]
-    E1 --> E2[reason]
+    E1 -->|plan_execute| P[plan]
+    P --> E2[reason]
+    E1 -->|react| E2[reason]
     E2 -->|tool| E3[authorize]
     E2 -->|finish| E6[verify]
     E2 -->|invalid| E7[recover]
@@ -23,13 +25,14 @@ flowchart TD
     E4 --> E5[observe]
     E5 --> E6
     E6 -->|continue| E2
+    E6 -->|no progress, bounded| P
     E6 -->|terminal| E8[finalize]
     E7 -->|retry| E2
     E7 -->|exhausted| E8
     E --> H[Local JSONL sink]
 ```
 
-Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Browser tools are listed only when the mission enables them and isolation is ready. The model proposes structured actions; it does not invoke tools.
+Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Default execution is ReAct. `plan_execute` is explicit (`VI_EXECUTION_STRATEGY` / `--execution-strategy`). Browser tools are listed only when the mission enables them and isolation is ready. The model proposes structured actions; it does not invoke tools. Plans cannot grant permissions or change budgets.
 
 ## Target
 
@@ -42,7 +45,9 @@ Programmatic + bounded fixture browser are implemented. Visual remains an identi
 | `core/contracts.py` | Pydantic I/O including verification and artifacts |
 | `core/state.py` | Graph TypedDict |
 | `core/graph.py` | Smoke graph and `run_mission` dispatch |
-| `core/agent.py` | Bounded agent `StateGraph` |
+| `core/agent.py` | Bounded agent `StateGraph` (optional `plan` node) |
+| `core/plan.py` | `MissionPlan` contract and structural subgoal checks |
+| `core/progress.py` | Generic stall / oscillation signals |
 | `core/verification.py` | Trusted oracles; never model self-score |
 | `core/context.py` | Bounded evidence-preserving model context |
 | `core/limits.py` | Monotonic deadlines from intake |

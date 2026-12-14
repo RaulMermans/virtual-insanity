@@ -83,3 +83,28 @@ def test_pack_keeps_current_browser_page_when_history_is_large() -> None:
     assert packed.facts
     assert any(fact.get("source_location") for fact in packed.facts)
     assert any("11" in str(fact.get("values")) for fact in packed.facts)
+
+
+def test_trajectory_pairs_omit_live_page_elements() -> None:
+    observations = [
+        {
+            "tool_id": "browser_click",
+            "ok": True,
+            "arguments": {"ref": "el-01-001"},
+            "output": {
+                "title": "Reports",
+                "location": "/reports.html",
+                "generation": 2,
+                "elements": [{"ref": "el-02-001", "name": "Open", "permit": "nav"}],
+                "values": ["INV-1"],
+            },
+        }
+    ]
+    packed = pack_model_context(observations, trajectory_pairs=True)
+    assert packed.current_page is not None
+    assert packed.current_page["elements"]
+    assert packed.observations
+    output = packed.observations[0].get("output") or {}
+    assert "elements" not in output
+    assert packed.observations[0]["arguments"]["ref"] == "el-01-001"
+    assert packed.trajectory

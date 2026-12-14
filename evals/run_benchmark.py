@@ -84,6 +84,14 @@ def main() -> int:
     )
     parser.add_argument("--working-state", action="store_true")
     parser.add_argument(
+        "--execution-strategy",
+        default="react",
+        choices=("react", "plan_execute"),
+        help="Explicit LangGraph strategy. Default react matches Sprint 3.1.",
+    )
+    parser.add_argument("--conversation-continuity", action="store_true")
+    parser.add_argument("--progress-recovery", action="store_true")
+    parser.add_argument(
         "--diagnostics-dir",
         type=Path,
         default=None,
@@ -94,6 +102,11 @@ def main() -> int:
     models = args.models or ["qwen3.5:4b"]
     if args.working_state:
         os.environ["VI_EXPERIMENTAL_WORKING_STATE"] = "true"
+    os.environ["VI_EXECUTION_STRATEGY"] = args.execution_strategy
+    os.environ["VI_EXPERIMENTAL_CONVERSATION_CONTINUITY"] = (
+        "true" if args.conversation_continuity else "false"
+    )
+    os.environ["VI_EXPERIMENTAL_PROGRESS_RECOVERY"] = "true" if args.progress_recovery else "false"
     cases: list[dict[str, object]] = []
     if args.suite in {"dev", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/dev.jsonl"))
@@ -125,6 +138,9 @@ def main() -> int:
             "timeout_seconds": args.timeout_seconds,
         },
         "working_state": bool(args.working_state),
+        "execution_strategy": args.execution_strategy,
+        "conversation_continuity": bool(args.conversation_continuity),
+        "progress_recovery": bool(args.progress_recovery),
         "sampling": {
             "temperature": 0.0,
             "seed": args.seed,
@@ -211,6 +227,7 @@ def main() -> int:
             grade = grade_task(result, dict(case), workspace_root=_workspace_root(result.run_id))
             error_code = None if result.error is None else result.error.code
             traj = trajectory_metrics(sink.events, result_error=error_code)
+            traj["repeated_actions"] = traj.get("stalled_repeats")
             if traj["valid_tool_argument_rate"] is not None:
                 arg_rates.append(float(traj["valid_tool_argument_rate"]))
             if traj["tool_execution_success_rate"] is not None:

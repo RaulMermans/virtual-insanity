@@ -8,7 +8,7 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools and opt-in fixture browser execution.
 
-**Current milestone — Sprint 3.1 (13 December 2026):** Fixture browser intelligence on the Sprint 3 Playwright path. Open-internet browsing, visual desktop control and sandboxed Python execution are not implemented. Sprint 3 recorded live competence remains **5/11**; Sprint 3.1 scores are versioned separately.
+**Current milestone — Sprint 3.2 (14 December 2026):** Optional mission planning inside LangGraph on the Sprint 3.1 browser path. Open-internet browsing, visual desktop control and sandboxed Python execution are not implemented. Sprint 3 recorded live competence remains **5/11**; Sprint 3.1 **6/11**; Sprint 3.2 Config C **8/11**. Scores are not merged.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 

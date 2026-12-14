@@ -48,9 +48,18 @@ from virtual_insanity.core.errors import (
 )
 from virtual_insanity.core.limits import bounded_timeout, deadline_monotonic, ensure_deadline
 from virtual_insanity.core.output import apply_output_contract
+from virtual_insanity.core.plan import (
+    MissionPlan,
+    parse_mission_plan,
+    prioritize_tool_ids,
+    ready_subgoal_ids,
+    structural_subgoal_complete,
+    validate_plan_capabilities,
+)
+from virtual_insanity.core.progress import MAX_REPLANS, detect_no_progress
 from virtual_insanity.core.state import GraphState
 from virtual_insanity.core.verification import verify_finish
-from virtual_insanity.core.working_state import derive_working_state
+from virtual_insanity.core.working_state import derive_working_state, mission_working_state
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
 from virtual_insanity.models.base import ModelProvider, ModelRequest
 from virtual_insanity.models.protocol import ActionProtocol, parse_protocol
@@ -69,6 +78,7 @@ from virtual_insanity.workspace import (
 )
 
 INIT_NODE = "initialize"
+PLAN_NODE = "plan"
 REASON_NODE = "reason"
 AUTHORIZE_NODE = "authorize"
 EXECUTE_NODE = "execute"
@@ -89,6 +99,7 @@ _BROWSER_RECOVERY = frozenset(
     }
 )
 Route = Literal[
+    "plan",
     "reason",
     "authorize",
     "execute",
@@ -159,6 +170,74 @@ def _provider_protocol(provider: ModelProvider) -> ActionProtocol:
 def _working_state_enabled(config: RunnableConfig) -> bool:
     configurable = config.get("configurable") or {}
     return bool(configurable.get("working_state"))
+
+
+def _execution_strategy(config: RunnableConfig) -> str:
+    configurable = config.get("configurable") or {}
+    raw = configurable.get("execution_strategy")
+    return raw if raw in {"react", "plan_execute"} else "react"
+
+
+def _conversation_continuity(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    return bool(configurable.get("conversation_continuity"))
+
+
+def _progress_recovery(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    return bool(configurable.get("progress_recovery"))
+
+
+def _plan_from_state(state: GraphState) -> MissionPlan | None:
+    raw = state.get("mission_plan")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return MissionPlan.model_validate(raw)
+    except Exception:
+        return None
+
+
+def _active_subgoal(state: GraphState) -> Any:
+    plan = _plan_from_state(state)
+    if plan is None:
+        return None
+    active_id = state.get("active_subgoal_id")
+    return next((item for item in plan.subgoals if item.id == active_id), None)
+
+
+def _sync_subgoals(
+    state: GraphState,
+    observations: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+) -> dict[str, Any]:
+    plan = _plan_from_state(state)
+    if plan is None:
+        return {}
+    verified = list(state.get("verified_subgoal_completion") or [])
+    for item in plan.subgoals:
+        if item.id in verified:
+            continue
+        if structural_subgoal_complete(item, observations=observations, artifacts=artifacts):
+            verified.append(item.id)
+    ready = ready_subgoal_ids(plan, set(verified))
+    return {
+        "verified_subgoal_completion": verified,
+        "active_subgoal_id": ready[0] if ready else None,
+    }
+
+
+def _should_replan(state: GraphState) -> bool:
+    if state.get("execution_strategy") != "plan_execute":
+        return False
+    if int(state.get("replan_count") or 0) >= MAX_REPLANS:
+        return False
+    code = state.get("last_error_class")
+    if code == "invalid_plan":
+        return True
+    if not state.get("progress_recovery"):
+        return False
+    return code in {"no_progress", "stalled_actions"}
 
 
 def _output_schema(config: RunnableConfig) -> OutputContract | None:
@@ -244,6 +323,8 @@ def _should_defer_finish(
     schema = _output_schema(config)
     if schema is not None and schema.artifact_fields and not list(state.get("artifacts") or []):
         return int(counts.get("missing_evidence", 0)) < 2
+    if list(state.get("required_artifact_fields") or []) and not list(state.get("artifacts") or []):
+        return int(counts.get("missing_evidence", 0)) < 2
     if state.get("browser_enabled") and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("browser_")
         for item in (state.get("observations") or [])
@@ -323,6 +404,7 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         capabilities.append("workspace_write")
     if ExecutionMode.BROWSER in _enabled_modalities(config):
         capabilities.append("browser")
+    schema = _output_schema(config)
     _emit(
         config,
         run_id=run_id,
@@ -366,7 +448,169 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "last_modality": None,
         "finish_disposition": None,
         "observations": _initial_observations(config),
+        "execution_strategy": _execution_strategy(config),
+        "mission_plan": None,
+        "active_subgoal_id": None,
+        "proposed_subgoal_completion": [],
+        "verified_subgoal_completion": [],
+        "required_artifact_fields": list(schema.artifact_fields if schema is not None else []),
+        "replan_count": 0,
+        "plan_calls": 0,
+        "action_fingerprints": [],
+        "progress_recovery": _progress_recovery(config),
+        "conversation_continuity": _conversation_continuity(config),
     }
+
+
+def after_initialize(state: GraphState) -> Route:
+    if state.get("error"):
+        return "finalize"
+    if state.get("execution_strategy") == "plan_execute" and not state.get("mission_plan"):
+        return "plan"
+    return "reason"
+
+
+def plan(state: GraphState, config: RunnableConfig) -> GraphState:
+    run_id = state["run_id"]
+    try:
+        remaining = ensure_deadline(float(state["deadline_monotonic"]))
+        if int(state.get("model_calls", 0)) >= int(state["max_model_calls"]):
+            raise BudgetExceededError("model-call budget exhausted")
+        if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
+            raise BudgetExceededError("step budget exhausted")
+        replan_count = int(state.get("replan_count") or 0)
+        if state.get("mission_plan") or int(state.get("plan_calls") or 0) > 0:
+            if replan_count >= MAX_REPLANS:
+                return _fail(
+                    state,
+                    "recovery_exhausted",
+                    "replan budget exhausted",
+                )
+            replan_count += 1
+        remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.MODEL_STARTED,
+            status="started",
+            node_id=PLAN_NODE,
+            provider=state.get("provider_name"),
+            model_id=state.get("model_id"),
+        )
+        provider = _provider(config)
+        timeout = bounded_timeout(remaining, float(state["deadline_monotonic"]))
+        role: Literal["act", "plan", "replan"] = (
+            "replan" if state.get("mission_plan") or replan_count else "plan"
+        )
+        completion = provider.complete(
+            ModelRequest(
+                run_id=run_id,
+                objective=state["objective"],
+                timeout_seconds=timeout,
+                tool_ids=[],
+                tools=[],
+                max_output_tokens=min(1024, remaining_tokens),
+                remaining_tokens=remaining_tokens,
+                remaining_steps=max(
+                    0, int(state["max_steps"]) - int(state.get("steps_executed", 0))
+                ),
+                remaining_tool_calls=max(
+                    0, int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
+                ),
+                capabilities=_capability_payload(config),
+                prompt_role=role,
+                mission_plan=state.get("mission_plan")
+                if isinstance(state.get("mission_plan"), dict)
+                else None,
+                last_error_class=state.get("last_error_class"),
+                last_error_detail=state.get("last_error_detail"),
+            )
+        )
+        used_tokens = int(state.get("tokens_used", 0))
+        usage_known = bool(state.get("tokens_usage_known", True))
+        if completion.usage_known and completion.prompt_tokens is not None:
+            used_tokens = completion.prompt_tokens + int(completion.completion_tokens or 0)
+        elif not completion.usage_known:
+            usage_known = False
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.MODEL_COMPLETED,
+            status="completed",
+            node_id=PLAN_NODE,
+            provider=completion.provider,
+            model_id=completion.model_id,
+        )
+        if completion.kind != "plan" or not completion.plan:
+            raise InvalidModelResponseError("planner did not return a mission plan")
+        parsed = parse_mission_plan(completion.plan)
+        enabled = {item.value for item in _enabled_modalities(config)}
+        validate_plan_capabilities(parsed, enabled)
+        ready = ready_subgoal_ids(parsed, set())
+        return {
+            "mission_plan": parsed.model_dump(),
+            "active_subgoal_id": ready[0] if ready else None,
+            "verified_subgoal_completion": [],
+            "proposed_subgoal_completion": [],
+            "plan_calls": int(state.get("plan_calls") or 0) + 1,
+            "replan_count": replan_count,
+            "model_calls": int(state.get("model_calls", 0)) + 1,
+            "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "tokens_used": used_tokens,
+            "tokens_usage_known": usage_known,
+            "status": "planned",
+            "continue_loop": True,
+            "error": None,
+            "last_error_class": None,
+            "last_error_detail": None,
+        }
+    except ProviderError as exc:
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.MODEL_FAILED,
+            status="failed",
+            node_id=PLAN_NODE,
+            error_class=type(exc).__name__,
+        )
+        return {
+            "plan_calls": int(state.get("plan_calls") or 0) + 1,
+            "model_calls": int(state.get("model_calls", 0)) + 1,
+            "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "last_error_class": "invalid_plan",
+            "last_error_detail": str(exc),
+            "status": "invalid_plan",
+            "continue_loop": True,
+        }
+    except InvalidModelResponseError as exc:
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.MODEL_FAILED,
+            status="failed",
+            node_id=PLAN_NODE,
+            error_class=type(exc).__name__,
+        )
+        return {
+            "plan_calls": int(state.get("plan_calls") or 0) + 1,
+            "replan_count": int(state.get("replan_count") or 0),
+            "model_calls": int(state.get("model_calls", 0)) + 1,
+            "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "last_error_class": "invalid_plan",
+            "last_error_detail": str(exc),
+            "status": "invalid_plan",
+            "continue_loop": True,
+        }
+    except BudgetExceededError as exc:
+        return _fail(state, exc.code, str(exc))
+
+
+def after_plan(state: GraphState) -> Route:
+    if state.get("error"):
+        return "finalize"
+    if state.get("mission_plan"):
+        return "reason"
+    return "recover"
 
 
 def _initial_observations(config: RunnableConfig) -> list[dict[str, Any]]:
@@ -392,8 +636,15 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             raise BudgetExceededError("step budget exhausted")
         remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
         visible = _visible_tools(state, config)
-        packed = pack_model_context(list(state.get("observations") or []))
+        packed = pack_model_context(
+            list(state.get("observations") or []),
+            trajectory_pairs=_conversation_continuity(config),
+        )
         compact = packed.observations
+        plan_obj = _plan_from_state(state)
+        active = _active_subgoal(state)
+        ordered_ids = prioritize_tool_ids(sorted(visible), active)
+        visible = {tool_id: visible[tool_id] for tool_id in ordered_ids if tool_id in visible}
         _emit(
             config,
             run_id=run_id,
@@ -420,9 +671,25 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         protocol = _provider_protocol(provider)
         remaining_steps = int(state["max_steps"]) - int(state.get("steps_executed", 0))
         remaining_tools = int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
-        schema = _output_schema(config)
         working = None
-        if _working_state_enabled(config):
+        schema = _output_schema(config)
+        required_fields = list(state.get("required_artifact_fields") or [])
+        if _execution_strategy(config) == "plan_execute":
+            working = mission_working_state(
+                list(state.get("observations") or []),
+                remaining_steps=remaining_steps,
+                remaining_tool_calls=remaining_tools,
+                current_page=packed.current_page,
+                facts=packed.facts,
+                plan=plan_obj,
+                active_subgoal_id=state.get("active_subgoal_id"),
+                proposed_complete=list(state.get("proposed_subgoal_completion") or []),
+                verified_complete=list(state.get("verified_subgoal_completion") or []),
+                artifacts=list(state.get("artifacts") or []),
+                required_artifact_fields=required_fields,
+                valid_refs=[],
+            )
+        elif _working_state_enabled(config):
             working = derive_working_state(
                 list(state.get("observations") or []),
                 remaining_steps=remaining_steps,
@@ -434,7 +701,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 run_id=run_id,
                 objective=state["objective"],
                 timeout_seconds=timeout,
-                tool_ids=sorted(visible),
+                tool_ids=list(visible),
                 tools=tool_cards(visible, protocol=protocol.value),
                 observations=compact,
                 last_error_class=state.get("last_error_class"),
@@ -448,6 +715,17 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 capabilities=_capability_payload(config),
                 current_page=packed.current_page,
                 retained_facts=packed.facts,
+                mission_plan=plan_obj.model_dump() if plan_obj is not None else None,
+                active_subgoal=(
+                    {
+                        "id": active.id,
+                        "description": active.description,
+                        "expected_evidence": active.expected_evidence,
+                        "completion_condition": active.completion_condition,
+                    }
+                    if active is not None
+                    else None
+                ),
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
@@ -823,19 +1101,40 @@ def observe(state: GraphState, config: RunnableConfig) -> GraphState:
         else None,
     )
     failed = observation.get("ok") is False
-    return {
+    artifacts = list(state.get("artifacts") or [])
+    updates = _sync_subgoals(state, history, artifacts)
+    stall = None
+    if _progress_recovery(config) and not failed:
+        stall = detect_no_progress(
+            history,
+            artifacts=artifacts,
+            required_artifact=bool(state.get("required_artifact_fields")),
+            last_error_class=state.get("last_error_class"),
+        )
+    payload: GraphState = {
         "observations": history,
-        "status": "observed",
+        "status": "no_progress" if stall else "observed",
         "continue_loop": True,
-        "last_error_class": str(observation.get("error_class")) if failed else None,
-        "last_error_detail": str(observation.get("error")) if failed else None,
+        "last_error_class": stall
+        if stall
+        else (str(observation.get("error_class")) if failed else None),
+        "last_error_detail": (
+            "no new evidence from recent actions"
+            if stall
+            else (str(observation.get("error")) if failed else None)
+        ),
         "execution_complete": True,
     }
+    if "verified_subgoal_completion" in updates:
+        payload["verified_subgoal_completion"] = updates["verified_subgoal_completion"]
+    if "active_subgoal_id" in updates:
+        payload["active_subgoal_id"] = updates["active_subgoal_id"]
+    return payload
 
 
 def after_observe(state: GraphState) -> Route:
     observation = state.get("last_observation") or {}
-    if observation.get("ok") is False:
+    if observation.get("ok") is False or state.get("last_error_class") == "no_progress":
         return "recover"
     return "verify"
 
@@ -927,9 +1226,11 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
 
 
 def after_verify(state: GraphState) -> Route:
-    if state.get("continue_loop"):
-        return "reason"
-    return "finalize"
+    if not state.get("continue_loop"):
+        return "finalize"
+    if _should_replan(state):
+        return "plan"
+    return "reason"
 
 
 def recover(state: GraphState, config: RunnableConfig) -> GraphState:
@@ -948,6 +1249,16 @@ def recover(state: GraphState, config: RunnableConfig) -> GraphState:
         failure_class=canonical_error_class(code),
     )
     limit = BROWSER_RECOVERY_ATTEMPTS if code in _BROWSER_RECOVERY else MAX_RECOVERY_ATTEMPTS
+    if code == "invalid_plan" and attempt > limit:
+        # Planning is optional; execute with the existing ReAct path.
+        return {
+            "recovery_counts": counts,
+            "continue_loop": True,
+            "status": "recovering",
+            "authorized": False,
+            "last_error_class": None,
+            "last_error_detail": None,
+        }
     if attempt > limit:
         return {
             "recovery_counts": counts,
@@ -967,9 +1278,11 @@ def recover(state: GraphState, config: RunnableConfig) -> GraphState:
 
 
 def after_recover(state: GraphState) -> Route:
-    if state.get("continue_loop"):
-        return "reason"
-    return "finalize"
+    if not state.get("continue_loop"):
+        return "finalize"
+    if _should_replan(state):
+        return "plan"
+    return "reason"
 
 
 def finalize(state: GraphState, config: RunnableConfig) -> GraphState:
@@ -992,6 +1305,7 @@ def finalize(state: GraphState, config: RunnableConfig) -> GraphState:
 def build_agent_graph() -> StateGraph[GraphState]:
     graph: StateGraph[GraphState] = StateGraph(GraphState)
     graph.add_node(INIT_NODE, initialize)
+    graph.add_node(PLAN_NODE, plan)
     graph.add_node(REASON_NODE, reason)
     graph.add_node(AUTHORIZE_NODE, authorize)
     graph.add_node(EXECUTE_NODE, execute)
@@ -1000,7 +1314,16 @@ def build_agent_graph() -> StateGraph[GraphState]:
     graph.add_node(RECOVER_NODE, recover)
     graph.add_node(FINALIZE_NODE, finalize)
     graph.add_edge(START, INIT_NODE)
-    graph.add_edge(INIT_NODE, REASON_NODE)
+    graph.add_conditional_edges(
+        INIT_NODE,
+        after_initialize,
+        {"plan": PLAN_NODE, "reason": REASON_NODE, "finalize": FINALIZE_NODE},
+    )
+    graph.add_conditional_edges(
+        PLAN_NODE,
+        after_plan,
+        {"reason": REASON_NODE, "recover": RECOVER_NODE, "finalize": FINALIZE_NODE},
+    )
     graph.add_conditional_edges(
         REASON_NODE,
         after_reason,
@@ -1025,12 +1348,12 @@ def build_agent_graph() -> StateGraph[GraphState]:
     graph.add_conditional_edges(
         VERIFY_NODE,
         after_verify,
-        {"reason": REASON_NODE, "finalize": FINALIZE_NODE},
+        {"plan": PLAN_NODE, "reason": REASON_NODE, "finalize": FINALIZE_NODE},
     )
     graph.add_conditional_edges(
         RECOVER_NODE,
         after_recover,
-        {"reason": REASON_NODE, "finalize": FINALIZE_NODE},
+        {"plan": PLAN_NODE, "reason": REASON_NODE, "finalize": FINALIZE_NODE},
     )
     graph.add_edge(FINALIZE_NODE, END)
     return graph
@@ -1267,6 +1590,9 @@ def run_agent_mission(
                         "acceptance": request.acceptance,
                         "grader_id": request.grader_id,
                         "working_state": settings.experimental_working_state,
+                        "execution_strategy": settings.execution_strategy,
+                        "conversation_continuity": settings.experimental_conversation_continuity,
+                        "progress_recovery": settings.experimental_progress_recovery,
                         "output_schema": request.output_schema,
                         "capabilities": manifest,
                         "vi_browser_session": browser,

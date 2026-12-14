@@ -54,4 +54,9 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
             else (1.0 if recovery_attempts and completed else (0.0 if recovery_attempts else None))
         ),
         "recovery_exhausted": result_error == "recovery_exhausted",
+        "plan_calls": sum(
+            1
+            for event in events
+            if event.event_type is EventType.MODEL_STARTED and event.node_id == "plan"
+        ),
     }

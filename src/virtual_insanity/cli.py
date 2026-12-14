@@ -335,6 +335,13 @@ def run(
             help="Synthetic fixture directory required when --enable-browser is set",
         ),
     ] = None,
+    execution_strategy: Annotated[
+        str | None,
+        typer.Option(
+            "--execution-strategy",
+            help="react (default) or plan_execute. Never selected automatically.",
+        ),
+    ] = None,
 ) -> None:
     """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
@@ -369,6 +376,9 @@ def run(
             updates["model_id"] = model
         if protocol:
             updates["action_protocol"] = protocol
+        if execution_strategy:
+            updates["execution_strategy"] = execution_strategy
+            os.environ["VI_EXECUTION_STRATEGY"] = execution_strategy
         if updates:
             settings = settings.model_copy(update=updates)
         if provider_name is None and settings.model_provider is None:

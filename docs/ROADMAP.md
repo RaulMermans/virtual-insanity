@@ -45,7 +45,13 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Improve fixture browser competence without expanding execution authority.
 **Dependencies:** Sprint 3 recorded 5/11 suite.
-**Status:** This sprint. Do not start Sprint 4.
+**Status:** Complete (frozen 6/11). Do not start Sprint 4 from that score.
+
+## Sprint 3.2 — Mission Planning and Execution
+
+**Objective:** Explicit plan-and-execute inside LangGraph; evidence-backed subgoals; progress-aware recovery.
+**Dependencies:** Sprint 3.1 frozen 6/11.
+**Status:** This sprint. Frozen Config C 8/11; hybrids still fail. Do not start Sprint 4.
 
 ## Sprint 4 — GAIA Evaluation and Hugging Face Release
 
