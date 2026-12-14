@@ -242,12 +242,36 @@ def run_doctor_checks() -> list[DoctorCheck]:
         )
     )
     provider_name = configured_provider()
+    from virtual_insanity.research.gateway import search_provider_status
+    from virtual_insanity.tools.audio import audio_status
+    from virtual_insanity.tools.vision import vision_status
+
+    search = search_provider_status()
     checks.append(
         DoctorCheck(
             "research_provider",
             provider_name in {"wikipedia", "mediawiki", "brave"},
             False,
-            f"provider={provider_name}; tools remain off until --enable-research",
+            f"provider={provider_name} availability={search.get('availability')} "
+            f"brave_key={search.get('brave_key')}; tools remain off until --enable-research",
+        )
+    )
+    vision = vision_status()
+    checks.append(
+        DoctorCheck(
+            "vision_model",
+            bool(vision.get("ready")),
+            False,
+            str(vision.get("model_id") or vision.get("reason")),
+        )
+    )
+    audio = audio_status()
+    checks.append(
+        DoctorCheck(
+            "audio_engine",
+            bool(audio.get("ready")),
+            False,
+            str(audio.get("engine") or audio.get("reason")),
         )
     )
     checks.append(

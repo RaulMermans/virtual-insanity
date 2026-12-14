@@ -6,6 +6,7 @@ import html
 import os
 import re
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote, urlencode, urlparse
@@ -13,12 +14,14 @@ from urllib.parse import quote, urlencode, urlparse
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.core.errors import ToolError
+from virtual_insanity.research.contamination import reject_contaminated_url, url_is_contaminated
 from virtual_insanity.research.http import readable_text, retrieve, retrieve_json
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.workspace import ingest_download
 
 RESEARCH_TOOL_IDS = frozenset({"web_search", "web_fetch", "web_download"})
-MAX_REQUESTS = 12
+MAX_TOOL_CALLS = 12
+MAX_HTTP_REQUESTS = 24
 MAX_FETCH_CHARS = 4_000
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 BRAVE_API = "https://api.search.brave.com/res/v1/web/search"
@@ -34,18 +37,33 @@ _SUFFIX_TYPES = {
 
 
 class ResearchBudget:
-    def __init__(self, max_requests: int = MAX_REQUESTS) -> None:
+    def __init__(
+        self,
+        max_requests: int = MAX_TOOL_CALLS,
+        max_http_requests: int = MAX_HTTP_REQUESTS,
+    ) -> None:
         self.max_requests = max_requests
+        self.max_http_requests = max_http_requests
         self.used = 0
+        self.http_used = 0
         self._lock = threading.Lock()
 
     def consume(self) -> None:
         with self._lock:
             if self.used >= self.max_requests:
                 raise ToolError(
-                    "research request budget exhausted", code="research_budget_exceeded"
+                    "research tool-call budget exhausted", code="research_budget_exceeded"
                 )
             self.used += 1
+
+    def consume_http(self) -> None:
+        with self._lock:
+            if self.http_used >= self.max_http_requests:
+                raise ToolError(
+                    "research HTTP request budget exhausted",
+                    code="research_budget_exceeded",
+                )
+            self.http_used += 1
 
 
 def _budget(context: ToolContext | None) -> ResearchBudget:
@@ -55,8 +73,40 @@ def _budget(context: ToolContext | None) -> ResearchBudget:
     return budget
 
 
+def _on_request(context: ToolContext | None) -> Callable[[], None]:
+    budget = _budget(context)
+
+    def hook() -> None:
+        budget.consume_http()
+
+    return hook
+
+
 def configured_provider() -> str:
     return (os.environ.get("VI_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+
+
+def brave_key_present() -> bool:
+    token = os.environ.get("VI_SEARCH_API_KEY") or os.environ.get("BRAVE_API_KEY")
+    return bool(token and token.strip())
+
+
+def search_provider_status() -> dict[str, object]:
+    provider = configured_provider()
+    brave = brave_key_present()
+    if provider == "brave" and not brave:
+        availability = "BLOCKED"
+    elif provider == "brave":
+        availability = "ready"
+    else:
+        availability = "ready"
+    return {
+        "provider": provider,
+        "brave_key": "present" if brave else "absent",
+        "availability": availability,
+        "max_tool_calls": MAX_TOOL_CALLS,
+        "max_http_requests": MAX_HTTP_REQUESTS,
+    }
 
 
 class SearchInput(BaseModel):
@@ -81,6 +131,7 @@ class SearchOutput(BaseModel):
     results: list[SearchHit]
     untrusted: Literal[True] = True
     note: str = "snippets are discovery evidence, not verified source content"
+    filtered: int = 0
 
 
 class FetchInput(BaseModel):
@@ -129,7 +180,9 @@ def _clean(value: str, limit: int = 320) -> str:
     return text[:limit]
 
 
-def _wikipedia_search(query: str, max_results: int, timeout: float) -> list[SearchHit]:
+def _wikipedia_search(
+    query: str, max_results: int, timeout: float, on_request: Callable[[], None]
+) -> list[SearchHit]:
     params = urlencode(
         {
             "action": "query",
@@ -141,7 +194,11 @@ def _wikipedia_search(query: str, max_results: int, timeout: float) -> list[Sear
             "utf8": "1",
         }
     )
-    payload = retrieve_json(f"{WIKIPEDIA_API}?{params}", timeout_seconds=timeout)
+    payload = retrieve_json(
+        f"{WIKIPEDIA_API}?{params}",
+        timeout_seconds=timeout,
+        on_request=on_request,
+    )
     hits: list[SearchHit] = []
     query_block = payload.get("query") if isinstance(payload, dict) else None
     rows = query_block.get("search") if isinstance(query_block, dict) else None
@@ -167,11 +224,13 @@ def _wikipedia_search(query: str, max_results: int, timeout: float) -> list[Sear
     return hits
 
 
-def _brave_search(query: str, max_results: int, timeout: float) -> list[SearchHit]:
+def _brave_search(
+    query: str, max_results: int, timeout: float, on_request: Callable[[], None]
+) -> list[SearchHit]:
     token = os.environ.get("VI_SEARCH_API_KEY") or os.environ.get("BRAVE_API_KEY")
     if not token:
         raise ToolError(
-            "brave search requires VI_SEARCH_API_KEY (unset; wikipedia remains the default)",
+            "brave search is BLOCKED; VI_SEARCH_API_KEY is unset",
             code="search_unconfigured",
         )
     url = f"{BRAVE_API}?{urlencode({'q': query, 'count': max_results})}"
@@ -179,6 +238,8 @@ def _brave_search(query: str, max_results: int, timeout: float) -> list[SearchHi
         url,
         timeout_seconds=timeout,
         headers={"X-Subscription-Token": token, "Accept": "application/json"},
+        allow_redirects=False,
+        on_request=on_request,
     )
     web = payload.get("web") if isinstance(payload, dict) else None
     rows = web.get("results") if isinstance(web, dict) else None
@@ -204,30 +265,56 @@ def _brave_search(query: str, max_results: int, timeout: float) -> list[SearchHi
     return hits
 
 
-def search_web(query: str, *, max_results: int, timeout_seconds: float) -> SearchOutput:
+def search_web(
+    query: str,
+    *,
+    max_results: int,
+    timeout_seconds: float,
+    on_request: Callable[[], None] | None = None,
+) -> SearchOutput:
     provider = configured_provider()
+    hook = on_request or (lambda: None)
     if provider == "brave":
-        hits = _brave_search(query, max_results, timeout_seconds)
+        hits = _brave_search(query, max_results, timeout_seconds, hook)
     elif provider in {"wikipedia", "mediawiki"}:
-        hits = _wikipedia_search(query, max_results, timeout_seconds)
+        hits = _wikipedia_search(query, max_results, timeout_seconds, hook)
     else:
         raise ToolError(
             f"unknown search provider {provider!r}; use wikipedia or brave",
             code="search_unconfigured",
         )
-    return SearchOutput(provider=provider, query=query, results=hits)
+    kept: list[SearchHit] = []
+    filtered = 0
+    for hit in hits:
+        if url_is_contaminated(hit.url):
+            filtered += 1
+            continue
+        kept.append(hit)
+    return SearchOutput(provider=provider, query=query, results=kept, filtered=filtered)
 
 
 def search_handler(payload: BaseModel, context: ToolContext | None = None) -> dict[str, Any]:
     data = SearchInput.model_validate(payload.model_dump())
-    _budget(context).consume()
-    return search_web(data.query, max_results=data.max_results, timeout_seconds=12).model_dump()
+    budget = _budget(context)
+    budget.consume()
+    return search_web(
+        data.query,
+        max_results=data.max_results,
+        timeout_seconds=12,
+        on_request=budget.consume_http,
+    ).model_dump()
 
 
 def fetch_handler(payload: BaseModel, context: ToolContext | None = None) -> dict[str, Any]:
     data = FetchInput.model_validate(payload.model_dump())
     _budget(context).consume()
-    retrieved = retrieve(data.url, timeout_seconds=15)
+    reject_contaminated_url(data.url)
+    retrieved = retrieve(
+        data.url,
+        timeout_seconds=15,
+        require_complete=True,
+        on_request=_on_request(context),
+    )
     mime = retrieved.content_type.split(";")[0].strip().lower()
     if mime == "application/pdf" or retrieved.body.startswith(b"%PDF"):
         raise ToolError("use web_download for pdf documents", code="download_rejected")
@@ -266,7 +353,17 @@ def download_handler(payload: BaseModel, context: ToolContext | None = None) -> 
     _budget(context).consume()
     if context is None or context.workspace is None:
         raise ToolError("workspace is required", code="workspace_error")
-    retrieved = retrieve(data.url, timeout_seconds=20)
+    if context.workspace.closed or context.workspace.cancel_event.is_set():
+        raise ToolError("mission has terminated", code="operation_cancelled")
+    reject_contaminated_url(data.url)
+    retrieved = retrieve(
+        data.url,
+        timeout_seconds=20,
+        require_complete=True,
+        on_request=_on_request(context),
+    )
+    if context.workspace.cancel_event.is_set() or context.workspace.closed:
+        raise ToolError("mission has terminated", code="operation_cancelled")
     name = _filename_for(retrieved.final_url, data.filename, retrieved.content_type)
     suffix = Path(name).suffix.lower()
     if suffix not in _SUFFIX_TYPES:

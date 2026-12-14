@@ -26,6 +26,12 @@ FILE_EVIDENCE_TOOLS = frozenset(
         "web_search",
         "web_fetch",
         "web_download",
+        "excel_inspect",
+        "excel_read",
+        "excel_query",
+        "python_inspect",
+        "image_ask",
+        "audio_transcribe",
     }
 )
 BROWSER_TOOLS = frozenset(
@@ -39,7 +45,18 @@ BROWSER_TOOLS = frozenset(
     }
 )
 PROGRAMMATIC_ANALYSIS_TOOLS = frozenset(
-    {"csv_query", "csv_inspect", "pdf_extract", "file_read", "json_query", "calculator"}
+    {
+        "csv_query",
+        "csv_inspect",
+        "pdf_extract",
+        "file_read",
+        "json_query",
+        "calculator",
+        "excel_inspect",
+        "excel_read",
+        "excel_query",
+        "python_inspect",
+    }
 )
 FINANCIAL_FIELDS = (
     "total_revenue_2023",

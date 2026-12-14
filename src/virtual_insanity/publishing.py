@@ -26,6 +26,8 @@ def release_excludes() -> tuple[str, ...]:
 
 
 def stage_from_git(dest: Path, *, repo: Path) -> Path:
+    if dest.exists() and any(dest.iterdir()):
+        raise ConfigurationError("staging directory is not empty")
     dest.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
         ["git", "-C", str(repo), "archive", "--format=tar", "HEAD"],
@@ -47,3 +49,16 @@ def stage_from_git(dest: Path, *, repo: Path) -> Path:
         if target.exists():
             raise ConfigurationError(f"staged tree still contains {relative}")
     return dest
+
+
+def stage_space_package(dest: Path, *, repo: Path) -> Path:
+    """Space layout: README.md and app.py at package root. Does not upload."""
+
+    staged = stage_from_git(dest, repo=repo)
+    space_readme = staged / "spaces" / "README.md"
+    space_app = staged / "spaces" / "app.py"
+    if not space_readme.is_file() or not space_app.is_file():
+        raise ConfigurationError("Space shell missing from git archive")
+    (staged / "README.md").write_bytes(space_readme.read_bytes())
+    (staged / "app.py").write_bytes(space_app.read_bytes())
+    return staged

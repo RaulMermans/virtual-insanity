@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 4)
+## Current (Sprint 4.1)
 
 ```mermaid
 flowchart TD
@@ -87,7 +87,9 @@ Sprint 2 tools: `workspace_list`, `file_read`, `pdf_extract`, `csv_inspect`, `cs
 
 Sprint 3 browser tools (mission-enabled): `browser_navigate`, `browser_observe`, `browser_click`, `browser_extract`, `browser_back`, `browser_download`.
 
-Sprint 4 research tools (mission-enabled): `web_search`, `web_fetch`, `web_download`. Search defaults to the Wikipedia MediaWiki API. Brave requires `VI_SEARCH_API_KEY`. Retrieval pins the resolved public IP and revalidates redirects.
+Sprint 4 research tools (mission-enabled): `web_search`, `web_fetch`, `web_download`. Search defaults to the Wikipedia MediaWiki API. Brave requires `VI_SEARCH_API_KEY`. Retrieval pins the resolved public IP, rejects credentialed and POST redirects, and counts HTTP hops separately from tool calls.
+
+Sprint 4.1 attachment tools (workspace-gated): `excel_inspect`, `excel_read`, `excel_query`, `python_inspect`, `image_ask`, `audio_transcribe`. Specialized models only return observations. `python_execute` stays blocked.
 
 `python_execute` is **not** registered.
 

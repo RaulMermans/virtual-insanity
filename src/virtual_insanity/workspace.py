@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
 import stat
 import threading
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,7 +18,7 @@ from typing import Any
 from virtual_insanity.core.contracts import RUN_ID_PATTERN
 from virtual_insanity.core.errors import WorkspaceError
 
-ALLOWED_SUFFIXES = {".txt", ".csv", ".json", ".pdf", ".md"}
+ALLOWED_SUFFIXES = {".txt", ".csv", ".json", ".pdf", ".md", ".png", ".mp3", ".py", ".xlsx"}
 DOWNLOAD_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONTENT_TYPES = {
     ".txt": "text/plain",
@@ -23,7 +26,25 @@ CONTENT_TYPES = {
     ".csv": "text/csv",
     ".json": "application/json",
     ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".mp3": "audio/mpeg",
+    ".py": "text/x-python",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
+FORMAT_LIMITS = {
+    ".txt": 2_000_000,
+    ".md": 2_000_000,
+    ".csv": 2_000_000,
+    ".json": 2_000_000,
+    ".pdf": 2_000_000,
+    ".png": 4_000_000,
+    ".mp3": 20_000_000,
+    ".py": 512_000,
+    ".xlsx": 8_000_000,
+}
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+MAX_ZIP_ENTRIES = 200
+MAX_ZIP_UNCOMPRESSED = 40_000_000
 DIR_MODE = 0o700
 INPUT_FILE_MODE = 0o400
 OUTPUT_FILE_MODE = 0o600
@@ -33,8 +54,8 @@ NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 @dataclass(frozen=True)
 class WorkspaceLimits:
     max_file_count: int = 32
-    max_file_bytes: int = 2_000_000
-    max_workspace_bytes: int = 8_000_000
+    max_file_bytes: int = 20_000_000
+    max_workspace_bytes: int = 32_000_000
     max_artifact_count: int = 8
     max_output_bytes: int = 1_000_000
 
@@ -58,6 +79,7 @@ class Workspace:
     files: dict[str, FileRecord] = field(default_factory=dict)
     _counter: int = 0
     closed: bool = False
+    cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
@@ -157,6 +179,81 @@ def workspace_from_snapshot(payload: dict[str, Any]) -> Workspace:
 def close_workspace(workspace: Workspace) -> None:
     with workspace._lock:
         workspace.closed = True
+        workspace.cancel_event.set()
+        marker = workspace.meta_dir / "closed"
+        if not marker.exists() and not marker.is_symlink():
+            with contextlib.suppress(WorkspaceError):
+                _write_new_file(marker, b"closed\n", mode=OUTPUT_FILE_MODE)
+
+
+def writers_blocked(workspace: Workspace) -> bool:
+    if workspace.closed or workspace.cancel_event.is_set():
+        return True
+    marker = workspace.meta_dir / "closed"
+    return marker.is_file()
+
+
+def format_byte_limit(suffix: str, limits: WorkspaceLimits) -> int:
+    per_format = FORMAT_LIMITS.get(suffix)
+    if per_format is None:
+        raise WorkspaceError("unsupported file type", code="workspace_path_rejected")
+    return min(per_format, limits.max_file_bytes)
+
+
+def validate_payload(suffix: str, data: bytes) -> None:
+    if suffix == ".png":
+        if not data.startswith(PNG_MAGIC):
+            raise WorkspaceError("png magic is missing", code="workspace_path_rejected")
+        return
+    if suffix == ".mp3":
+        if data.startswith(b"ID3"):
+            return
+        if len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0:
+            return
+        raise WorkspaceError("mp3 header is missing", code="workspace_path_rejected")
+    if suffix == ".py":
+        if b"\x00" in data:
+            raise WorkspaceError(
+                "python source contains null bytes", code="workspace_path_rejected"
+            )
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise WorkspaceError(
+                "python source is not utf-8", code="workspace_path_rejected"
+            ) from exc
+        return
+    if suffix == ".xlsx":
+        _validate_xlsx(data)
+        return
+    if suffix == ".pdf" and not data.startswith(b"%PDF"):
+        raise WorkspaceError("download content type rejected", code="workspace_path_rejected")
+
+
+def _validate_xlsx(data: bytes) -> None:
+    if not data.startswith(b"PK"):
+        raise WorkspaceError("xlsx is not a zip container", code="workspace_path_rejected")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise WorkspaceError("xlsx zip is invalid", code="workspace_path_rejected") from exc
+    names = archive.namelist()
+    if len(names) > MAX_ZIP_ENTRIES:
+        raise WorkspaceError("xlsx has too many entries", code="workspace_limit")
+    uncompressed = 0
+    for info in archive.infolist():
+        if info.file_size < 0 or info.compress_size < 0:
+            raise WorkspaceError("xlsx zip is invalid", code="workspace_path_rejected")
+        uncompressed += info.file_size
+        if uncompressed > MAX_ZIP_UNCOMPRESSED:
+            raise WorkspaceError("xlsx uncompressed size exceeds limit", code="workspace_limit")
+        if ".." in Path(info.filename).parts:
+            raise WorkspaceError("xlsx zip path rejected", code="workspace_path_rejected")
+    required = {"[Content_Types].xml", "xl/workbook.xml"}
+    if not required.issubset(set(names)):
+        raise WorkspaceError(
+            "xlsx workbook structure is incomplete", code="workspace_path_rejected"
+        )
 
 
 def _lstat(path: Path) -> os.stat_result:
@@ -323,7 +420,8 @@ def ingest_input(workspace: Workspace, source: Path) -> FileRecord:
     suffix = source.suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise WorkspaceError("unsupported file type", code="workspace_path_rejected")
-    data = read_regular_file(source, max_bytes=workspace.limits.max_file_bytes)
+    data = read_regular_file(source, max_bytes=format_byte_limit(suffix, workspace.limits))
+    validate_payload(suffix, data)
     if workspace.total_bytes() + len(data) > workspace.limits.max_workspace_bytes:
         raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
     workspace._counter += 1
@@ -352,7 +450,7 @@ def ingest_download(
     content_type: str,
 ) -> FileRecord:
     with workspace._lock:
-        if workspace.closed:
+        if writers_blocked(workspace):
             raise WorkspaceError("mission has terminated", code="workspace_path_rejected")
         name = Path(filename).name
         if not DOWNLOAD_NAME.fullmatch(name):
@@ -365,9 +463,9 @@ def ingest_download(
         allowed_mime = {expected, "*/*", "application/octet-stream"}
         if mime and mime not in allowed_mime:
             raise WorkspaceError("download content type rejected", code="workspace_path_rejected")
-        if suffix == ".pdf" and not data.startswith(b"%PDF"):
-            raise WorkspaceError("download content type rejected", code="workspace_path_rejected")
-        if len(data) > workspace.limits.max_file_bytes:
+        validate_payload(suffix, data)
+        limit = format_byte_limit(suffix, workspace.limits)
+        if len(data) > limit:
             raise WorkspaceError("download exceeds size limit", code="workspace_limit")
         if workspace.total_bytes() + len(data) > workspace.limits.max_workspace_bytes:
             raise WorkspaceError("workspace size limit exceeded", code="workspace_limit")
@@ -410,7 +508,7 @@ def write_artifact(
     content_type: str,
 ) -> FileRecord:
     with workspace._lock:
-        if workspace.closed:
+        if writers_blocked(workspace):
             raise WorkspaceError("mission has terminated", code="workspace_path_rejected")
         if len(workspace.files) >= workspace.limits.max_file_count:
             raise WorkspaceError("file count limit exceeded", code="workspace_limit")

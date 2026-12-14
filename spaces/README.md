@@ -12,7 +12,15 @@ license: other
 
 # Virtual Insanity (Space)
 
-This Space documents the public code snapshot. It does **not** reach a local Ollama server and does not open inbound tunnels.
+This Space is a **public code snapshot**, not a hosted inference service.
+
+| Surface | Reality |
+| --- | --- |
+| Public code verification | This Space / git snapshot |
+| Local inference | Operator laptop + Ollama; `qwen3-coder:30b` |
+| Hosted inference | Not available; this Space cannot reach localhost Ollama |
+
+Do not tunnel the X3 or open a public inference gateway.
 
 Live evaluation is local: model `qwen3-coder:30b`, protocol `ollama_tools`, strategy `react`, digest frozen in `evals/profiles/qualified-react.json`.
 

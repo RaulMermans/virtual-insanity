@@ -1,4 +1,4 @@
-"""Official course GAIA runner. Does not submit unless --submit is passed."""
+"""Official course GAIA runner. Assessment is separate from submission."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from virtual_insanity.core.contracts import MissionRequest, OutputContract
-from virtual_insanity.core.errors import VirtualInsanityError
+from virtual_insanity.core.errors import ConfigurationError, VirtualInsanityError
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.gaia.client import (
     build_submission_preview,
@@ -23,17 +23,16 @@ from virtual_insanity.gaia.client import (
     fetch_questions,
     submit_answers,
 )
+from virtual_insanity.gaia.fingerprint import (
+    FROZEN_BUDGETS,
+    configuration_payload,
+    fingerprint_hex,
+)
 from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, PROMPT_VERSION, OllamaProvider
 from virtual_insanity.observability.local_sink import MemorySink
 from virtual_insanity.profiles import QUALIFIED_DIGEST, apply_profile_env, load_execution_profile
 from virtual_insanity.workspace import ALLOWED_SUFFIXES
 
-GAIA_BLOCKLIST = (
-    "gaia-benchmark",
-    "huggingface.co/datasets/gaia-benchmark",
-    "answers.json",
-    "ground truth",
-)
 _SAFE_NAME = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -49,6 +48,49 @@ def _stage_file(task_id: str, filename: str, data: bytes, data_dir: Path) -> str
     return str(path)
 
 
+def _classify(row: dict[str, object]) -> str:
+    if row.get("file_error"):
+        return "attachment_blocked"
+    if str(row.get("submitted_answer") or "").strip():
+        return "completed_answer"
+    err = str(row.get("error") or "")
+    if err in {"unsupported_or_unverified", "capability_unavailable"}:
+        return "unsupported_capability"
+    if err in {"recovery_exhausted", "insufficient_evidence"}:
+        return "empty_answer"
+    return "infrastructure_or_runtime"
+
+
+def _submit_only(preview_path: Path, *, approve: bool) -> dict[str, object]:
+    preview = json.loads(preview_path.read_text(encoding="utf-8"))
+    sidecar = preview_path.with_name("run-config.json")
+    config = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else {}
+    answers = preview.get("answers") or []
+    nonempty = sum(1 for item in answers if str(item.get("submitted_answer") or "").strip())
+    report = {
+        "mode": "submit-only",
+        "preview": str(preview_path),
+        "fingerprint": config.get("fingerprint"),
+        "task_count": len(answers),
+        "answer_coverage": nonempty,
+        "agent_code": preview.get("agent_code"),
+        "username": preview.get("username"),
+        "submitted": False,
+        "note": "submit-only does not execute missions or rewrite answers",
+    }
+    if not approve:
+        report["blocked"] = "operator approval required; scoring endpoint not called"
+        return report
+    parsed = build_submission_preview(
+        username=str(preview.get("username") or ""),
+        agent_code=str(preview.get("agent_code") or ""),
+        answers=list(answers),
+    )
+    report["score_response"] = submit_answers(parsed, approved=True)
+    report["submitted"] = True
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -59,32 +101,32 @@ def main() -> int:
         "--agent-code",
         default="https://huggingface.co/spaces/RaulMermans/virtual-insanity/tree/main",
     )
-    parser.add_argument("--submit", action="store_true", help="Operator-approved POST /submit")
+    parser.add_argument(
+        "--submit",
+        action="store_true",
+        help="Deprecated combined path; refused. Use --submit-only.",
+    )
+    parser.add_argument("--submit-only", action="store_true")
+    parser.add_argument("--preview", type=Path, default=None)
+    parser.add_argument("--approve", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--task-id", action="append")
     args = parser.parse_args()
+    if args.submit:
+        raise ConfigurationError("combined --submit is disabled; generate a run then --submit-only")
+    if args.submit_only:
+        if args.preview is None:
+            raise ConfigurationError("--submit-only requires --preview")
+        payload = _submit_only(args.preview, approve=args.approve)
+        json.dump(payload, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+        return 0
     profile = load_execution_profile(args.profile)
     for key, value in apply_profile_env(profile).items():
         os.environ[key] = value
     from virtual_insanity.config import load_settings
 
     settings = load_settings()
-    manifest_path = settings.resolved_data_dir() / "gaia" / "manifest.json"
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    else:
-        manifest = {
-            "profile": profile.model_dump(),
-            "prompt_version": PROMPT_VERSION,
-            "tasks": {},
-        }
-    questions = fetch_questions()
-    if args.task_id:
-        wanted = set(args.task_id)
-        questions = [item for item in questions if item.task_id in wanted]
-    if args.limit:
-        questions = questions[: args.limit]
     provider = OllamaProvider(
         profile.model,
         base_url=DEFAULT_OLLAMA_URL,
@@ -93,68 +135,124 @@ def main() -> int:
         temperature=profile.temperature,
     )
     identity = provider.describe()
-    manifest["model_digest"] = identity.digest
-    manifest["digest_matches_qualified"] = identity.digest == QUALIFIED_DIGEST
+    config = configuration_payload(profile, identity)
+    fingerprint = fingerprint_hex(config)
+    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + fingerprint[:8]
+    run_dir = settings.resolved_data_dir() / "gaia" / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+    manifest_path = run_dir / "manifest.json"
+    preview_path = run_dir / "submission-preview.json"
+    config_path = run_dir / "run-config.json"
+    config_path.write_text(
+        json.dumps({"fingerprint": fingerprint, "config": config}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    questions = fetch_questions()
+    if args.task_id:
+        wanted = set(args.task_id)
+        questions = [item for item in questions if item.task_id in wanted]
+    if args.limit:
+        questions = questions[: args.limit]
+    manifest: dict[str, object] = {
+        "fingerprint": fingerprint,
+        "prompt_version": PROMPT_VERSION,
+        "model_digest": identity.digest,
+        "digest_matches_qualified": identity.digest == QUALIFIED_DIGEST,
+        "profile": profile.model_dump(),
+        "started_at": datetime.now(UTC).isoformat(),
+        "tasks": {},
+    }
     answers: list[dict[str, str]] = []
+    ingested = 0
+    supported_attachments = 0
+    executed = 0
+    nonempty = 0
     for question in questions:
-        existing = manifest["tasks"].get(question.task_id)
-        if isinstance(existing, dict) and existing.get("submitted_answer"):
-            answers.append(
-                {"task_id": question.task_id, "submitted_answer": str(existing["submitted_answer"])}
-            )
-            continue
+        ingested += 1
         inputs: list[str] = []
         file_error = None
+        attachment_status = "none"
         if question.file_name:
             try:
-                blob = download_task_file(question.task_id)
+                blob = download_task_file(question.task_id, filename=question.file_name)
                 staged = _stage_file(
                     question.task_id,
                     question.file_name,
                     blob,
                     settings.resolved_data_dir(),
                 )
-                if Path(staged).suffix.lower() not in ALLOWED_SUFFIXES:
+                suffix = Path(staged).suffix.lower()
+                if suffix not in ALLOWED_SUFFIXES:
                     file_error = "unsupported_attachment"
+                    attachment_status = "unsupported"
                 else:
                     inputs = [staged]
+                    supported_attachments += 1
+                    attachment_status = "ingested"
             except Exception as exc:
                 file_error = type(exc).__name__
+                attachment_status = "failed"
+        if file_error:
+            row = {
+                "task_id": question.task_id,
+                "run_id": None,
+                "submitted_answer": "",
+                "file_name": question.file_name,
+                "file_error": file_error,
+                "attachment_status": attachment_status,
+                "status": "attachment_blocked",
+                "failure_class": "attachment_blocked",
+                "error": file_error,
+                "latency_s": 0.0,
+                "steps": 0,
+                "evidence": [],
+            }
+            tasks = manifest["tasks"]
+            assert isinstance(tasks, dict)
+            tasks[question.task_id] = row
+            answers.append({"task_id": question.task_id, "submitted_answer": ""})
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            continue
         objective = (
             "Answer the following question using authorized research tools and workspace files. "
             "Return only the exact answer with no prefix. "
             f"Question: {question.question}"
         )
-        if any(token in objective.lower() for token in GAIA_BLOCKLIST):
-            objective = question.question
         request = MissionRequest(
             objective=objective,
             dry_run=False,
             enable_research=True,
             input_paths=inputs,
-            max_steps=16,
-            max_model_calls=16,
-            max_tool_calls=16,
-            timeout_seconds=240.0,
-            max_tokens=100_000,
+            max_steps=int(FROZEN_BUDGETS["max_steps"]),
+            max_model_calls=int(FROZEN_BUDGETS["max_model_calls"]),
+            max_tool_calls=int(FROZEN_BUDGETS["max_tool_calls"]),
+            timeout_seconds=float(FROZEN_BUDGETS["timeout_seconds"]),
+            max_tokens=int(FROZEN_BUDGETS["max_tokens"]),
             output_schema=OutputContract(kind="text"),
             metadata={"task_id": question.task_id[:128], "suite": "gaia", "split": "course"},
         )
         started = time.monotonic()
+        executed += 1
         try:
             result = run_mission(request, MemorySink(), provider=provider)
             elapsed = time.monotonic() - started
             answer = str(result.output.get("answer") or "").strip()
+            refs = result.output.get("evidence_refs") or []
             row = {
                 "task_id": question.task_id,
                 "run_id": result.run_id,
                 "submitted_answer": answer,
                 "file_name": question.file_name,
                 "file_error": file_error,
+                "attachment_status": attachment_status,
                 "status": result.status.value,
+                "failure_class": _classify(
+                    {"submitted_answer": answer, "status": result.status.value, "file_error": None}
+                ),
                 "error": None if result.error is None else result.error.code,
                 "latency_s": round(elapsed, 3),
                 "steps": result.steps_executed,
+                "evidence": refs if isinstance(refs, list) else [],
             }
         except VirtualInsanityError as exc:
             elapsed = time.monotonic() - started
@@ -164,13 +262,20 @@ def main() -> int:
                 "submitted_answer": "",
                 "file_name": question.file_name,
                 "file_error": file_error,
+                "attachment_status": attachment_status,
                 "status": "failed",
+                "failure_class": "infrastructure_or_runtime",
                 "error": exc.code,
                 "latency_s": round(elapsed, 3),
                 "steps": 0,
+                "evidence": [],
             }
             answer = ""
-        manifest["tasks"][question.task_id] = row
+        if str(row.get("submitted_answer") or "").strip():
+            nonempty += 1
+        tasks = manifest["tasks"]
+        assert isinstance(tasks, dict)
+        tasks[question.task_id] = row
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         answers.append({"task_id": question.task_id, "submitted_answer": answer})
     preview = build_submission_preview(
@@ -178,19 +283,23 @@ def main() -> int:
         agent_code=args.agent_code,
         answers=answers,
     )
-    preview_path = manifest_path.with_name("submission-preview.json")
     preview_path.write_text(json.dumps(preview.model_dump(), indent=2) + "\n", encoding="utf-8")
-    payload: dict[str, object] = {
+    summary = {
         "preview": str(preview_path),
         "manifest": str(manifest_path),
+        "run_config": str(config_path),
+        "fingerprint": fingerprint,
         "submitted": False,
         "started_at": datetime.now(UTC).isoformat(),
+        "ingested": ingested,
+        "supported_attachments": supported_attachments,
+        "executed": executed,
+        "nonempty_answers": nonempty,
+        "answer_coverage_is_not_accuracy": True,
         "task_count": len(answers),
     }
-    if args.submit:
-        payload["score_response"] = submit_answers(preview, approved=True)
-        payload["submitted"] = True
-    json.dump(payload, sys.stdout, indent=2)
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    json.dump(summary, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0
 

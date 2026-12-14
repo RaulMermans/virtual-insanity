@@ -278,14 +278,19 @@ def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
 
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     policy = _policy(config)
+    workspace = _workspace(config)
+    suffixes = None
+    if workspace is not None:
+        suffixes = {Path(item.name).suffix.lower() for item in workspace.files.values()}
     return select_tools(
         supported_tools=list(policy.supported_tools),
         modality=None,
-        workspace_present=_workspace(config) is not None,
+        workspace_present=workspace is not None,
         write_allowed=_write_allowed(config),
         allow_workspace_write=policy.allow_workspace_write,
         enabled_modalities=_enabled_modalities(config),
         research_enabled=_research_enabled(config),
+        workspace_suffixes=suffixes,
     )
 
 
