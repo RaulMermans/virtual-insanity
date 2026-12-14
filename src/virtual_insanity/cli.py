@@ -253,7 +253,8 @@ def run_doctor_checks() -> list[DoctorCheck]:
             provider_name in {"wikipedia", "mediawiki", "brave"},
             False,
             f"provider={provider_name} availability={search.get('availability')} "
-            f"brave_key={search.get('brave_key')}; tools remain off until --enable-research",
+            f"brave_key={search.get('brave_key')} authorized={search.get('brave_authorized')}; "
+            f"tools remain off until --enable-research",
         )
     )
     vision = vision_status()

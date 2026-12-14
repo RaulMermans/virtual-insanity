@@ -84,8 +84,8 @@ TOOL_CAPABILITY_VERSIONS = {
     "research_http": "4.1.0",
     "excel": "4.1.0",
     "python_inspect": "4.1.0",
-    "image_ask": "4.1.0",
-    "audio_transcribe": "4.1.0",
+    "image_ask": "4.2.0",
+    "audio_transcribe": "4.2.0",
 }
 CONTENT_TOOLS: dict[str, frozenset[str]] = {
     "excel_inspect": frozenset({".xlsx"}),

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from virtual_insanity.core.errors import ConfigurationError, ToolError
+from virtual_insanity.core.errors import ConfigurationError
 from virtual_insanity.research.http import retrieve, retrieve_json
 
 DEFAULT_SCORING_URL = "https://agents-course-unit4-scoring.hf.space"
@@ -72,23 +72,9 @@ def download_task_file(
     timeout_seconds: float = 60.0,
     filename: str | None = None,
 ) -> bytes:
-    from pathlib import Path
+    from virtual_insanity.gaia.attachments import fetch_attachment
 
-    from virtual_insanity.workspace import FORMAT_LIMITS
-
-    safe = quote(task_id, safe="-_.")
-    suffix = Path(filename or "").suffix.lower()
-    max_bytes = FORMAT_LIMITS.get(suffix, 2_000_000)
-    retrieved = retrieve(
-        f"{scoring_base_url()}/files/{safe}",
-        timeout_seconds=timeout_seconds,
-        max_bytes=max_bytes,
-        require_complete=True,
-        allow_redirects=True,
-    )
-    if not retrieved.body:
-        raise ToolError("GAIA file was empty", code="tool_error")
-    return retrieved.body
+    return fetch_attachment(task_id, filename, timeout_seconds=timeout_seconds).data
 
 
 def build_submission_preview(
@@ -105,6 +91,39 @@ def build_submission_preview(
     return SubmissionPreview(
         username=username.strip(), agent_code=agent_code.strip(), answers=parsed
     )
+
+
+def preview_content_hash(preview: SubmissionPreview, *, fingerprint: str) -> str:
+    payload = {
+        "fingerprint": fingerprint,
+        "username": preview.username,
+        "agent_code": preview.agent_code,
+        "answers": [item.model_dump() for item in preview.answers],
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def validate_submission_preview(
+    preview: SubmissionPreview,
+    *,
+    fingerprint: str,
+    expected_hash: str,
+    expected_username: str,
+    expected_task_count: int = 20,
+) -> None:
+    actual = preview_content_hash(preview, fingerprint=fingerprint)
+    if actual != expected_hash.strip().lower() and actual != expected_hash.strip():
+        raise ConfigurationError("submission preview hash mismatch")
+    if preview.username != expected_username.strip():
+        raise ConfigurationError("submission username does not match the approved identity")
+    if len(preview.answers) != expected_task_count:
+        raise ConfigurationError("submission task count does not match the official set")
+    ids = [item.task_id for item in preview.answers]
+    if len(ids) != len(set(ids)):
+        raise ConfigurationError("submission contains duplicate task ids")
+    if "huggingface.co/spaces/" not in preview.agent_code:
+        raise ConfigurationError("agent_code must be a Hugging Face Space source URL")
 
 
 def submit_answers(

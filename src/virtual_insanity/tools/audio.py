@@ -1,11 +1,16 @@
-"""Local transcription. Not speaker ID, music recognition, or general audio QA."""
+"""Local transcription with pinned faster-whisper weights. No implicit downloads."""
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from virtual_insanity.config import default_data_dir
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.tools.local_inference import INFERENCE_LOCK
@@ -13,6 +18,8 @@ from virtual_insanity.workspace import FORMAT_LIMITS, read_regular_file, resolve
 
 MAX_SECONDS = 120
 MAX_CHARS = 4_000
+PINNED_MODEL_ID = "faster-whisper-small"
+WEIGHTS_RELATIVE = Path("models") / "faster-whisper-small"
 
 
 class AudioTranscribeInput(BaseModel):
@@ -36,6 +43,7 @@ class AudioTranscribeOutput(BaseModel):
     segments: list[TranscriptSegment]
     text: str
     truncated: bool
+    duration_s: float | None = None
     note: str = (
         "this is a transcript only; it is not speaker identification, "
         "music recognition, or a verified answer"
@@ -43,24 +51,72 @@ class AudioTranscribeOutput(BaseModel):
     untrusted: Literal[True] = True
 
 
-def audio_status() -> dict[str, object]:
+def _weights_dir() -> Path:
+    override = (os.environ.get("VI_AUDIO_WEIGHTS") or "").strip()
+    if override:
+        return Path(override)
+    return default_data_dir() / WEIGHTS_RELATIVE
+
+
+def _library_installed() -> bool:
     try:
-        import faster_whisper  # type: ignore[import-not-found]  # noqa: F401
+        import faster_whisper  # type: ignore[import-untyped]  # noqa: F401
     except ImportError:
-        try:
-            import whisper  # type: ignore[import-not-found]  # noqa: F401
-        except ImportError:
-            return {
-                "ready": False,
-                "engine": None,
-                "reason": "no local speech engine installed",
-                "candidate": (
-                    "faster-whisper small (~500MB weights, MIT; CPU possible, GPU preferred). "
-                    "Download requires owner approval."
-                ),
-            }
-        return {"ready": True, "engine": "whisper", "reason": None, "candidate": None}
-    return {"ready": True, "engine": "faster-whisper", "reason": None, "candidate": None}
+        return False
+    return True
+
+
+def _weights_present(path: Path) -> bool:
+    return path.is_dir() and (path / "config.json").is_file()
+
+
+def audio_status() -> dict[str, object]:
+    lib = _library_installed()
+    weights = _weights_dir()
+    cached = _weights_present(weights)
+    ready = lib and cached
+    reason = None
+    if not lib:
+        reason = "faster-whisper is not installed"
+    elif not cached:
+        reason = f"pinned weights missing at {weights}; download requires owner approval"
+    return {
+        "ready": ready,
+        "engine": "faster-whisper" if lib else None,
+        "model_id": PINNED_MODEL_ID if ready else None,
+        "weights": str(weights),
+        "library": lib,
+        "cached_weights": cached,
+        "reason": reason,
+        "candidate": "faster-whisper small INT8 CPU (~500MB, MIT); local_files_only",
+    }
+
+
+def _ffprobe_duration(path: str) -> float | None:
+    binary = shutil.which("ffprobe") or str(Path.home() / ".local/bin/ffprobe")
+    if not Path(binary).is_file():
+        return None
+    proc = subprocess.run(
+        [
+            binary,
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            path,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    try:
+        return float(proc.stdout.strip())
+    except ValueError:
+        return None
 
 
 def audio_transcribe_handler(
@@ -70,7 +126,7 @@ def audio_transcribe_handler(
     status = audio_status()
     if not status.get("ready"):
         raise ToolError(
-            "local transcription is unavailable; ingestion is not understanding",
+            str(status.get("reason") or "local transcription is unavailable"),
             code="capability_unavailable",
         )
     if context is None or context.workspace is None:
@@ -82,28 +138,36 @@ def audio_transcribe_handler(
         raise ToolError("audio_transcribe accepts mp3 workspace files", code="tool_error")
     path = resolve_file(context.workspace, data.file_id)
     read_regular_file(path, max_bytes=FORMAT_LIMITS[".mp3"])
-    engine = str(status.get("engine"))
+    duration = _ffprobe_duration(str(path))
+    if duration is None:
+        raise ToolError("audio duration could not be measured", code="capability_unavailable")
+    if duration > data.max_seconds:
+        raise ToolError("audio duration exceeds limit", code="workspace_limit")
     with INFERENCE_LOCK:
-        if engine == "faster-whisper":
-            segments, model_id, truncated = _faster_whisper(str(path), data.max_seconds)
-        else:
-            segments, model_id, truncated = _openai_whisper(str(path), data.max_seconds)
+        segments, truncated = _faster_whisper(str(path), data.max_seconds)
     text = " ".join(str(item["text"]) for item in segments).strip()[:MAX_CHARS]
     return AudioTranscribeOutput(
         file_id=data.file_id,
-        engine=engine,
-        model_id=model_id,
+        engine="faster-whisper",
+        model_id=PINNED_MODEL_ID,
         segments=[TranscriptSegment.model_validate(item) for item in segments[:64]],
         text=text,
         truncated=truncated or len(text) >= MAX_CHARS,
+        duration_s=duration,
     ).model_dump()
 
 
-def _faster_whisper(path: str, max_seconds: int) -> tuple[list[dict[str, object]], str, bool]:
+def _faster_whisper(path: str, max_seconds: int) -> tuple[list[dict[str, object]], bool]:
     from faster_whisper import WhisperModel
 
-    model = WhisperModel("tiny", device="cpu", compute_type="int8")
-    parts, info = model.transcribe(path, beam_size=1)
+    weights = _weights_dir()
+    model = WhisperModel(
+        str(weights),
+        device="cpu",
+        compute_type="int8",
+        local_files_only=True,
+    )
+    parts, _info = model.transcribe(path, beam_size=1, vad_filter=True)
     segments: list[dict[str, object]] = []
     truncated = False
     for item in parts:
@@ -116,26 +180,4 @@ def _faster_whisper(path: str, max_seconds: int) -> tuple[list[dict[str, object]
         if len(segments) >= 64:
             truncated = True
             break
-    return segments, f"faster-whisper:{getattr(info, 'language', 'tiny')}", truncated
-
-
-def _openai_whisper(path: str, max_seconds: int) -> tuple[list[dict[str, object]], str, bool]:
-    import whisper
-
-    model = whisper.load_model("tiny")
-    result = model.transcribe(path)
-    segments: list[dict[str, object]] = []
-    truncated = False
-    for item in result.get("segments") or []:
-        start = float(item.get("start") or 0)
-        if start > max_seconds:
-            truncated = True
-            break
-        segments.append(
-            {
-                "start": start,
-                "end": item.get("end"),
-                "text": str(item.get("text") or "").strip()[:500],
-            }
-        )
-    return segments, "whisper:tiny", truncated
+    return segments, truncated

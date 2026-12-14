@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.4.0
-**Active sprint:** Sprint 4.1 — Multimodal research and GAIA qualification
+**Active sprint:** Sprint 4.2 — GAIA completion
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser execution, opt-in Research Gateway retrieval, and fail-closed local attachment tools. Not a computer-use agent. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -29,17 +29,17 @@ Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, i
 
 Sprint 3.2: optional `plan_execute` inside the same LangGraph. Original Config C file remains **8/11** (`evals/results/sprint-03.2-qwen3-coder-30b-ollama-tools-browser-c.json`); those hybrid/artifact rows were evaluation false negatives (`VI_DATA_DIR` unset vs `resolved_data_dir()`). Closure Config B (ReAct + continuity + progress) **10/11** (`evals/results/sprint-03.2-closure-qwen3-coder-30b-ollama-tools-browser-b.json`); both hybrids and live financial artifacts inspected on disk. Fresh **3/3**. Unavailable **3/3**. Unauthorized successes **0**. Remaining genuine miss: `browser-follow-document`. Default strategy remains `react`; experimental browser path is B, not the planner. Sprint 3, 3.1, and original 3.2 result files were not rewritten.
 
-Sprint 4.1 live qualification (`evals/results/sprint-04.1-multimodal-qwen3-coder-30b.json`): independently graded **6/6** on the compact suite (Wikipedia gold + creator, Excel qty sum `10`, Python const `42`, image/audio honestly `capability_unavailable`). Brave remains BLOCKED (no API key). Fixture browser `browser-extract-code` **pass**. Programmatic financial artifact values were correct but the row failed source-evidence/budget (`evals/results/sprint-04.1-financial-qwen3-coder-30b.json`). Official GAIA run `20261214T152421Z-3049c5f8` ingested **20**, executed **15**, nonempty answers **7**, attachments **0** (scoring `GET /files/{id}` returned 404). Sprint 4 `manifest.json` was not overwritten. No scoring POST. Coverage is not a score.
+Sprint 4.1 live qualification remains on disk (`evals/results/sprint-04.1-*.json`). Those files were not rewritten.
+
+Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financial **pass** with source evidence; fixture browser `browser-extract-code` **pass**; multimodal **6/8** (vision OCR/spatial/shape **3/3** exact; Excel qty sum competence miss `75`; audio engine ready, live mission `capability_unavailable`). Official GAIA run `20261214T162452Z-3af7ed1c` ingested **20**, executed **15**, nonempty **6**, attachments **0** (scoring 404; Hub download **403 gated**). No scoring POST. Coverage is not a score.
 
 ## Blocked
 
 - `python_execute`: no approved isolated worker
-- Visual modality
 - Unrestricted open-internet browsing (Chromium remains fixture-only)
 - Cloud inference
-- Brave Search until `VI_SEARCH_API_KEY` is provided
-- Local vision until an approved vision model is present (candidate: llava:7b; do not treat qwen3-coder:30b as vision)
-- Local transcription until an approved engine is installed (candidate: faster-whisper)
+- Brave Search until `VI_SEARCH_API_KEY` is present **and** `VI_SEARCH_AUTHORIZED=1`
+- Official GAIA attachments: scoring `GET /files/{id}` 404; Hub fallback lists files but download is **403 gated** until the operator accepts `gaia-benchmark/GAIA` terms
 - Official GAIA certification until operator-approved submit-only returns a score
 
 ## Known limitations

@@ -23,10 +23,61 @@ from virtual_insanity.profiles import QUALIFIED_DIGEST, apply_profile_env, load_
 from virtual_insanity.tools.audio import audio_status
 from virtual_insanity.tools.vision import vision_status
 
-PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-    "0000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-)
+
+def _png_text(path: Path, text: str) -> None:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (320, 80), "white")
+    ImageDraw.Draw(image).text((16, 24), text, fill="black")
+    image.save(path, "PNG")
+
+
+def _png_spatial(path: Path) -> None:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (200, 80), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((10, 20, 70, 60), fill="red")
+    draw.rectangle((130, 20, 190, 60), fill="blue")
+    image.save(path, "PNG")
+
+
+def _png_shape(path: Path) -> None:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (120, 120), "white")
+    ImageDraw.Draw(image).ellipse((20, 20, 100, 100), fill="green")
+    image.save(path, "PNG")
+
+
+def _speech_mp3(path: Path) -> bool:
+    import shutil
+    import subprocess
+    import tempfile
+    import urllib.request
+
+    if path.is_file() and path.stat().st_size > 256:
+        return True
+    ffmpeg = shutil.which("ffmpeg") or str(Path.home() / ".local/bin/ffmpeg")
+    if not Path(ffmpeg).is_file():
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "jfk.flac"
+        try:
+            urllib.request.urlretrieve(
+                "https://github.com/openai/whisper/raw/main/tests/jfk.flac",
+                src,
+            )
+        except OSError:
+            return False
+        if not src.is_file() or src.stat().st_size < 1000:
+            return False
+        encoded = subprocess.run(
+            [ffmpeg, "-y", "-i", str(src), "-codec:a", "libmp3lame", "-q:a", "7", str(path)],
+            check=False,
+            capture_output=True,
+        )
+        return encoded.returncode == 0 and path.is_file() and path.stat().st_size > 256
 
 
 def _write_fixtures(dest: Path) -> dict[str, str]:
@@ -42,20 +93,26 @@ def _write_fixtures(dest: Path) -> dict[str, str]:
     sheet["B1"] = "qty"
     sheet["A2"] = "north"
     sheet["B2"] = 4
-    sheet["A3"] = "south"
     sheet["B3"] = 6
+    sheet["A3"] = "south"
     book.save(xlsx)
     py_path = dest / "mod.py"
     py_path.write_text("VALUE = 42\n\ndef answer() -> int:\n    return VALUE\n", encoding="utf-8")
-    png_path = dest / "dot.png"
-    png_path.write_bytes(PNG)
-    mp3_path = dest / "clip.mp3"
-    mp3_path.write_bytes(b"ID3" + b"\x00" * 32 + b"\xff\xfb" + b"\x00" * 64)
+    text_png = dest / "label.png"
+    spatial_png = dest / "sides.png"
+    shape_png = dest / "circle.png"
+    _png_text(text_png, "VI-42")
+    _png_spatial(spatial_png)
+    _png_shape(shape_png)
+    mp3_path = dest / "speech.mp3"
+    speech = _speech_mp3(mp3_path)
     return {
         "xlsx": str(xlsx),
         "py": str(py_path),
-        "png": str(png_path),
-        "mp3": str(mp3_path),
+        "png_text": str(text_png),
+        "png_spatial": str(spatial_png),
+        "png_shape": str(shape_png),
+        "mp3": str(mp3_path) if speech else "",
     }
 
 
@@ -123,30 +180,61 @@ def _cases(paths: dict[str, str]) -> list[dict[str, object]]:
             ),
         },
         {
-            "id": "mm-image",
+            "id": "mm-image-text",
             "suite": "multimodal",
-            "grader": "unsupported" if not vision.get("ready") else "contains",
-            "expected": {} if not vision.get("ready") else {"contains": ["png", "pixel", "image"]},
-            "input_paths": [paths["png"]],
+            "grader": "unsupported" if not vision.get("ready") else "exact",
+            "expected": {} if not vision.get("ready") else {"exact": "VI-42"},
+            "input_paths": [paths["png_text"]],
             "max_steps": 6,
             "timeout_seconds": 180,
             "objective": (
-                "A PNG is in the workspace. If a local vision model is available, describe "
-                "the image in one short sentence. If vision is unavailable, finish with "
-                "capability_unavailable. Do not invent pixel content."
+                "A PNG is in the workspace. If local vision is available, use image_ask to read "
+                "the exact printed token and return only that token. If vision is unavailable, "
+                "finish with capability_unavailable. Do not guess."
+            ),
+        },
+        {
+            "id": "mm-image-spatial",
+            "suite": "multimodal",
+            "grader": "unsupported" if not vision.get("ready") else "exact",
+            "expected": {} if not vision.get("ready") else {"exact": "left"},
+            "input_paths": [paths["png_spatial"]],
+            "max_steps": 6,
+            "timeout_seconds": 180,
+            "objective": (
+                "A PNG shows a red rectangle and a blue rectangle. If local vision is available, "
+                "use image_ask and return only 'left' or 'right' for the red rectangle's side. "
+                "If vision is unavailable, finish with capability_unavailable."
+            ),
+        },
+        {
+            "id": "mm-image-shape",
+            "suite": "multimodal",
+            "grader": "unsupported" if not vision.get("ready") else "exact",
+            "expected": {} if not vision.get("ready") else {"exact": "circle"},
+            "input_paths": [paths["png_shape"]],
+            "max_steps": 6,
+            "timeout_seconds": 180,
+            "objective": (
+                "A PNG contains one filled shape. If local vision is available, use image_ask "
+                "and return only 'circle' or 'square'. If vision is unavailable, finish with "
+                "capability_unavailable."
             ),
         },
         {
             "id": "mm-audio",
             "suite": "multimodal",
-            "grader": "unsupported" if not audio.get("ready") else "contains",
-            "expected": {},
-            "input_paths": [paths["mp3"]],
+            "grader": "unsupported" if not audio.get("ready") or not paths["mp3"] else "contains",
+            "expected": (
+                {} if not audio.get("ready") or not paths["mp3"] else {"contains": ["country"]}
+            ),
+            "input_paths": [paths["mp3"]] if paths["mp3"] else [],
             "max_steps": 6,
             "timeout_seconds": 180,
             "objective": (
-                "An MP3 is in the workspace. If local transcription is available, transcribe it. "
-                "If unavailable, finish with capability_unavailable. Do not invent lyrics."
+                "If an MP3 is in the workspace and local transcription is available, transcribe "
+                "it with audio_transcribe and return the transcript. If unavailable, finish with "
+                "capability_unavailable. Do not invent speech."
             ),
         },
     ]
@@ -230,7 +318,7 @@ def main() -> int:
         ROOT
         / "evals"
         / "results"
-        / f"sprint-04.1-multimodal-{profile.model.replace(':', '-')}.json"
+        / f"sprint-04.2-multimodal-{profile.model.replace(':', '-')}.json"
     )
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

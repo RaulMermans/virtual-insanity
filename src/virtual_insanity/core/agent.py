@@ -1417,6 +1417,17 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
         status = TerminalStatus.FAILED
     error_payload = state.get("error")
     error = MissionError.model_validate(error_payload) if error_payload else None
+    output = dict(state.get("output") or {})
+    if not output.get("evidence_refs"):
+        output["evidence_refs"] = [
+            {
+                "tool_id": item.get("tool_id"),
+                "action_id": item.get("action_id"),
+                "ok": item.get("ok"),
+            }
+            for item in (state.get("observations") or [])
+            if item.get("tool_id")
+        ]
     raw_verify = state.get("verification_status") or VerificationStatus.UNVERIFIED.value
     try:
         verification = VerificationStatus(raw_verify)
@@ -1431,7 +1442,7 @@ def _result_from_state(state: GraphState, request: MissionRequest) -> MissionRes
     return MissionResult(
         run_id=request.require_run_id(),
         status=status,
-        output=dict(state.get("output") or {}),
+        output=output,
         error=error,
         steps_executed=int(state.get("steps_executed", 0)),
         started_at=started,

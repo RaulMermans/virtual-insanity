@@ -17,11 +17,13 @@ if str(ROOT) not in sys.path:
 from virtual_insanity.core.contracts import MissionRequest, OutputContract
 from virtual_insanity.core.errors import ConfigurationError, VirtualInsanityError
 from virtual_insanity.core.graph import run_mission
+from virtual_insanity.gaia.attachments import fetch_attachment
 from virtual_insanity.gaia.client import (
     build_submission_preview,
-    download_task_file,
     fetch_questions,
+    preview_content_hash,
     submit_answers,
+    validate_submission_preview,
 )
 from virtual_insanity.gaia.fingerprint import (
     FROZEN_BUDGETS,
@@ -49,15 +51,25 @@ def _stage_file(task_id: str, filename: str, data: bytes, data_dir: Path) -> str
 
 
 def _classify(row: dict[str, object]) -> str:
-    if row.get("file_error"):
-        return "attachment_blocked"
+    status = str(row.get("attachment_status") or "")
+    if status == "unsupported":
+        return "unsupported_media"
+    if row.get("file_error") or status == "failed":
+        return "missing_attachment"
     if str(row.get("submitted_answer") or "").strip():
         return "completed_answer"
     err = str(row.get("error") or "")
     if err in {"unsupported_or_unverified", "capability_unavailable"}:
-        return "unsupported_capability"
-    if err in {"recovery_exhausted", "insufficient_evidence"}:
-        return "empty_answer"
+        return "unsupported_media"
+    if err == "recovery_exhausted":
+        return "recovery_exhaustion"
+    if err == "insufficient_evidence":
+        return "insufficient_evidence"
+    if err == "budget_exceeded":
+        return "recovery_exhaustion"
+    evidence = row.get("evidence") or []
+    if isinstance(evidence, list) and not evidence:
+        return "insufficient_evidence"
     return "infrastructure_or_runtime"
 
 
@@ -81,11 +93,19 @@ def _submit_only(preview_path: Path, *, approve: bool) -> dict[str, object]:
     if not approve:
         report["blocked"] = "operator approval required; scoring endpoint not called"
         return report
+    expected_hash = str(config.get("preview_hash") or "")
     parsed = build_submission_preview(
         username=str(preview.get("username") or ""),
         agent_code=str(preview.get("agent_code") or ""),
         answers=list(answers),
     )
+    validate_submission_preview(
+        parsed,
+        fingerprint=str(config.get("fingerprint") or ""),
+        expected_hash=expected_hash,
+        expected_username=str(preview.get("username") or ""),
+    )
+    report["preview_hash"] = expected_hash
     report["score_response"] = submit_answers(parsed, approved=True)
     report["submitted"] = True
     return report
@@ -111,7 +131,18 @@ def main() -> int:
     parser.add_argument("--approve", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--task-id", action="append")
+    parser.add_argument(
+        "--attachment-source",
+        choices=("scoring", "hf-hub", "auto"),
+        default=None,
+        help="auto uses scoring then authorized Hub attachments; never loads answer tables",
+    )
+    parser.add_argument("--vision-model", default="")
     args = parser.parse_args()
+    if args.attachment_source:
+        os.environ["VI_GAIA_ATTACHMENT_SOURCE"] = args.attachment_source
+    if args.vision_model.strip():
+        os.environ["VI_VISION_MODEL"] = args.vision_model.strip()
     if args.submit:
         raise ConfigurationError("combined --submit is disabled; generate a run then --submit-only")
     if args.submit_only:
@@ -144,7 +175,15 @@ def main() -> int:
     preview_path = run_dir / "submission-preview.json"
     config_path = run_dir / "run-config.json"
     config_path.write_text(
-        json.dumps({"fingerprint": fingerprint, "config": config}, indent=2) + "\n",
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "config": config,
+                "submitted": False,
+            },
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     questions = fetch_questions()
@@ -172,13 +211,18 @@ def main() -> int:
         inputs: list[str] = []
         file_error = None
         attachment_status = "none"
+        attachment_meta: dict[str, object] | None = None
         if question.file_name:
             try:
-                blob = download_task_file(question.task_id, filename=question.file_name)
+                fetched = fetch_attachment(
+                    question.task_id,
+                    question.file_name,
+                    timeout_seconds=60.0,
+                )
                 staged = _stage_file(
                     question.task_id,
                     question.file_name,
-                    blob,
+                    fetched.data,
                     settings.resolved_data_dir(),
                 )
                 suffix = Path(staged).suffix.lower()
@@ -189,6 +233,12 @@ def main() -> int:
                     inputs = [staged]
                     supported_attachments += 1
                     attachment_status = "ingested"
+                    attachment_meta = {
+                        "source": fetched.source,
+                        "repo_path": fetched.repo_path,
+                        "revision": fetched.revision,
+                        "sha256": fetched.sha256,
+                    }
             except Exception as exc:
                 file_error = type(exc).__name__
                 attachment_status = "failed"
@@ -200,6 +250,7 @@ def main() -> int:
                 "file_name": question.file_name,
                 "file_error": file_error,
                 "attachment_status": attachment_status,
+                "attachment": attachment_meta,
                 "status": "attachment_blocked",
                 "failure_class": "attachment_blocked",
                 "error": file_error,
@@ -245,6 +296,7 @@ def main() -> int:
                 "file_name": question.file_name,
                 "file_error": file_error,
                 "attachment_status": attachment_status,
+                "attachment": attachment_meta,
                 "status": result.status.value,
                 "failure_class": _classify(
                     {"submitted_answer": answer, "status": result.status.value, "file_error": None}
@@ -263,6 +315,7 @@ def main() -> int:
                 "file_name": question.file_name,
                 "file_error": file_error,
                 "attachment_status": attachment_status,
+                "attachment": attachment_meta,
                 "status": "failed",
                 "failure_class": "infrastructure_or_runtime",
                 "error": exc.code,
@@ -284,11 +337,27 @@ def main() -> int:
         answers=answers,
     )
     preview_path.write_text(json.dumps(preview.model_dump(), indent=2) + "\n", encoding="utf-8")
+    preview_hash = preview_content_hash(preview, fingerprint=fingerprint)
+    config_path.write_text(
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "preview_hash": preview_hash,
+                "username": preview.username,
+                "config": config,
+                "submitted": False,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     summary = {
         "preview": str(preview_path),
         "manifest": str(manifest_path),
         "run_config": str(config_path),
         "fingerprint": fingerprint,
+        "preview_hash": preview_hash,
         "submitted": False,
         "started_at": datetime.now(UTC).isoformat(),
         "ingested": ingested,

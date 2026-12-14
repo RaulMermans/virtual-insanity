@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+from pathlib import Path
 from typing import Any
 
+from virtual_insanity.gaia.attachments import attachment_source
 from virtual_insanity.models.base import ModelProviderDescriptor
 from virtual_insanity.models.ollama import PROMPT_VERSION
 from virtual_insanity.profiles import ExecutionProfile
@@ -23,6 +26,19 @@ FROZEN_BUDGETS = {
     "max_tokens": 100_000,
     "max_http_requests": 24,
 }
+
+
+def git_revision() -> str | None:
+    repo = Path(__file__).resolve().parents[3]
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
 
 
 def configuration_payload(
@@ -53,6 +69,8 @@ def configuration_payload(
         "conversation_continuity": profile.conversation_continuity,
         "progress_recovery": profile.progress_recovery,
         "working_state": profile.working_state,
+        "git_revision": git_revision(),
+        "attachment_source": attachment_source(),
     }
 
 

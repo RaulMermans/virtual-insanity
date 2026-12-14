@@ -37,6 +37,9 @@ qualify:
 eval-research:
 	uv run python evals/run_research.py
 
+eval-multimodal:
+	uv run python evals/run_multimodal.py
+
 stage-hf:
 	uv run python scripts/stage-hf-release.py --dest $(or $(STAGE_DIR),/tmp/vi-hf-stage)
 
