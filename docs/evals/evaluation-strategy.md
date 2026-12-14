@@ -17,6 +17,7 @@ Sprint 4 keeps Sprint 3 / 3.1 / 3.2 suites unchanged. Independent grading is **c
 | Unavailable capability | `evals/competence/v1/unavailable.jsonl` | Finish disposition without browser launch |
 | Browser live | `evals/competence/v1/browser.jsonl` | Chromium fixture missions + hybrid finance |
 | Research live | `evals/competence/v1/research.jsonl` | Public Wikipedia/IETF retrieval |
+| Visual desktop | `evals/cases/desktop.jsonl` | Isolated GUI missions; visual-only profile |
 | Course GAIA | `evals/run_gaia.py` | Official 20-question adapter; no auto-submit |
 | Benchmark runner | `evals/run_benchmark.py` | Explicit model, subset, timeout, seed |
 | Live Ollama pytest | `tests/live/` | Optional `--run-live-ollama` |

@@ -1,0 +1,353 @@
+{
+  "started_at": "2026-12-14T17:22:06.756273+00:00",
+  "grader_version": "competence-v1-r4",
+  "profile": "visual-only",
+  "image": "virtual-insanity-desktop:s5",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "stages": {
+    "C": {
+      "passed": 4,
+      "total": 8,
+      "tasks": [
+        {
+          "id": "desktop-click-confirm",
+          "ok": true,
+          "status": "completed",
+          "disposition": "objective_completed",
+          "latency_s": 39.253,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [
+                "Confirm"
+              ],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-type-name",
+          "ok": true,
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 21.091,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "Willow-9",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-menu-beta",
+          "ok": true,
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 20.695,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "Beta",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-similar-submit",
+          "ok": true,
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 10.245,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [
+                "Submit"
+              ],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-calc-sum",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 31.863,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "token budget exhausted"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-editor-report",
+          "ok": false,
+          "status": "completed",
+          "disposition": "objective_completed",
+          "latency_s": 26.328,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": false,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": null,
+              "calc_display": null,
+              "saved": false,
+              "dialog_open": null
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-dialog-recover",
+          "ok": false,
+          "status": "completed",
+          "disposition": "objective_completed",
+          "latency_s": 13.634,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": true
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-workflow",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 40.316,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "Harbor-44",
+              "menu_choice": "Ready",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "token budget exhausted"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        }
+      ]
+    },
+    "A": {
+      "stage": "A",
+      "found": true,
+      "hit": true,
+      "x": 452,
+      "y": 337,
+      "uncertainty": "low",
+      "model_id": "qwen2.5vl:7b",
+      "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+      "ok": true
+    },
+    "B": {
+      "stage": "B",
+      "ok": true,
+      "clicked": [
+        "Confirm"
+      ],
+      "x": 438,
+      "y": 334
+    }
+  },
+  "engineering": {
+    "isolation": "docker network=none read-only cap-drop ALL no-new-privileges user 1000",
+    "host_x11": false
+  }
+}

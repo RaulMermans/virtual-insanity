@@ -19,7 +19,7 @@ Virtual Insanity is public source with private operations.
 | Settings | Environment / optional `.env` |
 | Traces | `$VI_DATA_DIR/traces/` |
 | Workspaces | `$VI_DATA_DIR/workspaces/<run_id>/` |
-| Future artifacts | `$VI_DATA_DIR/` subdirs, gitignored |
+| Visual recordings | `$VI_DATA_DIR/visual/<run_id>/` when `VI_VISUAL_RECORD=1` |
 
 Linux default: `~/.local/share/virtual-insanity`. Override with `VI_DATA_DIR`. Blank `VI_DATA_DIR` is treated as unset so copying `.env.example` cannot redirect storage into the repo.
 

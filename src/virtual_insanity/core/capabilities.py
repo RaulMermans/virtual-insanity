@@ -29,11 +29,21 @@ class CapabilityManifest(BaseModel):
     research: CapabilityState
     isolation_configured: bool = False
     isolation_blocked_reason: str | None = None
+    visual_only: bool = False
+    image_understanding: bool = False
+    desktop_dependencies: bool = False
+    graphical_session: bool = False
+    visual_observation: bool = False
+    visual_interaction: bool = False
 
     def enabled_modalities(self) -> set[ExecutionMode]:
+        if self.visual_only and self.visual.ready():
+            return {ExecutionMode.VISUAL}
         modes = {ExecutionMode.PROGRAMMATIC}
         if self.browser.ready():
             modes.add(ExecutionMode.BROWSER)
+        if self.visual.ready():
+            modes.add(ExecutionMode.VISUAL)
         return modes
 
 
@@ -75,51 +85,100 @@ def inspect_browser_runtime() -> dict[str, bool | str | None]:
     }
 
 
+def inspect_desktop_runtime(*, live_probe: bool = False) -> dict[str, bool | str | None | int]:
+    try:
+        from virtual_insanity.desktop.session import inspect_desktop_runtime as probe_desktop
+        from virtual_insanity.tools.vision import vision_status
+
+        desktop = probe_desktop(live_probe=live_probe)
+        vision = vision_status()
+        desktop["image_understanding"] = bool(vision.get("ready"))
+        desktop["vision_reason"] = None if vision.get("ready") else str(vision.get("reason"))
+        return desktop
+    except Exception as exc:
+        return {
+            "docker": False,
+            "image": False,
+            "isolation": False,
+            "operational": False,
+            "image_understanding": False,
+            "reason": f"desktop probe failed: {type(exc).__name__}",
+        }
+
+
 def build_manifest(
     request: MissionRequest,
     policy: ExecutionPolicy,
     *,
     browser_probe: dict[str, bool | str | None] | None = None,
+    desktop_probe: dict[str, bool | str | None | int] | None = None,
 ) -> CapabilityManifest:
     browser_requested = request.browser_requested()
     research_requested = request.research_requested()
-    visual_requested = request.execution_mode is ExecutionMode.VISUAL or (
-        "visual" in request.required_capabilities
-    )
+    visual_requested = request.visual_requested()
     probe = browser_probe if browser_probe is not None else inspect_browser_runtime()
+    desk = desktop_probe if desktop_probe is not None else inspect_desktop_runtime()
     isolation = bool(probe.get("isolation") or probe.get("fixture_isolation"))
     browser_available = bool(
         probe.get("installed") and probe.get("chromium") and isolation and probe.get("operational")
     )
+    image_ok = bool(desk.get("image_understanding"))
+    deps_ok = bool(desk.get("docker") and desk.get("image"))
+    isolation_ok = bool(desk.get("isolation"))
+    session_ok = bool(desk.get("operational"))
+    visual_available = bool(image_ok and deps_ok and isolation_ok)
+    visual_authorized = bool(
+        policy.allow_visual and ExecutionMode.VISUAL in policy.supported_modalities
+    )
     blocked_reason = None if isolation else str(probe.get("reason") or "isolation not configured")
-    if visual_requested:
-        blocked_reason = "visual modality is not implemented"
+    if visual_requested and not visual_available:
+        blocked_reason = str(desk.get("reason") or "visual desktop is not operational")
     return CapabilityManifest(
-        programmatic=CapabilityState(available=True, enabled=True, authorized=True),
+        programmatic=CapabilityState(
+            available=True,
+            enabled=not request.visual_only,
+            authorized=True,
+        ),
         browser=CapabilityState(
             available=browser_available,
-            enabled=browser_requested,
+            enabled=browser_requested and not request.visual_only,
             authorized=ExecutionMode.BROWSER in policy.supported_modalities,
         ),
         visual=CapabilityState(
-            available=False,
+            available=visual_available,
             enabled=visual_requested,
-            authorized=False,
+            authorized=visual_authorized,
         ),
         research=CapabilityState(
             available=True,
-            enabled=research_requested,
+            enabled=research_requested and not request.visual_only,
             authorized=policy.allow_research,
         ),
         isolation_configured=isolation,
         isolation_blocked_reason=blocked_reason,
+        visual_only=request.visual_only,
+        image_understanding=image_ok,
+        desktop_dependencies=deps_ok,
+        graphical_session=session_ok,
+        visual_observation=visual_requested and visual_available and visual_authorized,
+        visual_interaction=bool(
+            visual_requested
+            and visual_available
+            and visual_authorized
+            and policy.allow_desktop_interaction
+        ),
     )
 
 
 def enforce_requested_capabilities(manifest: CapabilityManifest) -> None:
-    if manifest.visual.enabled:
+    if manifest.visual.enabled and not manifest.visual.authorized:
         raise UnsupportedExecutionError(
-            "visual execution is not implemented",
+            "visual execution is not authorized by policy",
+            code="visual_not_authorized",
+        )
+    if manifest.visual.enabled and not manifest.visual.available:
+        raise UnsupportedExecutionError(
+            manifest.isolation_blocked_reason or "visual desktop is not operational",
             code="capability_unavailable",
         )
     if manifest.browser.enabled and not manifest.isolation_configured:

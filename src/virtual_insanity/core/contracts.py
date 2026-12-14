@@ -21,7 +21,7 @@ MAX_INPUT_PATHS = 32
 
 
 class ExecutionMode(StrEnum):
-    """Stable identifiers for adapters. Visual remains unimplemented."""
+    """Stable identifiers for adapters. Visual is an opt-in isolated desktop modality."""
 
     PROGRAMMATIC = "programmatic"
     BROWSER = "browser"
@@ -95,6 +95,7 @@ class AnswerAcceptance(BaseModel):
 class PermissionClass(StrEnum):
     READ_ONLY = "read_only"
     WRITE = "write"
+    DESKTOP_INTERACTION = "desktop_interaction"
     EXTERNAL_SIDE_EFFECT = "external_side_effect"
 
 
@@ -127,6 +128,11 @@ class MissionRequest(BaseModel):
     workspace_write: bool = False
     enable_browser: bool = False
     enable_research: bool = False
+    enable_visual: bool = False
+    visual_only: bool = False
+    visual_apps: list[str] = Field(default_factory=list)
+    visual_mission: str | None = None
+    visual_layout_seed: int = Field(default=1, ge=0, le=1_000_000)
     fixture_root: str | None = None
     required_capabilities: list[str] = Field(default_factory=list)
     acceptance: AnswerAcceptance | None = None
@@ -197,6 +203,40 @@ class MissionRequest(BaseModel):
                 cleaned.append(name)
         return cleaned
 
+    @field_validator("visual_apps")
+    @classmethod
+    def visual_apps_allowlist(cls, value: list[str]) -> list[str]:
+        allowed = {"fixture", "editor", "galculator", "mousepad"}
+        cleaned: list[str] = []
+        for item in value:
+            name = item.strip().lower()
+            if name not in allowed:
+                raise ValueError(f"visual app is not allowlisted: {item}")
+            if name not in cleaned:
+                cleaned.append(name)
+        return cleaned
+
+    @field_validator("visual_mission")
+    @classmethod
+    def visual_mission_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        name = value.strip().lower()
+        allowed = {
+            "click",
+            "type",
+            "menu",
+            "similar",
+            "calc",
+            "dialog",
+            "workflow",
+            "demo",
+            "editor",
+        }
+        if name not in allowed:
+            raise ValueError("visual_mission is not allowlisted")
+        return name
+
     @field_validator("fixture_root")
     @classmethod
     def fixture_root_shape(cls, value: str | None) -> str | None:
@@ -215,12 +255,25 @@ class MissionRequest(BaseModel):
     def research_requested(self) -> bool:
         return self.enable_research or "research" in self.required_capabilities
 
+    def visual_requested(self) -> bool:
+        if self.enable_visual or self.visual_only:
+            return True
+        if self.execution_mode is ExecutionMode.VISUAL:
+            return True
+        return "visual" in self.required_capabilities
+
     @model_validator(mode="after")
     def assign_run_id(self) -> Self:
         if self.run_id is None:
             object.__setattr__(self, "run_id", str(uuid.uuid4()))
         if self.output_dir:
             object.__setattr__(self, "workspace_write", True)
+        if self.visual_only:
+            object.__setattr__(self, "enable_visual", True)
+            object.__setattr__(self, "workspace_write", False)
+            object.__setattr__(self, "enable_browser", False)
+            object.__setattr__(self, "enable_research", False)
+            object.__setattr__(self, "output_dir", None)
         return self
 
     def require_run_id(self) -> str:

@@ -40,6 +40,9 @@ eval-research:
 eval-multimodal:
 	uv run python evals/run_multimodal.py
 
+eval-visual:
+	uv run python evals/run_visual.py --stage all --build-image
+
 stage-hf:
 	uv run python scripts/stage-hf-release.py --dest $(or $(STAGE_DIR),/tmp/vi-hf-stage)
 

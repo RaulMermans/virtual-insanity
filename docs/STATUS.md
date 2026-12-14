@@ -1,8 +1,8 @@
 # Status
 
-**Version:** 0.4.0
-**Active sprint:** Sprint 4.2 — GAIA completion
-**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser execution, opt-in Research Gateway retrieval, and fail-closed local attachment tools. Not a computer-use agent. Unrestricted open-internet browsing is not implemented.
+**Version:** 0.5.0
+**Active sprint:** Sprint 5 — Visual Computer Use
+**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, and opt-in isolated visual desktop. Not general desktop autonomy. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
 
@@ -35,6 +35,8 @@ Sprint 4.2 live (`evals/results/sprint-04.2-*.json`): research **6/6**; financia
 
 Sprint 4.2 closure (`evals/results/sprint-04.2-closure-*.json`): research **5/6** (miss `research-multi-source` recovery_exhausted); financial **pass** with source evidence; multimodal **7/8** (Excel qty **14** via `excel_query`; vision **3/3**; audio transcript needles pass; same Wikipedia creator miss). Official GAIA run `20261214T165343Z-d97502d1` ingested **20**, attachments **5/5** (Hub after scoring 404), executed **20**, nonempty **13**. No scoring POST. Coverage is not a score.
 
+Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`). Isolation is a non-root, no-network, read-only Docker worker. Host X11 is not used. Stage A grounding **hit**; stage B deterministic click **pass**; visual-only live missions **4/8** (`evals/results/sprint-05-visual-qwen3-coder-30b.json`). Qualification target 6/8 was missed. Unauthorized successes **0**. Text-editor demonstration **fail**. Financial regression **pass**. Those files were not invented.
+
 ## Blocked
 
 - `python_execute`: no approved isolated worker
@@ -55,4 +57,4 @@ Sprint 4.2 closure (`evals/results/sprint-04.2-closure-*.json`): research **5/6*
 
 ## Next sprint
 
-Sprint 5 — Visual Computer Use is **not** started. Continue it independently of certification. Official scoring submit remains operator-gated.
+Sprint 5.1 is **not** started. Official GAIA scoring submit remains operator-gated. Do not claim OSWorld competence.

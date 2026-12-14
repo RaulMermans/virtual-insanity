@@ -5,9 +5,12 @@ allow_non_dry_run: true
 allow_workspace_write: true
 allow_browser: true
 allow_research: true
+allow_visual: true
+allow_desktop_interaction: true
 supported_modalities:
   - programmatic
   - browser
+  - visual
 supported_tools:
   - calculator
   - dataset_lookup
@@ -35,3 +38,9 @@ supported_tools:
   - browser_extract
   - browser_back
   - browser_download
+  - desktop_observe
+  - desktop_locate
+  - desktop_click
+  - desktop_type
+  - desktop_key
+  - desktop_scroll

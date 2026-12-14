@@ -290,6 +290,27 @@ def run_doctor_checks() -> list[DoctorCheck]:
         authorized = bool(getattr(policy_now, "allow_browser", False))
     except Exception:
         authorized = False
+    from virtual_insanity.core.capabilities import inspect_desktop_runtime
+
+    desktop = inspect_desktop_runtime(live_probe=False)
+    checks.append(
+        DoctorCheck(
+            "desktop_image",
+            bool(desktop.get("image")),
+            False,
+            str(desktop.get("reason") or desktop.get("image") or "worker image missing"),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "desktop_isolation",
+            bool(desktop.get("isolation")),
+            False,
+            "network=none, cap-drop ALL, no-new-privileges, read-only root"
+            if desktop.get("isolation")
+            else str(desktop.get("reason")),
+        )
+    )
     checks.append(
         DoctorCheck(
             "browser_authorized",
@@ -370,6 +391,20 @@ def run(
             help="Enable controlled Research Gateway tools for this mission. Default off.",
         ),
     ] = False,
+    enable_visual: Annotated[
+        bool,
+        typer.Option(
+            "--enable-visual",
+            help="Enable isolated virtual-desktop tools for this mission. Default off.",
+        ),
+    ] = False,
+    visual_only: Annotated[
+        bool,
+        typer.Option(
+            "--visual-only",
+            help="Visual tools only: no programmatic writes, browser DOM, or research.",
+        ),
+    ] = False,
     browser_fixture: Annotated[
         str | None,
         typer.Option(
@@ -399,6 +434,8 @@ def run(
             "input_paths": list(inputs or []),
             "enable_browser": enable_browser,
             "enable_research": enable_research,
+            "enable_visual": enable_visual,
+            "visual_only": visual_only,
         }
         if output_dir:
             payload["output_dir"] = output_dir

@@ -56,9 +56,11 @@ def detect_no_progress(
             locations.append(loc)
         raw_output = item.get("output")
         output = raw_output if isinstance(raw_output, dict) else {}
-        for key in ("file_id", "artifact_id", "sha256", "sum", "count"):
+        for key in ("file_id", "artifact_id", "sha256", "sum", "count", "observation_id"):
             if output.get(key) is not None:
                 fact_markers.append(f"{key}:{output.get(key)}")
+        if item.get("tool_id") == "desktop_click":
+            fact_markers.append(f"shot:{output.get('sha256')}")
         values = output.get("values")
         if isinstance(values, list) and values:
             fact_markers.append(f"values:{values[:4]}")

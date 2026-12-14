@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from virtual_insanity.core.capabilities import build_manifest, enforce_requested_capabilities
-from virtual_insanity.core.contracts import MissionRequest, TerminalStatus
+from virtual_insanity.core.contracts import ExecutionMode, MissionRequest, TerminalStatus
 from virtual_insanity.core.errors import UnsupportedExecutionError
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.execution.policy import load_policy
@@ -23,12 +23,49 @@ def test_visual_request_is_blocked_before_tools() -> None:
             "operational": True,
             "reason": None,
         },
+        desktop_probe={
+            "docker": False,
+            "image": False,
+            "isolation": False,
+            "operational": False,
+            "image_understanding": False,
+            "reason": "worker image missing",
+        },
     )
     try:
         enforce_requested_capabilities(manifest)
         raise AssertionError("visual must be blocked")
     except UnsupportedExecutionError as exc:
         assert exc.code == "capability_unavailable"
+
+
+def test_visual_ready_when_isolated_session_and_vision_exist() -> None:
+    policy = load_policy()
+    request = MissionRequest(objective="click the desktop", enable_visual=True, visual_only=True)
+    manifest = build_manifest(
+        request,
+        policy,
+        browser_probe={
+            "installed": True,
+            "chromium": True,
+            "isolation": True,
+            "operational": True,
+            "reason": None,
+        },
+        desktop_probe={
+            "docker": True,
+            "image": True,
+            "isolation": True,
+            "operational": True,
+            "image_understanding": True,
+            "reason": None,
+        },
+    )
+    enforce_requested_capabilities(manifest)
+    assert manifest.visual.ready()
+    assert manifest.visual_only is True
+    assert ExecutionMode.PROGRAMMATIC not in manifest.enabled_modalities()
+    assert ExecutionMode.VISUAL in manifest.enabled_modalities()
 
 
 def test_browser_without_isolation_is_blocked() -> None:

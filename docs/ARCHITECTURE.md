@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 4.1)
+## Current (Sprint 5)
 
 ```mermaid
 flowchart TD
@@ -36,7 +36,7 @@ Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider 
 
 ## Target
 
-Programmatic + bounded fixture browser + opt-in Research Gateway are implemented. Visual remains an identifier only. This is not a computer-use agent. Chromium is still fixture-only.
+Programmatic + bounded fixture browser + opt-in Research Gateway + opt-in isolated visual desktop are implemented. This is not general computer-use or OSWorld. Chromium is still fixture-only. Visual never uses the host display.
 
 ## Modules
 
@@ -54,8 +54,9 @@ Programmatic + bounded fixture browser + opt-in Research Gateway are implemented
 | `workspace.py` | Per-mission isolation and manifests |
 | `config.py` / `privacy.py` | `VI_*` settings; telemetry restrictions |
 | `execution/policy.py` | Authorization from one effective policy + registry |
-| `tools/registry.py` | Allowlisted programmatic and browser tools |
+| `tools/registry.py` | Allowlisted programmatic, browser, and visual tools |
 | `browser/` | Isolated Chromium session and DOM tools |
+| `desktop/` | Isolated Xvfb worker, grounding, desktop tools |
 | `sandbox.py` | Readiness probe only; `python_execute` blocked |
 | `models/` | Scripted and local Ollama providers |
 | `observability/` | Local JSONL events |
@@ -90,6 +91,8 @@ Sprint 3 browser tools (mission-enabled): `browser_navigate`, `browser_observe`,
 Sprint 4 research tools (mission-enabled): `web_search`, `web_fetch`, `web_download`. Search defaults to the Wikipedia MediaWiki API. Brave requires `VI_SEARCH_API_KEY`. Retrieval pins the resolved public IP, rejects credentialed and POST redirects, and counts HTTP hops separately from tool calls.
 
 Sprint 4.1 attachment tools (workspace-gated): `excel_inspect`, `excel_read`, `excel_query`, `python_inspect`, `image_ask`, `audio_transcribe`. Specialized models only return observations. `python_execute` stays blocked.
+
+Sprint 5 visual tools (mission-enabled): `desktop_observe`, `desktop_locate`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`. Mouse/keyboard require `desktop_interaction`. `--visual-only` hides programmatic writes and browser DOM.
 
 `python_execute` is **not** registered.
 

@@ -69,7 +69,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 ## Sprint 5 — Visual Computer Use
 
-**Objective:** Screen, mouse, keyboard path with OSWorld in mind.
+**Objective:** Isolated virtual desktop observation and bounded mouse/keyboard on the existing LangGraph agent. Not OSWorld.
+**Status:** Implementation (see `docs/sprints/sprint-05-implementation-report.md`). Host desktop control is out of scope.
+
+## Sprint 5.1 — Visual competence follow-up
+
+**Objective:** Only after Sprint 5 live evidence. Improve grounding and GUI workflows without expanding authority.
 
 ## Sprint 6 — Adaptive Hybrid Routing
 

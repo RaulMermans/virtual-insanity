@@ -6,7 +6,7 @@
 | Excessive agency | Budgets, deadline, two recoveries max | Confirmation for side effects |
 | Arbitrary code execution | No eval/shell; AST calculator; `python_execute` blocked | Isolated container worker |
 | Credential exposure | `.env` gitignored; metadata allowlist; sanitized provider errors; secret-like trace redaction | Secret scanner in CI |
-| Screenshot leakage | No visual path | Default: do not attach images to traces or exports |
+| Screenshot leakage | Visual screenshots stay in private run state; default traces store refs only; `VI_VISUAL_RECORD=1` is local | Never upload automatically |
 | Unauthorized filesystem access | Per-mission workspace; file ids; no home-directory tools; exclusive mission dirs | Same |
 | Path traversal / symlink writes | lstat before resolve; O_NOFOLLOW copies; regular-file open; export no-overwrite | Same |
 | False-positive mission success | Trusted oracles only; checksum ≠ correctness | Same |
@@ -18,5 +18,7 @@
 | Unsafe publication | No publish automation | Manual HF review, secret scan |
 | Unbounded execution | `max_steps`, monotonic deadline, model/tool/token budgets, recursion ceiling | Heartbeats, hard kill |
 | Permission escalation | Registry permissions, not model labels | Same |
+| Host desktop takeover | Visual worker has no host X11/Wayland socket, no `/dev/input`, no Docker socket, no home bind | Same |
+| Desktop command injection | xdotool argv templates; typed text charset; key allowlist | Same |
 
 Assume the operator's user account is the trust boundary. This process is not a secure enclave.
