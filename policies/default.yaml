@@ -19,6 +19,12 @@ supported_tools:
   - csv_inspect
   - csv_query
   - json_query
+  - excel_inspect
+  - excel_read
+  - excel_query
+  - python_inspect
+  - image_ask
+  - audio_transcribe
   - web_search
   - web_fetch
   - web_download

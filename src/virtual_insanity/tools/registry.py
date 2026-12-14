@@ -31,6 +31,22 @@ from virtual_insanity.browser.tools import (
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.research import gateway as research_gateway
+from virtual_insanity.tools.audio import (
+    AudioTranscribeInput,
+    AudioTranscribeOutput,
+    audio_transcribe_handler,
+)
+from virtual_insanity.tools.excel import (
+    ExcelInspectInput,
+    ExcelInspectOutput,
+    ExcelQueryInput,
+    ExcelQueryOutput,
+    ExcelReadInput,
+    ExcelReadOutput,
+    excel_inspect_handler,
+    excel_query_handler,
+    excel_read_handler,
+)
 from virtual_insanity.tools.io import (
     ArtifactWriteInput,
     ArtifactWriteOutput,
@@ -56,8 +72,33 @@ from virtual_insanity.tools.io import (
     workspace_list_handler,
 )
 from virtual_insanity.tools.schema import compact_json_schema, format_validation_error
+from virtual_insanity.tools.source import (
+    PythonInspectInput,
+    PythonInspectOutput,
+    python_inspect_handler,
+)
+from virtual_insanity.tools.vision import ImageAskInput, ImageAskOutput, image_ask_handler
 
 RESEARCH_TOOLS = frozenset({"web_search", "web_fetch", "web_download"})
+TOOL_CAPABILITY_VERSIONS = {
+    "research_http": "4.1.0",
+    "excel": "4.1.0",
+    "python_inspect": "4.1.0",
+    "image_ask": "4.1.0",
+    "audio_transcribe": "4.1.0",
+}
+CONTENT_TOOLS: dict[str, frozenset[str]] = {
+    "excel_inspect": frozenset({".xlsx"}),
+    "excel_read": frozenset({".xlsx"}),
+    "excel_query": frozenset({".xlsx"}),
+    "python_inspect": frozenset({".py"}),
+    "image_ask": frozenset({".png"}),
+    "audio_transcribe": frozenset({".mp3"}),
+    "csv_inspect": frozenset({".csv"}),
+    "csv_query": frozenset({".csv"}),
+    "pdf_extract": frozenset({".pdf"}),
+    "json_query": frozenset({".json"}),
+}
 
 SYNTHETIC_DATASETS: dict[str, dict[str, dict[str, object]]] = {
     "cities": {
@@ -390,6 +431,89 @@ def get_registry() -> dict[str, ToolSpec]:
             needs_workspace=True,
             isolated=True,
         ),
+        "excel_inspect": ToolSpec(
+            tool_id="excel_inspect",
+            description="List xlsx sheets and header row. arguments: file_id, optional sheet.",
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=5.0,
+            input_schema=ExcelInspectInput,
+            output_schema=ExcelInspectOutput,
+            handler=excel_inspect_handler,
+            needs_workspace=True,
+            isolated=True,
+        ),
+        "excel_read": ToolSpec(
+            tool_id="excel_read",
+            description=(
+                "Read a bounded A1:C20-style range from an xlsx sheet. Formulas are not executed."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=5.0,
+            input_schema=ExcelReadInput,
+            output_schema=ExcelReadOutput,
+            handler=excel_read_handler,
+            needs_workspace=True,
+            isolated=True,
+        ),
+        "excel_query": ToolSpec(
+            tool_id="excel_query",
+            description=(
+                "Filter/aggregate the first header row of an xlsx sheet. Same where/aggregate "
+                "shape as csv_query. Formulas are not calculated."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=5.0,
+            input_schema=ExcelQueryInput,
+            output_schema=ExcelQueryOutput,
+            handler=excel_query_handler,
+            needs_workspace=True,
+            isolated=True,
+        ),
+        "python_inspect": ToolSpec(
+            tool_id="python_inspect",
+            description=(
+                "Inspect an uploaded .py file as untrusted text. mode listing|source|ast. "
+                "Does not import or execute the file. python_execute remains blocked."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=3.0,
+            input_schema=PythonInspectInput,
+            output_schema=PythonInspectOutput,
+            handler=python_inspect_handler,
+            needs_workspace=True,
+            isolated=True,
+        ),
+        "image_ask": ToolSpec(
+            tool_id="image_ask",
+            description=(
+                "Ask a local vision model a question about a workspace PNG. "
+                "Unavailable unless a local vision model is installed."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=120.0,
+            input_schema=ImageAskInput,
+            output_schema=ImageAskOutput,
+            handler=image_ask_handler,
+            needs_workspace=True,
+        ),
+        "audio_transcribe": ToolSpec(
+            tool_id="audio_transcribe",
+            description=(
+                "Transcribe a workspace MP3 locally. Transcript only; not speaker ID or music ID."
+            ),
+            permission=read,
+            modality=programmatic,
+            timeout_seconds=120.0,
+            input_schema=AudioTranscribeInput,
+            output_schema=AudioTranscribeOutput,
+            handler=audio_transcribe_handler,
+            needs_workspace=True,
+        ),
         "web_search": ToolSpec(
             tool_id="web_search",
             description=(
@@ -547,6 +671,7 @@ def select_tools(
     allow_workspace_write: bool,
     enabled_modalities: set[ExecutionMode] | None = None,
     research_enabled: bool = False,
+    workspace_suffixes: set[str] | None = None,
 ) -> dict[str, ToolSpec]:
     allowed = set(supported_tools)
     modes = enabled_modalities or (
@@ -564,6 +689,13 @@ def select_tools(
             continue
         if spec.permission is PermissionClass.WRITE and (
             not write_allowed or not allow_workspace_write
+        ):
+            continue
+        needed = CONTENT_TOOLS.get(spec.tool_id)
+        if (
+            needed is not None
+            and workspace_suffixes is not None
+            and needed.isdisjoint(workspace_suffixes)
         ):
             continue
         visible[tool_id] = spec
@@ -604,6 +736,8 @@ def execute_tool(
             try:
                 result = future.result(timeout=timeout)
             except FutureTimeoutError as exc:
+                if context is not None and context.workspace is not None:
+                    context.workspace.cancel_event.set()
                 raise ToolError("tool timed out", code="tool_timeout", recoverable=True) from exc
             except ToolError:
                 raise

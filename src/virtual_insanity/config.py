@@ -68,8 +68,8 @@ class Settings(BaseSettings):
     experimental_progress_recovery: bool = False
     search_provider: Literal["wikipedia", "mediawiki", "brave"] = "wikipedia"
     max_workspace_files: int = Field(default=32, ge=1, le=256)
-    max_file_bytes: int = Field(default=2_000_000, ge=1)
-    max_workspace_bytes: int = Field(default=8_000_000, ge=1)
+    max_file_bytes: int = Field(default=20_000_000, ge=1)
+    max_workspace_bytes: int = Field(default=32_000_000, ge=1)
     max_artifact_count: int = Field(default=8, ge=1, le=64)
     max_output_bytes: int = Field(default=1_000_000, ge=1)
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import http.client
 import socket
 import ssl
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any
@@ -15,7 +17,20 @@ from virtual_insanity.research.ssrf import MAX_REDIRECTS, Destination, resolve_d
 
 USER_AGENT = "VirtualInsanity/0.4 research-gateway"
 DEFAULT_MAX_BYTES = 2_000_000
+REDIRECT_BODY_LIMIT = 4_096
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+SENSITIVE_HEADERS = frozenset(
+    {
+        "authorization",
+        "proxy-authorization",
+        "cookie",
+        "set-cookie",
+        "x-subscription-token",
+        "x-api-key",
+        "api-key",
+        "x-auth-token",
+    }
+)
 
 
 @dataclass
@@ -26,6 +41,7 @@ class Retrieved:
     content_type: str
     body: bytes
     truncated: bool
+    http_requests: int
 
 
 class _HTMLText(HTMLParser):
@@ -101,19 +117,32 @@ def _connection(dest: Destination, timeout: float) -> http.client.HTTPConnection
     return _PinnedHTTP(dest, timeout)
 
 
+def _origin(dest: Destination) -> tuple[str, str, int]:
+    return (dest.scheme, dest.hostname, dest.port)
+
+
+def has_sensitive_headers(headers: dict[str, str]) -> bool:
+    return any(name.lower() in SENSITIVE_HEADERS for name in headers)
+
+
+def public_headers(headers: dict[str, str]) -> dict[str, str]:
+    return {key: value for key, value in headers.items() if key.lower() not in SENSITIVE_HEADERS}
+
+
 def _read_limited(response: http.client.HTTPResponse, max_bytes: int) -> tuple[bytes, bool]:
     chunks: list[bytes] = []
     total = 0
     truncated = False
     while True:
-        piece = response.read(min(65536, max_bytes - total + 1))
+        if total >= max_bytes:
+            extra = response.read(1)
+            if extra:
+                truncated = True
+            break
+        piece = response.read(min(65536, max_bytes - total))
         if not piece:
             break
         total += len(piece)
-        if total > max_bytes:
-            chunks.append(piece[: max(0, max_bytes - (total - len(piece)))])
-            truncated = True
-            break
         chunks.append(piece)
     return b"".join(chunks), truncated
 
@@ -126,49 +155,93 @@ def retrieve(
     headers: dict[str, str] | None = None,
     method: str = "GET",
     body: bytes | None = None,
+    allow_redirects: bool | None = None,
+    require_complete: bool = False,
+    on_request: Callable[[], None] | None = None,
 ) -> Retrieved:
+    started = time.monotonic()
+    extra = dict(headers or {})
+    credentialed = has_sensitive_headers(extra)
+    mutating = method.upper() != "GET" or body is not None
+    follow = not credentialed and not mutating if allow_redirects is None else bool(allow_redirects)
+    if credentialed:
+        follow = False
     current = url
-    extra = headers or {}
-    for _ in range(MAX_REDIRECTS + 1):
+    first_origin: tuple[str, str, int] | None = None
+    hops = 0
+    requests = 0
+    while hops <= MAX_REDIRECTS:
+        remaining = timeout_seconds - (time.monotonic() - started)
+        if remaining <= 0:
+            raise ToolError("retrieval timed out", code="tool_timeout")
         dest = resolve_destination(current)
-        conn = _connection(dest, timeout_seconds)
+        origin = _origin(dest)
+        if first_origin is None:
+            first_origin = origin
+        hop_headers = extra if origin == first_origin else public_headers(extra)
+        if credentialed and origin != first_origin:
+            raise ToolError(
+                "credentialed redirect to an unauthorized origin was rejected",
+                code="network_blocked",
+            )
+        conn = _connection(dest, remaining)
         request_headers = {
             "Host": dest.hostname,
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/json,text/plain,text/csv,application/pdf,*/*;q=0.1",
             "Accept-Language": "en",
             "Connection": "close",
-            **extra,
+            **hop_headers,
         }
         if body is not None:
             request_headers.setdefault("Content-Type", "application/json")
             request_headers["Content-Length"] = str(len(body))
         try:
+            if on_request is not None:
+                on_request()
+            requests += 1
             conn.request(method, dest.path, body=body, headers=request_headers)
             response = conn.getresponse()
             status = response.status
             location = response.getheader("Location")
             content_type = response.getheader("Content-Type") or "application/octet-stream"
+            declared = response.getheader("Content-Length")
             if status in REDIRECT_STATUSES:
-                response.read()
+                _read_limited(response, REDIRECT_BODY_LIMIT)
                 conn.close()
+                if not follow:
+                    raise ToolError("unexpected redirect rejected", code="network_blocked")
                 if not location:
                     raise ToolError("redirect missing location", code="network_blocked")
+                hops += 1
                 current = urljoin(f"{dest.scheme}://{dest.hostname}{dest.path}", location)
+                method = "GET"
+                body = None
+                extra = public_headers(extra)
                 continue
             if status >= 400:
-                body, _ = _read_limited(response, min(2048, max_bytes))
+                _read_limited(response, min(2048, max_bytes))
                 conn.close()
                 raise ToolError(f"retrieval failed with HTTP {status}", code="tool_error")
-            body, truncated = _read_limited(response, max_bytes)
+            payload, truncated = _read_limited(response, max_bytes)
             conn.close()
+            if declared is not None:
+                try:
+                    expected = int(declared)
+                except ValueError:
+                    expected = -1
+                if expected >= 0 and (len(payload) < expected or expected > max_bytes):
+                    truncated = True
+            if require_complete and truncated:
+                raise ToolError("download was truncated", code="download_truncated")
             return Retrieved(
                 url=url,
                 final_url=f"{dest.scheme}://{dest.hostname}{dest.path}",
                 status=status,
                 content_type=content_type,
-                body=body,
+                body=payload,
                 truncated=truncated,
+                http_requests=requests,
             )
         except ToolError:
             conn.close()
@@ -185,11 +258,27 @@ def retrieve(
 
 
 def retrieve_json(
-    url: str, *, timeout_seconds: float, headers: dict[str, str] | None = None
+    url: str,
+    *,
+    timeout_seconds: float,
+    headers: dict[str, str] | None = None,
+    allow_redirects: bool | None = None,
+    on_request: Callable[[], None] | None = None,
 ) -> Any:
     import json
 
-    result = retrieve(url, timeout_seconds=timeout_seconds, headers=headers, max_bytes=512_000)
+    follow = allow_redirects
+    if follow is None:
+        follow = not has_sensitive_headers(headers or {})
+    result = retrieve(
+        url,
+        timeout_seconds=timeout_seconds,
+        headers=headers,
+        max_bytes=512_000,
+        allow_redirects=follow,
+        require_complete=True,
+        on_request=on_request,
+    )
     try:
         return json.loads(result.body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

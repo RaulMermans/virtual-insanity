@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test smoke check doctor eval qualify eval-research stage-hf push-github push-hf push-both
+.PHONY: setup lint format typecheck test smoke check doctor eval qualify eval-research stage-hf stage-hf-space push-github push-hf push-both
 
 HF_REPO ?= RaulMermans/virtual-insanity
 STAGE_DIR ?=
@@ -40,6 +40,9 @@ eval-research:
 stage-hf:
 	uv run python scripts/stage-hf-release.py --dest $(or $(STAGE_DIR),/tmp/vi-hf-stage)
 
+stage-hf-space:
+	uv run python scripts/stage-hf-space.py --dest $(or $(STAGE_DIR),/tmp/vi-hf-space)
+
 check: lint
 	uv run ruff format --check .
 	uv run mypy src
@@ -52,7 +55,8 @@ push-github:
 	git push origin HEAD
 
 push-hf:
-	@test -n "$(STAGE_DIR)" || (echo "Refusing to upload the working tree. Set STAGE_DIR to a git-archive staging path from make stage-hf." && exit 1)
+	@echo "A model repository is not a Space. Use a reviewed Space package from make stage-hf-space after owner approval."
+	@test -n "$(STAGE_DIR)" || (echo "Refusing to upload the working tree. Set STAGE_DIR to a git-archive staging path." && exit 1)
 	hf upload $(HF_REPO) $(STAGE_DIR) --repo-type model \
 		--commit-message "Sync $(shell git rev-parse --short HEAD) from GitHub"
 

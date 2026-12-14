@@ -66,12 +66,25 @@ def fetch_questions(*, timeout_seconds: float = 30.0) -> list[GaiaQuestion]:
     return questions
 
 
-def download_task_file(task_id: str, *, timeout_seconds: float = 30.0) -> bytes:
+def download_task_file(
+    task_id: str,
+    *,
+    timeout_seconds: float = 60.0,
+    filename: str | None = None,
+) -> bytes:
+    from pathlib import Path
+
+    from virtual_insanity.workspace import FORMAT_LIMITS
+
     safe = quote(task_id, safe="-_.")
+    suffix = Path(filename or "").suffix.lower()
+    max_bytes = FORMAT_LIMITS.get(suffix, 2_000_000)
     retrieved = retrieve(
         f"{scoring_base_url()}/files/{safe}",
         timeout_seconds=timeout_seconds,
-        max_bytes=2_000_000,
+        max_bytes=max_bytes,
+        require_complete=True,
+        allow_redirects=True,
     )
     if not retrieved.body:
         raise ToolError("GAIA file was empty", code="tool_error")
@@ -106,6 +119,8 @@ def submit_answers(
         method="POST",
         body=payload,
         max_bytes=64_000,
+        allow_redirects=False,
+        require_complete=True,
     )
     try:
         parsed: Any = json.loads(retrieved.body.decode("utf-8"))

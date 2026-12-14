@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import re
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -180,6 +181,12 @@ def file_read_handler(payload: BaseModel, context: ToolContext | None) -> dict[s
     record = workspace.files.get(data.file_id)
     if record is None:
         raise ToolError("unknown file id", code="workspace_path_rejected")
+    suffix = Path(record.name).suffix.lower()
+    if suffix in {".png", ".mp3", ".xlsx", ".pdf"}:
+        raise ToolError(
+            f"use a specialized tool for {suffix} files",
+            code="tool_error",
+        )
     path = resolve_file(workspace, data.file_id)
     text = read_regular_file(path, max_bytes=workspace.limits.max_file_bytes).decode(
         "utf-8", errors="replace"
