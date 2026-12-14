@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from evals.graders import FINANCIAL_DEV, grade_artifact_text, grade_financial
-from evals.harness import runtime_request
+from evals.harness import evaluation_status, resolve_eval_workspace, runtime_request
 
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.models.base import ModelCompletion
@@ -159,3 +159,157 @@ def test_artifact_text_grader_reads_file(tmp_path: Path) -> None:
     )
     assert grade["ok"] is True
     assert grade["artifact_correct"] is True
+
+
+def test_artifact_text_without_workspace_is_not_correct(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from virtual_insanity.core.contracts import ArtifactRef, MissionResult, TerminalStatus
+
+    now = datetime.now(UTC)
+    result = MissionResult(
+        run_id="abcdefgh",
+        status=TerminalStatus.COMPLETED,
+        output={"answer": "Northwind-42"},
+        steps_executed=2,
+        started_at=now,
+        completed_at=now,
+        duration_ms=1.0,
+        dry_run=False,
+        artifacts=[
+            ArtifactRef(
+                artifact_id="a1",
+                relative_path="artifacts/site-code.txt",
+                content_type="text/plain",
+                size_bytes=12,
+                sha256="c" * 64,
+            )
+        ],
+        workspace_id="abcdefgh",
+    )
+    missing = grade_artifact_text(
+        result,
+        {
+            "exact": "Northwind-42",
+            "artifact_path": "artifacts/site-code.txt",
+            "artifact_text": "Northwind-42",
+        },
+        workspace_root=None,
+    )
+    assert missing["artifact_correct"] is False
+    assert (
+        evaluation_status(
+            grader="artifact_text",
+            workspace_status="workspace_missing",
+            result=result,
+            grade=missing,
+        )
+        == "workspace_missing"
+    )
+    workspace = tmp_path / "workspaces" / "abcdefgh"
+    (workspace / "artifacts").mkdir(parents=True)
+    (workspace / "artifacts" / "site-code.txt").write_text("Northwind-42", encoding="utf-8")
+    found, status = resolve_eval_workspace(result, data_dir=tmp_path)
+    assert status == "workspace_found"
+    present = grade_artifact_text(
+        result,
+        {
+            "exact": "Northwind-42",
+            "artifact_path": "artifacts/site-code.txt",
+            "artifact_text": "Northwind-42",
+        },
+        workspace_root=found,
+    )
+    assert present["ok"] is True
+    assert present["artifact_correct"] is True
+
+
+def test_hybrid_grader_counts_manifest_downloads_not_staged_inputs(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from evals.graders import grade_hybrid_financial
+
+    from virtual_insanity.core.contracts import ArtifactRef, MissionResult, TerminalStatus
+
+    workspace = tmp_path / "ws"
+    (workspace / "inputs").mkdir(parents=True)
+    (workspace / "meta").mkdir()
+    (workspace / "artifacts").mkdir()
+    (workspace / "inputs" / "in-001.csv").write_text("segment,revenue\nX,1\n", encoding="utf-8")
+    (workspace / "artifacts" / "financial_report.json").write_text(
+        json.dumps(
+            {
+                "strongest_segment": "Cloud",
+                "total_revenue_2023": 400,
+                "total_revenue_2024": 500,
+                "yoy_growth_pct": 25.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (workspace / "meta" / "manifest.json").write_text(
+        json.dumps(
+            {
+                "files": [
+                    {
+                        "file_id": "in-001",
+                        "kind": "input",
+                        "name": "seed.csv",
+                        "sha256": "aa",
+                        "size_bytes": 4,
+                    },
+                    {
+                        "file_id": "in-002",
+                        "kind": "download",
+                        "name": "fy2023.csv",
+                        "sha256": "bb",
+                        "size_bytes": 10,
+                    },
+                    {
+                        "file_id": "in-003",
+                        "kind": "download",
+                        "name": "fy2024.csv",
+                        "sha256": "cc",
+                        "size_bytes": 11,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    now = datetime.now(UTC)
+    result = MissionResult(
+        run_id="abcdefgh",
+        status=TerminalStatus.COMPLETED,
+        output={
+            "answer": "ok",
+            "evidence_refs": [
+                {"tool_id": "browser_download", "ok": True},
+                {"tool_id": "csv_query", "ok": True},
+            ],
+        },
+        steps_executed=4,
+        started_at=now,
+        completed_at=now,
+        duration_ms=1.0,
+        dry_run=False,
+        artifacts=[
+            ArtifactRef(
+                artifact_id="a1",
+                relative_path="artifacts/financial_report.json",
+                content_type="application/json",
+                size_bytes=8,
+                sha256="d" * 64,
+            )
+        ],
+    )
+    expected = {
+        "total_revenue_2023": 400.0,
+        "total_revenue_2024": 500.0,
+        "yoy_growth_pct": 25.0,
+        "strongest_segment": "Cloud",
+    }
+    grade = grade_hybrid_financial(result, expected, workspace_root=workspace)
+    assert [item["name"] for item in grade["downloaded_files"]] == ["fy2023.csv", "fy2024.csv"]
+    assert grade["download_count"] == 2
+    assert grade["ok"] is True

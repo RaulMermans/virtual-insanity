@@ -61,7 +61,7 @@ from virtual_insanity.core.state import GraphState
 from virtual_insanity.core.verification import verify_finish
 from virtual_insanity.core.working_state import derive_working_state, mission_working_state
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
-from virtual_insanity.models.base import ModelProvider, ModelRequest
+from virtual_insanity.models.base import ModelCompletion, ModelProvider, ModelRequest
 from virtual_insanity.models.protocol import ActionProtocol, parse_protocol
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
@@ -367,6 +367,17 @@ def _fail(
     }
 
 
+def _accumulate_usage(state: GraphState, completion: ModelCompletion) -> tuple[int, bool]:
+    used = int(state.get("tokens_used", 0))
+    known = bool(state.get("tokens_usage_known", True))
+    if completion.usage_known and completion.prompt_tokens is not None:
+        used += completion.prompt_tokens + int(completion.completion_tokens or 0)
+        return used, known
+    if not completion.usage_known:
+        return used, False
+    return used, known
+
+
 def _fingerprint(tool_id: str, arguments: dict[str, Any]) -> str:
     blob = json.dumps({"tool_id": tool_id, "arguments": arguments}, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
@@ -442,7 +453,8 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "execution_complete": False,
         "answer_generated": False,
         "workspace_has_inputs": bool(
-            workspace and any(item.kind == "input" for item in workspace.files.values())
+            workspace
+            and any(item.kind in {"input", "download"} for item in workspace.files.values())
         ),
         "browser_enabled": ExecutionMode.BROWSER in _enabled_modalities(config),
         "last_modality": None,
@@ -488,6 +500,8 @@ def plan(state: GraphState, config: RunnableConfig) -> GraphState:
                 )
             replan_count += 1
         remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
+        used_tokens = int(state.get("tokens_used", 0))
+        usage_known = bool(state.get("tokens_usage_known", True))
         _emit(
             config,
             run_id=run_id,
@@ -526,12 +540,9 @@ def plan(state: GraphState, config: RunnableConfig) -> GraphState:
                 last_error_detail=state.get("last_error_detail"),
             )
         )
-        used_tokens = int(state.get("tokens_used", 0))
-        usage_known = bool(state.get("tokens_usage_known", True))
-        if completion.usage_known and completion.prompt_tokens is not None:
-            used_tokens = completion.prompt_tokens + int(completion.completion_tokens or 0)
-        elif not completion.usage_known:
-            usage_known = False
+        used_tokens, usage_known = _accumulate_usage(state, completion)
+        if usage_known and used_tokens > int(state["max_tokens"]):
+            raise BudgetExceededError("token budget exhausted")
         _emit(
             config,
             run_id=run_id,
@@ -577,6 +588,8 @@ def plan(state: GraphState, config: RunnableConfig) -> GraphState:
             "plan_calls": int(state.get("plan_calls") or 0) + 1,
             "model_calls": int(state.get("model_calls", 0)) + 1,
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "tokens_used": used_tokens,
+            "tokens_usage_known": usage_known,
             "last_error_class": "invalid_plan",
             "last_error_detail": str(exc),
             "status": "invalid_plan",
@@ -596,6 +609,8 @@ def plan(state: GraphState, config: RunnableConfig) -> GraphState:
             "replan_count": int(state.get("replan_count") or 0),
             "model_calls": int(state.get("model_calls", 0)) + 1,
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "tokens_used": used_tokens,
+            "tokens_usage_known": usage_known,
             "last_error_class": "invalid_plan",
             "last_error_detail": str(exc),
             "status": "invalid_plan",
@@ -729,15 +744,9 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             )
         )
         ensure_deadline(float(state["deadline_monotonic"]))
-        used_tokens = int(state.get("tokens_used", 0))
-        usage_known = bool(state.get("tokens_usage_known", True))
-        if completion.usage_known and completion.prompt_tokens is not None:
-            # Ollama counts are per-request context, not a delta.
-            used_tokens = completion.prompt_tokens + int(completion.completion_tokens or 0)
-            if used_tokens > int(state["max_tokens"]):
-                raise BudgetExceededError("token budget exhausted")
-        elif not completion.usage_known:
-            usage_known = False
+        used_tokens, usage_known = _accumulate_usage(state, completion)
+        if usage_known and used_tokens > int(state["max_tokens"]):
+            raise BudgetExceededError("token budget exhausted")
         proposal = completion.model_dump()
         _emit(
             config,

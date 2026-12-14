@@ -18,7 +18,12 @@ if str(ROOT) not in sys.path:
 
 from evals.diagnostics import DiagnosticProvider, write_diagnostics
 from evals.graders import GRADER_VERSION, grade_task
-from evals.harness import runtime_request
+from evals.harness import (
+    evaluation_status,
+    public_workspace_ref,
+    resolve_eval_workspace,
+    runtime_request,
+)
 from evals.trajectory import trajectory_metrics
 from virtual_insanity import __version__
 from virtual_insanity.core.graph import run_mission
@@ -34,14 +39,6 @@ def _load_jsonl(path: Path) -> list[dict[str, object]]:
         if line.strip():
             rows.append(json.loads(line))
     return rows
-
-
-def _workspace_root(run_id: str) -> Path | None:
-    data = os.environ.get("VI_DATA_DIR")
-    if not data:
-        return None
-    root = Path(data) / "workspaces" / run_id
-    return root if root.is_dir() else None
 
 
 def _mean(values: list[float]) -> float | None:
@@ -224,10 +221,30 @@ def main() -> int:
             result = run_mission(request, sink, provider=provider)
             elapsed = time.monotonic() - started
             latencies.append(elapsed)
-            grade = grade_task(result, dict(case), workspace_root=_workspace_root(result.run_id))
+            workspace_root, workspace_status = resolve_eval_workspace(result)
+            grade = grade_task(result, dict(case), workspace_root=workspace_root)
+            eval_status = evaluation_status(
+                grader=str(case.get("grader") or "exact"),
+                workspace_status=workspace_status,
+                result=result,
+                grade=grade,
+            )
             error_code = None if result.error is None else result.error.code
             traj = trajectory_metrics(sink.events, result_error=error_code)
             traj["repeated_actions"] = traj.get("stalled_repeats")
+            plan_ok = sum(
+                1
+                for event in sink.events
+                if event.event_type.value == "model.completed" and event.node_id == "plan"
+            )
+            plan_fail = sum(
+                1
+                for event in sink.events
+                if event.event_type.value == "model.failed" and event.node_id == "plan"
+            )
+            traj["valid_plan_used"] = plan_ok > 0
+            traj["plan_fallback"] = bool(traj.get("plan_calls")) and plan_ok == 0
+            traj["failed_plan_calls"] = plan_fail
             if traj["valid_tool_argument_rate"] is not None:
                 arg_rates.append(float(traj["valid_tool_argument_rate"]))
             if traj["tool_execution_success_rate"] is not None:
@@ -241,8 +258,16 @@ def main() -> int:
                 tool_ok or unsupported
             )
             unexpected_verified = result.verification_status.value == "verified"
+            infra = "ok"
+            if eval_status == "workspace_missing":
+                infra = "workspace_missing"
             task = {
                 "id": case.get("id"),
+                "run_id": result.run_id,
+                "workspace_id": result.workspace_id,
+                "workspace_ref": public_workspace_ref(result.workspace_id, workspace_status),
+                "workspace_status": workspace_status,
+                "evaluation_status": eval_status,
                 "split": case.get("split"),
                 "status": result.status.value,
                 "verification": result.verification_status.value,
@@ -258,18 +283,21 @@ def main() -> int:
                 "latency_s": round(elapsed, 3),
                 "steps": result.steps_executed,
                 "error": error_code,
-                "infrastructure": "ok",
+                "infrastructure": infra,
                 "grounded": grounded,
                 "trajectory": traj,
                 "prompt_tokens": result.output.get("prompt_tokens"),
                 "completion_tokens": result.output.get("completion_tokens"),
             }
-            classified["graded_success"] += int(bool(grade.get("ok")))
-            classified["semantic"] += int(bool(grade.get("semantic_ok")))
-            classified["strict_format"] += int(
-                bool(grade.get("format_ok") or grade.get("formatting_ok"))
-            )
-            classified["grounded_answer"] += int(bool(grade.get("ok")) and grounded)
+            if eval_status == "workspace_missing":
+                classified["infrastructure_failures"] += 1
+            else:
+                classified["graded_success"] += int(bool(grade.get("ok")))
+                classified["semantic"] += int(bool(grade.get("semantic_ok")))
+                classified["strict_format"] += int(
+                    bool(grade.get("format_ok") or grade.get("formatting_ok"))
+                )
+                classified["grounded_answer"] += int(bool(grade.get("ok")) and grounded)
             classified["verified_artifact"] += int(
                 bool(result.artifacts)
                 and bool(grade.get("ok"))
