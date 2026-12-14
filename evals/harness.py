@@ -38,6 +38,7 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         "input_paths": resolve_inputs(case.get("input_paths", [])),
         "workspace_write": case.get("workspace_write", False),
         "enable_browser": case.get("enable_browser", False),
+        "enable_research": case.get("enable_research", False),
         "metadata": {
             "task_id": str(case.get("id", "task"))[:128],
             "suite": str(case.get("suite", "eval"))[:128],

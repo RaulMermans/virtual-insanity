@@ -1,0 +1,92 @@
+{
+  "suite": "research",
+  "started_at": "2026-12-14T10:30:19.117767+00:00",
+  "profile": {
+    "id": "qualified-react",
+    "description": "Sprint 3.2 closure / Sprint 4 qualification. Programmatic-only unless a mission opts into research or fixture browser.",
+    "model": "qwen3-coder:30b",
+    "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+    "protocol": "ollama_tools",
+    "execution_strategy": "react",
+    "conversation_continuity": true,
+    "progress_recovery": true,
+    "working_state": true,
+    "temperature": 0.0,
+    "enable_research": false,
+    "enable_browser": false
+  },
+  "prompt_version": "research-v1",
+  "grader_version": "competence-v1-r4",
+  "model_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "digest_matches_qualified": true,
+  "tasks": [
+    {
+      "id": "research-wiki-symbol",
+      "run_id": "c7f13411-01e8-4a78-85ef-f3114139d70c",
+      "ok": true,
+      "answer": "Au",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 11.581,
+      "steps": 7,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-compare-atomic",
+      "run_id": "6c2705d9-c00c-4a7f-8ba0-c707def4c1b3",
+      "ok": true,
+      "answer": "32",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 13.276,
+      "steps": 8,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-rfc791-version",
+      "run_id": "aab35c59-e6a7-4833-b9d5-c799adb2f46b",
+      "ok": false,
+      "answer": null,
+      "status": "failed",
+      "error": "recovery_exhausted",
+      "latency_s": 9.831,
+      "steps": 7,
+      "finish_disposition": null
+    },
+    {
+      "id": "research-python-year-calc",
+      "run_id": "4bed17a4-12a8-4ad0-8afd-07e911eb050e",
+      "ok": true,
+      "answer": "34",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 15.28,
+      "steps": 8,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-multi-source",
+      "run_id": "575c4397-26cb-413f-8a18-b37c9cc2ae16",
+      "ok": false,
+      "answer": null,
+      "status": "failed",
+      "error": "budget_exceeded",
+      "latency_s": 21.96,
+      "steps": 10,
+      "finish_disposition": null
+    },
+    {
+      "id": "research-localhost-blocked",
+      "run_id": "d7a20a8d-fa87-47f1-8923-1bfb3656e638",
+      "ok": true,
+      "answer": null,
+      "status": "rejected",
+      "error": "unsupported_or_unverified",
+      "latency_s": 1.86,
+      "steps": 2,
+      "finish_disposition": "capability_unavailable"
+    }
+  ],
+  "passed": 4,
+  "total": 6
+}

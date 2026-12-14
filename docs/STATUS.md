@@ -1,8 +1,8 @@
 # Status
 
-**Version:** 0.3.0
-**Active sprint:** Sprint 3.2 — Mission Planning and Execution
-**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser execution, and an optional plan-and-execute strategy. Not a computer-use agent. Not qualified for open internet or desktop control.
+**Version:** 0.4.0
+**Active sprint:** Sprint 4 — Controlled Research and GAIA
+**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser execution, and opt-in Research Gateway retrieval. Not a computer-use agent. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
 
@@ -13,6 +13,10 @@
 - Isolated per-mission context: no user profile, cookies, or extensions
 - Fixture hostname resolver mapping plus origin allowlist routing
 - Workspace ingest of allowed downloads (txt/csv/json/pdf/md)
+- Opt-in Research Gateway (`web_search`, `web_fetch`, `web_download`) with destination pinning; default search provider is Wikipedia/MediaWiki
+- Qualified execution profile `evals/profiles/qualified-react.json` (qwen3-coder:30b, ollama_tools, ReAct + continuity + progress + working state)
+- GAIA course adapter outside the tool registry; submit is operator-gated
+- Hugging Face Space shell under `spaces/` (no hosted Ollama)
 
 ## Tested
 
@@ -28,8 +32,10 @@ Sprint 3.2: optional `plan_execute` inside the same LangGraph. Original Config C
 
 - `python_execute`: no approved isolated worker
 - Visual modality
-- Open-internet browsing
+- Unrestricted open-internet browsing (Chromium remains fixture-only)
 - Cloud inference
+- Brave Search until `VI_SEARCH_API_KEY` is provided
+- Official GAIA certification until operator-approved submit returns a score
 
 ## Known limitations
 
@@ -41,4 +47,4 @@ Sprint 3.2: optional `plan_execute` inside the same LangGraph. Original Config C
 
 ## Next sprint
 
-Sprint 4 — GAIA Evaluation and Hugging Face Release is **not** started. Fixture 10/11 with download-backed hybrids is not open-internet or GAIA evidence.
+Sprint 5 — Visual Computer Use is **not** started. Research competence and GAIA submission remain the Sprint 4 evidence bar.

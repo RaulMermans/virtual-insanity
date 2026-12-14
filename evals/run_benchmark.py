@@ -61,6 +61,7 @@ def main() -> int:
             "browser",
             "browser-fresh",
             "unavailable",
+            "research",
             "all",
         ),
     )
@@ -119,6 +120,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser-fresh.jsonl"))
     if args.suite == "unavailable":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/unavailable.jsonl"))
+    if args.suite == "research":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v1/research.jsonl"))
     if args.task_ids:
         wanted = set(args.task_ids)
         cases = [case for case in cases if case.get("id") in wanted]

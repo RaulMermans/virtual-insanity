@@ -8,7 +8,7 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools and opt-in fixture browser execution.
 
-**Current milestone — Sprint 3.2 (14 December 2026):** Optional mission planning inside LangGraph on the Sprint 3.1 browser path. Open-internet browsing, visual desktop control and sandboxed Python execution are not implemented. Sprint 3 recorded live competence remains **5/11**; Sprint 3.1 **6/11**; Sprint 3.2 Config C **8/11**. Scores are not merged.
+**Current milestone — Sprint 4 (14 December 2026):** Opt-in Research Gateway on the same LangGraph loop, plus a course GAIA adapter that does not self-submit. Chromium remains fixture-only. Visual desktop control and sandboxed Python execution are not implemented. Historical browser scores are unchanged.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -18,7 +18,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 3 status |
+| Modality | Intent | Sprint 4 status |
 | --- | --- | --- |
 | `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Opt-in fixture Chromium; no user profile; no open internet |
@@ -28,7 +28,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Current status
 
-**Bounded LangGraph hybrid agent with isolated workspaces and opt-in fixture browser; not a computer-use agent.**
+**Bounded LangGraph hybrid agent with isolated workspaces, opt-in fixture browser, and opt-in research retrieval; not a computer-use agent.**
 
 Implemented:
 
@@ -40,8 +40,9 @@ Implemented:
 - Workspace file tools; `python_execute` blocked
 - Trusted verification oracles; process-isolated mutating tools; independent graders
 - Opt-in browser tools (`--enable-browser --browser-fixture`); default missions stay programmatic
+- Opt-in Research Gateway (`--enable-research`); Wikipedia search by default
 
-Not implemented: open internet, desktop control, cloud inference, GAIA/OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
+Not implemented: unrestricted browser internet, desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
 
 See [docs/STATUS.md](docs/STATUS.md).
 

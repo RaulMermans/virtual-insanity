@@ -24,10 +24,12 @@ class ToolContext:
         *,
         write_allowed: bool,
         browser: object | None = None,
+        research: object | None = None,
     ) -> None:
         self.workspace = workspace
         self.write_allowed = write_allowed
         self.browser = browser
+        self.research = research
 
 
 def _workspace(context: ToolContext | None) -> Workspace:

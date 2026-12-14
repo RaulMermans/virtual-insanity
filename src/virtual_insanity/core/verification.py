@@ -25,6 +25,7 @@ BROWSER_EVIDENCE_TOOLS = frozenset(
         "browser_download",
     }
 )
+RESEARCH_EVIDENCE_TOOLS = frozenset({"web_search", "web_fetch", "web_download"})
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 Grader = Callable[["VerificationContext"], "GraderVerdict"]
@@ -184,6 +185,7 @@ def verify_finish(
     grader_id: str | None = None,
     disposition: str | None = None,
     require_browser_evidence: bool = False,
+    require_research_evidence: bool = False,
 ) -> tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]]]:
     """Separate execution, answer, grounding, artifact integrity, and correctness."""
 
@@ -290,6 +292,33 @@ def verify_finish(
                 "insufficient_evidence",
                 {
                     "message": "completed browser claims require successful browser tool evidence",
+                    **output,
+                },
+                evidence,
+            )
+    if (
+        resolved
+        in {
+            FinishDisposition.ANSWER_PRODUCED,
+            FinishDisposition.OBJECTIVE_COMPLETED,
+        }
+        and require_research_evidence
+    ):
+        research_ok = any(
+            item.get("ok") is True and item.get("tool_id") in RESEARCH_EVIDENCE_TOOLS
+            for item in observations
+        )
+        evidence.append({"kind": "research_evidence", "ok": research_ok})
+        if not research_ok:
+            evidence.append(
+                {"kind": "objective_correct", "ok": False, "reason": "missing_research_evidence"}
+            )
+            return (
+                TerminalStatus.FAILED,
+                VerificationStatus.INSUFFICIENT_EVIDENCE,
+                "insufficient_evidence",
+                {
+                    "message": "research answers require successful research tool evidence",
                     **output,
                 },
                 evidence,

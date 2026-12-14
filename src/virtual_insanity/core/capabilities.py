@@ -26,6 +26,7 @@ class CapabilityManifest(BaseModel):
     programmatic: CapabilityState
     browser: CapabilityState
     visual: CapabilityState
+    research: CapabilityState
     isolation_configured: bool = False
     isolation_blocked_reason: str | None = None
 
@@ -81,6 +82,7 @@ def build_manifest(
     browser_probe: dict[str, bool | str | None] | None = None,
 ) -> CapabilityManifest:
     browser_requested = request.browser_requested()
+    research_requested = request.research_requested()
     visual_requested = request.execution_mode is ExecutionMode.VISUAL or (
         "visual" in request.required_capabilities
     )
@@ -103,6 +105,11 @@ def build_manifest(
             available=False,
             enabled=visual_requested,
             authorized=False,
+        ),
+        research=CapabilityState(
+            available=True,
+            enabled=research_requested,
+            authorized=policy.allow_research,
         ),
         isolation_configured=isolation,
         isolation_blocked_reason=blocked_reason,
@@ -129,4 +136,9 @@ def enforce_requested_capabilities(manifest: CapabilityManifest) -> None:
         raise UnsupportedExecutionError(
             manifest.isolation_blocked_reason or "browser runtime is not available",
             code="capability_unavailable",
+        )
+    if manifest.research.enabled and not manifest.research.authorized:
+        raise UnsupportedExecutionError(
+            "research is not authorized by policy",
+            code="research_not_authorized",
         )

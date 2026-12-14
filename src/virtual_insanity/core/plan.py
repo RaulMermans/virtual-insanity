@@ -41,13 +41,23 @@ PLAN_JSON_SCHEMA: dict[str, Any] = {
     "required": ["objective", "subgoals"],
 }
 EVIDENCE_TOOLS: dict[str, frozenset[str]] = {
-    "download": frozenset({"browser_download"}),
+    "download": frozenset({"browser_download", "web_download"}),
     "artifact": frozenset({"artifact_write"}),
-    "file": frozenset({"browser_download", "file_read", "pdf_extract", "csv_inspect"}),
+    "file": frozenset(
+        {"browser_download", "web_download", "file_read", "pdf_extract", "csv_inspect"}
+    ),
     "values": frozenset(
-        {"browser_extract", "csv_query", "json_query", "pdf_extract", "calculator"}
+        {
+            "browser_extract",
+            "csv_query",
+            "json_query",
+            "pdf_extract",
+            "calculator",
+            "web_fetch",
+        }
     ),
     "page": frozenset({"browser_navigate", "browser_observe", "browser_click", "browser_back"}),
+    "source": frozenset({"web_search", "web_fetch", "web_download"}),
 }
 TOOL_PRIORITY_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("download", ("browser_download", "browser_click", "workspace_list", "file_read")),
@@ -56,6 +66,8 @@ TOOL_PRIORITY_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("calculat", ("calculator", "csv_query", "json_query")),
     ("navigate", ("browser_navigate", "browser_click", "browser_observe")),
     ("page", ("browser_observe", "browser_navigate", "browser_click")),
+    ("search", ("web_search", "web_fetch", "web_download")),
+    ("research", ("web_search", "web_fetch", "web_download")),
 )
 
 

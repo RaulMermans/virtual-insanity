@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 3.2)
+## Current (Sprint 4)
 
 ```mermaid
 flowchart TD
@@ -32,11 +32,11 @@ flowchart TD
     E --> H[Local JSONL sink]
 ```
 
-Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Default execution is ReAct. `plan_execute` is explicit (`VI_EXECUTION_STRATEGY` / `--execution-strategy`). Browser tools are listed only when the mission enables them and isolation is ready. The model proposes structured actions; it does not invoke tools. Plans cannot grant permissions or change budgets.
+Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Default execution is ReAct. `plan_execute` is explicit (`VI_EXECUTION_STRATEGY` / `--execution-strategy`). Browser tools are listed only when the mission enables them and isolation is ready. Research tools are listed only when `--enable-research` (or `enable_research`) is set. The model proposes structured actions; it does not invoke tools. Plans cannot grant permissions or change budgets.
 
 ## Target
 
-Programmatic + bounded fixture browser are implemented. Visual remains an identifier only. This is not a computer-use agent and is not open-internet ready.
+Programmatic + bounded fixture browser + opt-in Research Gateway are implemented. Visual remains an identifier only. This is not a computer-use agent. Chromium is still fixture-only.
 
 ## Modules
 
@@ -87,6 +87,8 @@ Sprint 2 tools: `workspace_list`, `file_read`, `pdf_extract`, `csv_inspect`, `cs
 
 Sprint 3 browser tools (mission-enabled): `browser_navigate`, `browser_observe`, `browser_click`, `browser_extract`, `browser_back`, `browser_download`.
 
+Sprint 4 research tools (mission-enabled): `web_search`, `web_fetch`, `web_download`. Search defaults to the Wikipedia MediaWiki API. Brave requires `VI_SEARCH_API_KEY`. Retrieval pins the resolved public IP and revalidates redirects.
+
 `python_execute` is **not** registered.
 
 CSV queries are structured filters/aggregations, not SQL. Tool cards expose the full compact input schema. Ollama may use JSON actions (`json_v1` / `json_v2`) or native tool calling (`ollama_tools`); native calls are translated to the same action contract and still pass authorization.
@@ -101,4 +103,4 @@ Traces stay under `VI_DATA_DIR`. Default traces omit objectives, prompts, argume
 
 ## Integrations
 
-Hugging Face, Reeprov, IRIS, HALO Control, MCP, FastAPI: documented, not wired. See `docs/integrations/`.
+Hugging Face Space shell exists under `spaces/` without hosted inference. GAIA scoring is a separate adapter (`virtual_insanity.gaia`), not a tool. Reeprov, IRIS, HALO Control, MCP, FastAPI: documented, not wired. See `docs/integrations/`.

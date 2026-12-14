@@ -51,11 +51,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Explicit plan-and-execute inside LangGraph; evidence-backed subgoals; progress-aware recovery.
 **Dependencies:** Sprint 3.1 frozen 6/11.
-**Status:** This sprint. Frozen Config C 8/11; hybrids still fail. Do not start Sprint 4.
+**Status:** Complete (closure Config B 10/11).
 
-## Sprint 4 — GAIA Evaluation and Hugging Face Release
+## Sprint 4 — Controlled Research and GAIA
 
-**Objective:** Measure general agent skill and publish a reviewed snapshot.
+**Objective:** Measure general agent skill on live research missions and the course GAIA set; prepare reviewed public packaging.
+**Status:** This sprint.
 
 ## Sprint 5 — Visual Computer Use
 

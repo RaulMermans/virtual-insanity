@@ -1,6 +1,7 @@
-.PHONY: setup lint format typecheck test smoke check doctor eval qualify push-github push-hf push-both
+.PHONY: setup lint format typecheck test smoke check doctor eval qualify eval-research stage-hf push-github push-hf push-both
 
 HF_REPO ?= RaulMermans/virtual-insanity
+STAGE_DIR ?=
 
 setup:
 	uv sync --locked --group dev
@@ -33,6 +34,12 @@ eval-browser:
 qualify:
 	uv run python evals/run_benchmark.py --suite dev --protocol json_v2 --timeout-seconds 180
 
+eval-research:
+	uv run python evals/run_research.py
+
+stage-hf:
+	uv run python scripts/stage-hf-release.py --dest $(or $(STAGE_DIR),/tmp/vi-hf-stage)
+
 check: lint
 	uv run ruff format --check .
 	uv run mypy src
@@ -45,19 +52,8 @@ push-github:
 	git push origin HEAD
 
 push-hf:
-	hf upload $(HF_REPO) . --repo-type model \
-		--exclude ".git/**" \
-		--exclude ".venv/**" \
-		--exclude ".env" \
-		--exclude ".env.*" \
-		--exclude ".cursor/**" \
-		--exclude "**/__pycache__/**" \
-		--exclude "**/.pytest_cache/**" \
-		--exclude ".mypy_cache/**" \
-		--exclude ".ruff_cache/**" \
-		--exclude "traces/**" \
-		--exclude "checkpoints/**" \
-		--exclude "artifacts/**" \
+	@test -n "$(STAGE_DIR)" || (echo "Refusing to upload the working tree. Set STAGE_DIR to a git-archive staging path from make stage-hf." && exit 1)
+	hf upload $(HF_REPO) $(STAGE_DIR) --repo-type model \
 		--commit-message "Sync $(shell git rev-parse --short HEAD) from GitHub"
 
 push-both: push-github push-hf
