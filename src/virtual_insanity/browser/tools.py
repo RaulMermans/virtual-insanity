@@ -37,6 +37,7 @@ class SnapshotOutput(BaseModel):
     elements: list[dict[str, Any]]
     generation: int
     clicked: str | None = None
+    start_path: str | None = None
 
 
 class ExtractOutput(BaseModel):
@@ -135,18 +136,26 @@ BROWSER_TOOL_IDS: tuple[str, ...] = (
 BROWSER_DESCRIPTIONS: dict[str, str] = {
     "browser_navigate": (
         "Open a path on the synthetic fixture site. arguments.path is required, "
-        "site-relative (example /metrics.html), never a URL, never another host."
+        "site-relative (example /metrics.html), never a URL, never another host. "
+        "The session starts on /index.html with an initial observation. "
+        "Public internet is unavailable."
     ),
-    "browser_observe": "Read the current page as compact untrusted structure. No arguments.",
+    "browser_observe": (
+        "Read the current page as compact untrusted structure. No arguments. "
+        "Use this after a stale or missing control instead of repeating the failed click."
+    ),
     "browser_click": (
-        "Click a permitted control by ref from the latest observe. "
-        "arguments.ref required. Only data-vi-permit nav|control. Re-observe if stale."
+        "Click a permitted control by ref from CURRENT_PAGE. arguments.ref required. "
+        "Only data-vi-permit nav|control. If missing or stale, observe and pick a new ref; "
+        "do not retry the failed ref."
     ),
-    "browser_extract": "Extract visible text for a ref from the latest observe. ref required.",
+    "browser_extract": "Extract visible text for a ref from CURRENT_PAGE. ref required.",
     "browser_back": "Go back one fixture history entry. No arguments.",
     "browser_download": (
-        "Download a permitted file (data-vi-permit=download) into workspace inputs. "
-        "arguments.ref required. Returns file_id for csv_query/pdf_extract/file_read."
+        "Download a permitted file (data-vi-permit=download) through the browser "
+        "into workspace inputs. "
+        "arguments.ref required. Returns file_id for csv_query/pdf_extract/file_read. "
+        "A failed transfer is not a local fixture read."
     ),
 }
 

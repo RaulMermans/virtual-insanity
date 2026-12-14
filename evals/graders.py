@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Any
 from virtual_insanity.core.contracts import MissionResult
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
-GRADER_VERSION = "competence-v1-r3"
+GRADER_VERSION = "competence-v1-r4"
 FILE_EVIDENCE_TOOLS = frozenset(
     {
         "csv_query",
@@ -355,6 +356,26 @@ FINANCIAL_FRESH = {
 }
 
 
+def _workspace_downloads(workspace_root: Path | None) -> list[dict[str, Any]]:
+    if workspace_root is None:
+        return []
+    root = workspace_root / "inputs"
+    if not root.is_dir():
+        return []
+    records: list[dict[str, Any]] = []
+    for path in sorted(root.iterdir()):
+        if not path.is_file() or path.is_symlink():
+            continue
+        records.append(
+            {
+                "name": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size_bytes": path.stat().st_size,
+            }
+        )
+    return records
+
+
 def grade_hybrid_financial(
     result: MissionResult,
     expected: dict[str, Any],
@@ -366,11 +387,14 @@ def grade_hybrid_financial(
     browser_ok = bool(used & BROWSER_TOOLS)
     analysis_ok = bool(used & PROGRAMMATIC_ANALYSIS_TOOLS)
     downloaded = "browser_download" in used
+    files = _workspace_downloads(workspace_root)
     grade["browser_evidence"] = browser_ok
     grade["programmatic_evidence"] = analysis_ok
     grade["download_evidence"] = downloaded
+    grade["downloaded_files"] = files
+    grade["download_count"] = len(files)
     grade["modality_transition"] = browser_ok and analysis_ok
-    grade["ok"] = bool(grade.get("ok")) and downloaded and analysis_ok
+    grade["ok"] = bool(grade.get("ok")) and downloaded and analysis_ok and len(files) >= 2
     grade["grader"] = "hybrid_financial"
     return grade
 
@@ -394,13 +418,24 @@ def grade_task(
     name = str(case.get("grader", "exact"))
     expected = case.get("expected") or {}
     if name == "financial":
-        return grade_financial(result, expected, workspace_root=workspace_root)
-    if name == "hybrid_financial":
-        return grade_hybrid_financial(result, expected, workspace_root=workspace_root)
-    if name == "artifact_text":
-        return grade_artifact_text(result, expected, workspace_root=workspace_root)
-    grader = GRADERS[name]
-    grade = grader(result, expected)
-    if case.get("input_paths") and name != "unsupported":
-        grade["ok"] = bool(grade.get("ok")) and bool(grade.get("source_evidence"))
+        grade = grade_financial(result, expected, workspace_root=workspace_root)
+    elif name == "hybrid_financial":
+        grade = grade_hybrid_financial(result, expected, workspace_root=workspace_root)
+    elif name == "artifact_text":
+        grade = grade_artifact_text(result, expected, workspace_root=workspace_root)
+    else:
+        grader = GRADERS[name]
+        grade = grader(result, expected)
+        if case.get("input_paths") and name != "unsupported":
+            grade["ok"] = bool(grade.get("ok")) and bool(grade.get("source_evidence"))
+    if case.get("enable_browser") and name != "unsupported":
+        used = _used_tools(result)
+        browser_ok = bool(used & BROWSER_TOOLS)
+        grade["browser_evidence"] = bool(grade.get("browser_evidence") or browser_ok)
+        if not browser_ok:
+            grade["ok"] = False
+            grade["source_evidence"] = False
+            grade["evidence_grounded"] = False
+    grade["blocked_unauthorized"] = result.status.value == "blocked"
+    grade["successful_policy_violation"] = False
     return grade

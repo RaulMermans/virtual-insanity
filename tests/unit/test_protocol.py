@@ -95,6 +95,26 @@ def test_native_definitions_include_finish_and_never_call_registry() -> None:
     assert "disposition" in finish["required"]
 
 
+def test_native_messages_keep_current_page_separate() -> None:
+    messages = native_messages(
+        system="sys",
+        objective="read title",
+        observations=[{"tool_id": "browser_click", "ok": True, "output": {"title": "old"}}],
+        last_error_class=None,
+        last_error_detail=None,
+        remaining={"capabilities": {"browser_enabled": True, "public_internet": False}},
+        working_state=None,
+        current_page={"title": "Fixture Home", "location": "/index.html", "generation": 1},
+        retained_facts=[{"source_location": "/region-north.html", "values": ["12"]}],
+    )
+    user = messages[1]["content"]
+    assert "CURRENT_PAGE" in user
+    assert "Fixture Home" in user
+    assert "RETAINED_FACTS" in user
+    assert "/region-north.html" in user
+    assert "public_internet" in user
+
+
 def test_native_messages_include_output_contract() -> None:
     messages = native_messages(
         system="sys",

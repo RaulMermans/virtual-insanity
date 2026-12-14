@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Any
 
 SCALAR_KEYS = frozenset(
@@ -28,8 +29,18 @@ SCALAR_KEYS = frozenset(
         "task_id",
         "kind",
         "name",
+        "filename",
     }
 )
+BROWSER_SNAPSHOT_TOOLS = frozenset(
+    {
+        "browser_navigate",
+        "browser_observe",
+        "browser_click",
+        "browser_back",
+    }
+)
+PAGE_SCALAR_KEYS = frozenset({"title", "location", "generation", "clicked"})
 
 
 def _clip(value: object, max_chars: int) -> tuple[object, bool]:
@@ -78,69 +89,288 @@ def _compact_output(output: object, *, max_chars: int) -> tuple[object, bool]:
     return compact, truncated
 
 
+def _element_actions(permit: object) -> list[str]:
+    actions = ["extract"]
+    if permit in {"nav", "control"}:
+        actions.insert(0, "click")
+    if permit == "download":
+        actions.insert(0, "download")
+    return actions
+
+
+def bound_page(
+    output: dict[str, Any], *, max_elements: int = 24, max_text: int = 800
+) -> dict[str, Any]:
+    raw_elements: list[Any] = (
+        list(output.get("elements") or []) if isinstance(output.get("elements"), list) else []
+    )
+    elements: list[dict[str, Any]] = []
+    for item in raw_elements[:max_elements]:
+        if not isinstance(item, dict):
+            continue
+        permit = item.get("permit")
+        elements.append(
+            {
+                "ref": item.get("ref"),
+                "role": item.get("role"),
+                "name": item.get("name"),
+                "permit": permit,
+                "href": item.get("href"),
+                "actions": _element_actions(permit),
+            }
+        )
+    text = str(output.get("text") or "")
+    truncated = (
+        bool(output.get("truncated")) or len(text) > max_text or len(raw_elements) > max_elements
+    )
+    return {
+        "title": output.get("title"),
+        "location": output.get("location"),
+        "generation": output.get("generation"),
+        "values": (
+            list(output.get("values") or [])[:12] if isinstance(output.get("values"), list) else []
+        ),
+        "headings": list(output.get("headings") or [])[:8]
+        if isinstance(output.get("headings"), list)
+        else [],
+        "text": text[:max_text],
+        "elements": elements,
+        "untrusted": True,
+        "truncated": truncated,
+        "clicked": output.get("clicked"),
+    }
+
+
+def _is_page(output: object) -> bool:
+    if not isinstance(output, dict):
+        return False
+    return "location" in output or "elements" in output or "generation" in output
+
+
+def _fact_from(item: dict[str, Any]) -> dict[str, Any] | None:
+    output = item.get("output")
+    fact: dict[str, Any] = {
+        "observation_id": item.get("observation_id"),
+        "tool_id": item.get("tool_id"),
+    }
+    if isinstance(output, dict):
+        location = output.get("location")
+        if location:
+            fact["source_location"] = location
+        if output.get("title"):
+            fact["title"] = output.get("title")
+        if isinstance(output.get("values"), list) and output["values"]:
+            fact["values"] = output["values"][:12]
+        for key in SCALAR_KEYS:
+            value = output.get(key)
+            if key == "truncated":
+                continue
+            if value is not None and not isinstance(value, list | dict):
+                fact[key] = value
+    if item.get("ok") is not True and item.get("error_class"):
+        fact["error_class"] = item.get("error_class")
+        fact["error"] = item.get("error")
+    if len(fact) <= 2:
+        return None
+    return fact
+
+
+def _history_entry(item: dict[str, Any], *, keep_page: bool, max_chars: int) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "observation_id": item.get("observation_id"),
+        "tool_id": item.get("tool_id"),
+        "ok": item.get("ok"),
+        "action_id": item.get("action_id"),
+        "error_class": item.get("error_class"),
+    }
+    if item.get("error"):
+        entry["error"] = item.get("error")
+    arguments = item.get("arguments")
+    if isinstance(arguments, dict):
+        clipped_args, cut_args = _clip(arguments, min(400, max_chars // 2))
+        entry["arguments"] = clipped_args
+        if cut_args:
+            entry["truncated"] = True
+    output = item.get("output")
+    if item.get("ok") is True and isinstance(output, dict):
+        if keep_page and _is_page(output):
+            page = bound_page(output)
+            entry["output"] = {
+                "title": page["title"],
+                "location": page["location"],
+                "generation": page["generation"],
+                "truncated": True,
+            }
+        else:
+            compact, cut = _compact_output(output, max_chars=max_chars)
+            entry["output"] = compact
+            if cut:
+                entry["truncated"] = True
+    elif item.get("ok") is True:
+        compact, cut = _compact_output(output, max_chars=max_chars)
+        entry["output"] = compact
+        if cut:
+            entry["truncated"] = True
+    if item.get("truncated") is True:
+        entry["truncated"] = True
+    return entry
+
+
+@dataclass
+class PackedContext:
+    observations: list[dict[str, Any]]
+    current_page: dict[str, Any] | None = None
+    facts: list[dict[str, Any]] = field(default_factory=list)
+    truncated: bool = False
+
+
+def pack_model_context(
+    observations: list[dict[str, Any]],
+    *,
+    max_items: int = 6,
+    max_chars: int = 4_000,
+) -> PackedContext:
+    """Select history under a real serialized budget. Never drop current page state."""
+
+    numbered: list[dict[str, Any]] = []
+    for index, item in enumerate(observations, start=1):
+        numbered.append(
+            {**item, "observation_id": item.get("observation_id") or f"obs-{index:03d}"}
+        )
+
+    current_page: dict[str, Any] | None = None
+    current_id: str | None = None
+    facts: list[dict[str, Any]] = []
+    for item in numbered:
+        fact = _fact_from(item)
+        if fact is not None:
+            facts.append(fact)
+        output = item.get("output")
+        if (
+            item.get("ok") is True
+            and item.get("tool_id") in BROWSER_SNAPSHOT_TOOLS
+            and isinstance(output, dict)
+            and _is_page(output)
+        ):
+            page = bound_page(output)
+            page["observation_id"] = item.get("observation_id")
+            current_page = page
+            current_id = str(item.get("observation_id"))
+
+    selected = list(numbered[-max_items:])
+    if current_id and not any(str(item.get("observation_id")) == current_id for item in selected):
+        current_item = next(
+            item for item in numbered if str(item.get("observation_id")) == current_id
+        )
+        selected = [*selected[1:], current_item] if selected else [current_item]
+
+    per_item = max_chars // max(len(selected), 1)
+    history = [
+        _history_entry(
+            item,
+            keep_page=current_id is not None and str(item.get("observation_id")) == current_id,
+            max_chars=per_item,
+        )
+        for item in selected
+    ]
+    facts = facts[-12:]
+    truncated = False
+
+    def blob() -> str:
+        return json.dumps(
+            {"current_page": current_page, "facts": facts, "observations": history},
+            default=str,
+        )
+
+    while len(blob()) > max_chars:
+        truncated = True
+        drop_idx = None
+        for index, item in enumerate(history):
+            if current_id and str(item.get("observation_id")) == current_id:
+                continue
+            drop_idx = index
+            break
+        if drop_idx is not None and not (current_page is None and len(history) <= 1):
+            history.pop(drop_idx)
+            continue
+        if len(facts) > 4:
+            facts = facts[-4:]
+            continue
+        if current_page and len(str(current_page.get("text") or "")) > 120:
+            current_page["text"] = str(current_page.get("text") or "")[:120]
+            current_page["truncated"] = True
+            continue
+        if current_page and len(current_page.get("elements") or []) > 8:
+            current_page["elements"] = current_page["elements"][:8]
+            current_page["truncated"] = True
+            continue
+        if current_page and len(current_page.get("headings") or []) > 2:
+            current_page["headings"] = current_page["headings"][:2]
+            current_page["truncated"] = True
+            continue
+        if current_page and current_page.get("headings"):
+            current_page["headings"] = []
+            current_page["truncated"] = True
+            continue
+        break
+
+    if truncated and current_page is not None:
+        current_page["truncated"] = True
+    return PackedContext(
+        observations=history,
+        current_page=current_page,
+        facts=facts,
+        truncated=truncated or len(blob()) > max_chars,
+    )
+
+
 def compact_observations(
     observations: list[dict[str, Any]],
     *,
     max_items: int = 6,
     max_chars: int = 4_000,
 ) -> list[dict[str, Any]]:
-    """Deterministic compression. Never drop scalars, file ids, or error classes."""
+    """Deterministic compression. Never drop scalars, file ids, error classes, or current page."""
 
-    selected = observations[-max_items:]
-    compacted: list[dict[str, Any]] = []
-    for item in selected:
-        entry: dict[str, Any] = {
-            "tool_id": item.get("tool_id"),
-            "ok": item.get("ok"),
-            "action_id": item.get("action_id"),
-            "error_class": item.get("error_class"),
-        }
-        if item.get("error"):
-            entry["error"] = item.get("error")
-        arguments = item.get("arguments")
-        if isinstance(arguments, dict):
-            clipped_args, cut_args = _clip(arguments, min(400, max_chars // 2))
-            entry["arguments"] = clipped_args
-            if cut_args:
-                entry["truncated"] = True
-        output, cut = _compact_output(
-            item.get("output"), max_chars=max_chars // max(len(selected), 1)
-        )
-        if item.get("ok") is True:
-            entry["output"] = output
-        if cut or item.get("truncated") is True:
-            entry["truncated"] = True
-        compacted.append(entry)
-    blob = json.dumps(compacted, default=str)
-    if len(blob) <= max_chars:
-        return compacted
-    tighter: list[dict[str, Any]] = []
-    for item in compacted:
-        entry = {
-            "tool_id": item.get("tool_id"),
-            "ok": item.get("ok"),
-            "action_id": item.get("action_id"),
-            "error_class": item.get("error_class"),
-            "truncated": True,
-        }
-        output = item.get("output")
-        if isinstance(output, dict):
-            entry["output"] = {
-                key: output[key]
-                for key in SCALAR_KEYS
-                if key in output and not isinstance(output[key], list | dict)
-            }
-            if "rows" in output and isinstance(output["rows"], list) and output["rows"]:
-                entry["output"]["rows"] = output["rows"][:3]
-        if item.get("error"):
-            entry["error"] = item.get("error")
-        arguments = item.get("arguments")
-        if isinstance(arguments, dict):
-            entry["arguments"] = {
-                key: value for key, value in arguments.items() if not isinstance(value, list | dict)
-            }
-        tighter.append(entry)
-    return tighter
+    packed = pack_model_context(observations, max_items=max_items, max_chars=max_chars)
+    compacted = list(packed.observations)
+    if packed.current_page is not None:
+        replaced = False
+        current_id = packed.current_page.get("observation_id")
+        for index, item in enumerate(compacted):
+            if item.get("observation_id") == current_id:
+                output = dict(item.get("output") or {})
+                output.update(
+                    {
+                        key: packed.current_page.get(key)
+                        for key in (
+                            "title",
+                            "location",
+                            "generation",
+                            "values",
+                            "elements",
+                            "text",
+                            "headings",
+                            "truncated",
+                            "clicked",
+                        )
+                        if packed.current_page.get(key) is not None
+                    }
+                )
+                compacted[index] = {**item, "output": output, "ok": True}
+                replaced = True
+                break
+        if not replaced:
+            compacted.append(
+                {
+                    "tool_id": "browser_observe",
+                    "ok": True,
+                    "observation_id": packed.current_page.get("observation_id"),
+                    "output": packed.current_page,
+                    "truncated": packed.current_page.get("truncated"),
+                }
+            )
+    return compacted
 
 
 def bounded_observations(

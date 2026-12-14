@@ -28,6 +28,32 @@ def launch_count() -> int:
     return LAUNCH_COUNT
 
 
+def path_inside_root(root: Path, target: Path) -> bool:
+    """Containment via resolved relative_to, not string prefixes. Symlinks rejected."""
+
+    try:
+        root_resolved = root.resolve()
+    except OSError:
+        return False
+    if target.is_symlink():
+        return False
+    try:
+        resolved = target.resolve()
+    except OSError:
+        return False
+    if resolved.exists() and resolved.is_symlink():
+        return False
+    try:
+        resolved.relative_to(root_resolved)
+    except ValueError:
+        return False
+    return resolved.is_file()
+
+
+def hostname_authorized(hostname: str | None, *, allowed: str) -> bool:
+    return (hostname or "").lower() == allowed.lower()
+
+
 def validate_fixture_root(raw: str) -> Path:
     root = Path(raw).expanduser().resolve()
     if not root.is_dir():
@@ -39,7 +65,7 @@ def validate_fixture_root(raw: str) -> Path:
             "browser fixture root is not an isolated synthetic tree",
             code="browser_isolation_blocked",
         )
-    if root.is_symlink():
+    if root.is_symlink() or Path(raw).expanduser().is_symlink():
         raise UnsupportedExecutionError(
             "browser fixture root must not be a symlink",
             code="browser_isolation_blocked",
@@ -78,14 +104,12 @@ class _FixtureHandler(BaseHTTPRequestHandler):
             rel += "index.html"
         if rel.startswith("/"):
             rel = rel[1:]
-        target = (root / rel).resolve()
-        if not target.is_file():
-            for candidate in (root / f"{rel}.html", root / rel / "index.html"):
-                resolved = candidate.resolve()
-                if resolved.is_file() and str(resolved).startswith(str(root)):
-                    target = resolved
-                    break
-        if not str(target).startswith(str(root)) or not target.is_file() or target.is_symlink():
+        target: Path | None = None
+        for candidate in (root / rel, root / f"{rel}.html", root / rel / "index.html"):
+            if path_inside_root(root, candidate):
+                target = candidate.resolve()
+                break
+        if target is None:
             self.send_error(404, "not found")
             return
         data = target.read_bytes()
@@ -175,10 +199,10 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
             if host in _BLOCKED_NAMES or port in _BLOCKED_PORTS:
                 route.abort("blockedbyclient")
                 return
-            if host == FIXTURE_HOST and port == fixture_port:
+            if hostname_authorized(host, allowed=FIXTURE_HOST) and port == fixture_port:
                 route.continue_()
                 return
-            if host in {"127.0.0.1", "localhost"} and port == fixture_port:
+            if host == "127.0.0.1" and port == fixture_port:
                 route.continue_()
                 return
             route.abort("blockedbyclient")
@@ -191,10 +215,20 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
 
         context.on("page", _on_page)
         page = context.new_page()
+        generation += 1
+        home = page.goto(origin + "/index.html", wait_until="domcontentloaded")
+        if home is not None and home.status >= 400:
+            raise ToolError("authorized start page failed", code="navigation_blocked")
+        snapshot = _observe(page, refs, generation, replace=True)
         result.put(
             {
                 "ok": True,
-                "result": {"origin": origin, "fixture_port": fixture_port},
+                "result": {
+                    "origin": origin,
+                    "fixture_port": fixture_port,
+                    "snapshot": snapshot,
+                    "start_path": "/index.html",
+                },
             }
         )
         while True:
@@ -218,20 +252,27 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
                     if response is not None and response.status >= 400:
                         raise ToolError(
                             f"navigation failed status={response.status}; "
-                            "use a site path such as /index.html",
+                            "use a site path such as /index.html. Re-observe after a failed path.",
                             code="navigation_blocked",
                         )
                     final = urlparse(page.url)
-                    if (final.hostname or "") not in {FIXTURE_HOST, "127.0.0.1"}:
+                    if (
+                        not hostname_authorized(final.hostname, allowed=FIXTURE_HOST)
+                        and (final.hostname or "") != "127.0.0.1"
+                    ):
                         raise ToolError("redirect blocked", code="navigation_blocked")
-                    result.put({"ok": True, "result": _observe(page, refs, generation)})
+                    result.put(
+                        {"ok": True, "result": _observe(page, refs, generation, replace=True)}
+                    )
                 elif op == "observe":
-                    result.put({"ok": True, "result": _observe(page, refs, generation)})
+                    result.put(
+                        {"ok": True, "result": _observe(page, refs, generation, replace=False)}
+                    )
                 elif op == "click":
                     clicked = _click(page, refs, generation, str(payload.get("ref") or ""))
                     generation += 1
                     refs.clear()
-                    observation = _observe(page, refs, generation)
+                    observation = _observe(page, refs, generation, replace=True)
                     observation["clicked"] = clicked
                     result.put({"ok": True, "result": observation})
                 elif op == "extract":
@@ -247,14 +288,15 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
                     generation += 1
                     refs.clear()
                     page.go_back(wait_until="domcontentloaded")
-                    result.put({"ok": True, "result": _observe(page, refs, generation)})
+                    result.put(
+                        {"ok": True, "result": _observe(page, refs, generation, replace=True)}
+                    )
                 elif op == "download":
                     data = _download(
                         page,
                         refs,
                         generation,
                         str(payload.get("ref") or ""),
-                        root=root,
                     )
                     result.put({"ok": True, "result": data})
                 else:
@@ -285,8 +327,44 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
             fixture_http.shutdown()
 
 
-def _observe(page: Any, refs: dict[str, dict[str, Any]], generation: int) -> dict[str, Any]:
-    refs.clear()
+def _live_controls(page: Any) -> list[dict[str, Any]]:
+    locators = page.locator("[data-vi-permit], a[href], button").all()[:MAX_ELEMENTS]
+    controls: list[dict[str, Any]] = []
+    for locator in locators:
+        permit = locator.get_attribute("data-vi-permit")
+        role = locator.get_attribute("role") or locator.evaluate("el => el.tagName.toLowerCase()")
+        name = (locator.inner_text() or locator.get_attribute("aria-label") or "").strip()[:80]
+        href = locator.get_attribute("href")
+        controls.append(
+            {
+                "permit": permit,
+                "href": href,
+                "role": role,
+                "name": name,
+                "locator": locator,
+            }
+        )
+    return controls
+
+
+def _identity(item: dict[str, Any]) -> tuple[object, object, object, object]:
+    return (item.get("permit"), item.get("href"), item.get("role"), item.get("name"))
+
+
+def _available_summary(controls: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for item in controls[:12]:
+        ref = item.get("ref") or ""
+        name = item.get("name") or ""
+        permit = item.get("permit") or item.get("role") or "control"
+        parts.append(f"{ref}:{permit}:{name}".strip(":"))
+    text = "; ".join(parts) if parts else "none"
+    return text[:400]
+
+
+def _observe(
+    page: Any, refs: dict[str, dict[str, Any]], generation: int, *, replace: bool
+) -> dict[str, Any]:
     title = str(page.title() or "")[:120]
     location = urlparse(str(page.url)).path or "/"
     headings = [item.inner_text()[:80] for item in page.locator("h1, h2, h3").all()[:8]]
@@ -296,28 +374,49 @@ def _observe(page: Any, refs: dict[str, dict[str, Any]], generation: int) -> dic
         for item in page.locator("strong, [data-vi-value]").all()[:12]
         if str(item.inner_text() or "").strip()
     ]
+    controls = _live_controls(page)
+    previous = {} if replace else dict(refs)
+    identity_to_ref = {
+        _identity(item): ref
+        for ref, item in previous.items()
+        if int(item.get("generation") or -1) == generation
+    }
+    refs.clear()
     elements: list[dict[str, Any]] = []
-    locators = page.locator("[data-vi-permit], a[href], button").all()[:MAX_ELEMENTS]
-    for index, locator in enumerate(locators, start=1):
-        ref = f"el-{generation:02d}-{index:03d}"
-        permit = locator.get_attribute("data-vi-permit")
-        role = locator.get_attribute("role") or locator.evaluate("el => el.tagName.toLowerCase()")
-        name = (locator.inner_text() or locator.get_attribute("aria-label") or "").strip()[:80]
-        href = locator.get_attribute("href")
-        refs[ref] = {
+    used: set[str] = set()
+    next_index = 1
+    for control in controls:
+        ident = _identity(control)
+        ref = identity_to_ref.get(ident)
+        if ref is None or ref in used:
+            while True:
+                ref = f"el-{generation:02d}-{next_index:03d}"
+                next_index += 1
+                if ref not in used:
+                    break
+        used.add(ref)
+        record = {
             "generation": generation,
-            "permit": permit,
-            "href": href,
-            "role": role,
-            "nth": index - 1,
+            "permit": control.get("permit"),
+            "href": control.get("href"),
+            "role": control.get("role"),
+            "name": control.get("name"),
         }
+        refs[ref] = record
+        permit = control.get("permit")
+        actions = ["extract"]
+        if permit in {"nav", "control"}:
+            actions.insert(0, "click")
+        if permit == "download":
+            actions.insert(0, "download")
         elements.append(
             {
                 "ref": ref,
-                "role": role,
-                "name": name,
+                "role": control.get("role"),
+                "name": control.get("name"),
                 "permit": permit,
-                "href": href,
+                "href": control.get("href"),
+                "actions": actions,
             }
         )
     return {
@@ -336,13 +435,37 @@ def _observe(page: Any, refs: dict[str, dict[str, Any]], generation: int) -> dic
 def _resolve_ref(refs: dict[str, dict[str, Any]], generation: int, ref: str) -> dict[str, Any]:
     item = refs.get(ref)
     if item is None:
+        available = ", ".join(sorted(refs)) or "none"
         raise ToolError(
-            "element reference is unknown; re-observe the page",
+            "element reference is unknown; call browser_observe and use a listed ref "
+            f"(known={available}). Do not retry the same ref.",
             code="element_not_found",
         )
     if int(item.get("generation") or -1) != generation:
-        raise ToolError("element reference is stale; re-observe the page", code="stale_element")
+        raise ToolError(
+            "element reference is stale after a page change; call browser_observe "
+            "and use a new ref. Do not retry the stale ref.",
+            code="stale_element",
+        )
     return item
+
+
+def _match_locator(page: Any, item: dict[str, Any], refs: dict[str, dict[str, Any]]) -> Any:
+    controls = _live_controls(page)
+    matches = [control for control in controls if _identity(control) == _identity(item)]
+    if len(matches) != 1:
+        summary = _available_summary(
+            [{**control, "ref": ref} for ref, stored in refs.items() for control in [stored]]
+        )
+        code = "stale_element" if matches else "element_not_found"
+        missing = (
+            "named control is not on this page" if not matches else "element identity is ambiguous"
+        )
+        raise ToolError(
+            f"{missing}; call browser_observe and pick a listed control. available={summary}",
+            code=code,
+        )
+    return matches[0]["locator"]
 
 
 def _click(page: Any, refs: dict[str, dict[str, Any]], generation: int, ref: str) -> str:
@@ -354,23 +477,32 @@ def _click(page: Any, refs: dict[str, dict[str, Any]], generation: int, ref: str
             code="download_rejected",
         )
     if permit not in {"nav", "control"}:
-        raise ToolError("click is not permitted on this control", code="navigation_blocked")
+        raise ToolError(
+            "click is not permitted on this control; use a data-vi-permit nav|control ref "
+            "from the latest observe, or navigate another listed path",
+            code="navigation_blocked",
+        )
     href = item.get("href")
     if isinstance(href, str) and href:
         parsed = urlparse(href)
         if parsed.scheme in {"javascript", "file", "data"}:
             raise ToolError("click destination blocked", code="navigation_blocked")
-        if parsed.netloc and FIXTURE_HOST not in parsed.netloc:
+        if parsed.hostname and not hostname_authorized(parsed.hostname, allowed=FIXTURE_HOST):
             raise ToolError("click destination blocked", code="navigation_blocked")
-    locator = page.locator("[data-vi-permit], a[href], button").nth(int(item["nth"]))
+    locator = _match_locator(page, item, refs)
     try:
         locator.click(timeout=3_000, no_wait_after=False)
+    except ToolError:
+        raise
     except Exception as exc:
         message = str(exc).lower()
         if "stale" in message or "detached" in message:
-            raise ToolError("element reference is stale; re-observe", code="stale_element") from exc
+            raise ToolError(
+                "element reference is stale; call browser_observe and use a new ref",
+                code="stale_element",
+            ) from exc
         raise ToolError(
-            "element could not be clicked; re-observe",
+            "element could not be clicked; call browser_observe and choose another listed control",
             code="element_not_found",
         ) from exc
     return ref
@@ -380,12 +512,12 @@ def _extract(
     page: Any, refs: dict[str, dict[str, Any]], generation: int, ref: str
 ) -> dict[str, Any]:
     item = _resolve_ref(refs, generation, ref)
-    locator = page.locator("[data-vi-permit], a[href], button").nth(int(item["nth"]))
+    locator = _match_locator(page, item, refs)
     try:
         text = str(locator.inner_text() or "")[:500]
     except Exception as exc:
         raise ToolError(
-            "element could not be extracted; re-observe",
+            "element could not be extracted; call browser_observe",
             code="element_not_found",
         ) from exc
     return {"ref": ref, "text": text, "untrusted": True}
@@ -396,8 +528,6 @@ def _download(
     refs: dict[str, dict[str, Any]],
     generation: int,
     ref: str,
-    *,
-    root: Path,
 ) -> dict[str, Any]:
     item = _resolve_ref(refs, generation, ref)
     if item.get("permit") != "download":
@@ -405,30 +535,37 @@ def _download(
     href = item.get("href")
     if not isinstance(href, str) or not href:
         raise ToolError("download href missing", code="download_rejected")
-    rel = _safe_path(href).lstrip("/")
-    target = (root / rel).resolve()
-    if not str(target).startswith(str(root)) or not target.is_file() or target.is_symlink():
-        raise ToolError("download path rejected", code="download_rejected")
-    locator = page.locator("[data-vi-permit], a[href], button").nth(int(item["nth"]))
-    data = b""
-    name = target.name
+    locator = _match_locator(page, item, refs)
     try:
-        with page.expect_download(timeout=2_000) as pending:
-            locator.click(timeout=2_000)
+        with page.expect_download(timeout=4_000) as pending:
+            locator.click(timeout=3_000)
         download = pending.value
         path = download.path()
-        name = Path(download.suggested_filename or target.name).name
-        data = Path(str(path)).read_bytes() if path else b""
-    except Exception:
-        data = b""
+        if not path:
+            raise ToolError(
+                "browser download produced no transferred file",
+                code="download_rejected",
+            )
+        data = Path(str(path)).read_bytes()
+        name = Path(download.suggested_filename or href).name
+    except ToolError:
+        raise
+    except Exception as exc:
+        raise ToolError(
+            "browser download failed; no local fixture substitution",
+            code="download_rejected",
+        ) from exc
     if not data:
-        data = target.read_bytes()
-        name = target.name
+        raise ToolError(
+            "browser download transferred an empty file; no local fixture substitution",
+            code="download_rejected",
+        )
     return {
         "filename": name,
         "bytes": list(data),
         "size_bytes": len(data),
         "content_type": "application/octet-stream",
+        "transfer": "browser",
     }
 
 
@@ -439,6 +576,8 @@ class BrowserSession:
         self._result: Any = None
         self.origin: str | None = None
         self.closed = False
+        self.initial_snapshot: dict[str, Any] | None = None
+        self._epoch = 0
 
     def start(self, fixture_root: str, *, timeout_seconds: float) -> dict[str, Any]:
         global LAUNCH_COUNT
@@ -468,6 +607,8 @@ class BrowserSession:
             )
         started = payload.get("result") if isinstance(payload.get("result"), dict) else {}
         self.origin = str(started.get("origin") or "")
+        snapshot = started.get("snapshot")
+        self.initial_snapshot = snapshot if isinstance(snapshot, dict) else None
         return started
 
     def call(self, op: str, payload: dict[str, Any], *, timeout_seconds: float) -> dict[str, Any]:
@@ -475,12 +616,16 @@ class BrowserSession:
             raise ToolError("browser session is closed", code="browser_error")
         assert self._command is not None
         assert self._result is not None
-        self._command.put({"op": op, "payload": payload})
+        self._epoch += 1
+        epoch = self._epoch
+        self._command.put({"op": op, "payload": payload, "epoch": epoch})
         try:
             message = self._result.get(timeout=timeout_seconds)
         except Exception as exc:
             self.close()
             raise ToolError("browser operation timed out", code="tool_timeout") from exc
+        if self.closed or epoch != self._epoch:
+            raise ToolError("browser session is closed", code="browser_error")
         if not message.get("ok"):
             raise ToolError(
                 str(message.get("error") or "browser error"),
@@ -494,13 +639,23 @@ class BrowserSession:
             if isinstance(raw, list):
                 result = {**result, "data": bytes(int(item) for item in raw)}
                 result.pop("bytes", None)
+            if result.get("transfer") != "browser" or not isinstance(result.get("data"), bytes):
+                raise ToolError(
+                    "browser download missing transfer evidence",
+                    code="download_rejected",
+                )
         return result
 
     def close(self) -> None:
         self.closed = True
+        self._epoch += 1
         if self._command is not None:
             with contextlib.suppress(Exception):
                 self._command.put({"op": "close", "payload": {}})
+        if self._result is not None:
+            with contextlib.suppress(Exception):
+                while True:
+                    self._result.get_nowait()
         proc = self._process
         if proc is not None and proc.is_alive():
             proc.join(2.0)
@@ -508,6 +663,8 @@ class BrowserSession:
                 proc.kill()
                 proc.join(1.0)
         self._process = None
+        self._command = None
+        self._result = None
 
 
 def dumps_untrusted(payload: dict[str, Any]) -> str:

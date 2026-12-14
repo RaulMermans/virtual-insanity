@@ -85,8 +85,10 @@ def build_manifest(
         "visual" in request.required_capabilities
     )
     probe = browser_probe if browser_probe is not None else inspect_browser_runtime()
-    isolation = bool(probe.get("isolation"))
-    browser_available = bool(probe.get("installed") and probe.get("chromium") and isolation)
+    isolation = bool(probe.get("isolation") or probe.get("fixture_isolation"))
+    browser_available = bool(
+        probe.get("installed") and probe.get("chromium") and isolation and probe.get("operational")
+    )
     blocked_reason = None if isolation else str(probe.get("reason") or "isolation not configured")
     if visual_requested:
         blocked_reason = "visual modality is not implemented"

@@ -204,22 +204,40 @@ def run_doctor_checks() -> list[DoctorCheck]:
     )
     checks.append(
         DoctorCheck(
-            "chromium",
-            bool(browser_probe.get("chromium")),
+            "chromium_executable",
+            bool(browser_probe.get("chromium_executable") or browser_probe.get("chromium")),
             False,
-            "chromium available"
+            "chromium executable discovered"
             if browser_probe.get("chromium")
             else str(browser_probe.get("reason")),
         )
     )
     checks.append(
         DoctorCheck(
-            "browser_isolation",
-            bool(browser_probe.get("isolation")),
+            "chromium_launch",
+            bool(browser_probe.get("launch") or browser_probe.get("operational")),
             False,
-            "fixture origin isolation available"
-            if browser_probe.get("isolation")
+            "chromium launched"
+            if browser_probe.get("operational")
             else str(browser_probe.get("reason")),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "fixture_restrictions",
+            bool(browser_probe.get("fixture_isolation") or browser_probe.get("isolation")),
+            False,
+            "fixture origin allowlist is implemented in the session worker; "
+            "doctor is not a live mission",
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "network_isolation",
+            False,
+            False,
+            "open-internet isolation is not claimed; DNS mapping plus route abort only, "
+            "no OS netns",
         )
     )
     checks.append(
@@ -227,7 +245,7 @@ def run_doctor_checks() -> list[DoctorCheck]:
             "browser_runtime",
             bool(browser_probe.get("operational")),
             False,
-            "chromium operational"
+            "chromium launch succeeded"
             if browser_probe.get("operational")
             else str(browser_probe.get("reason")),
         )

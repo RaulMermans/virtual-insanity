@@ -39,7 +39,13 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Playwright modality.
 **Dependencies:** Sprint 2.2 closure including held-out finance and an explicit capability boundary.
-**Status:** This sprint.
+**Status:** Complete (see `docs/sprints/sprint-03-implementation-report.md`). Recorded live browser suite 5/11.
+
+## Sprint 3.1 — Browser Intelligence
+
+**Objective:** Improve fixture browser competence without expanding execution authority.
+**Dependencies:** Sprint 3 recorded 5/11 suite.
+**Status:** This sprint. Do not start Sprint 4.
 
 ## Sprint 4 — GAIA Evaluation and Hugging Face Release
 

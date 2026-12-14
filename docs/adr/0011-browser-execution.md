@@ -6,3 +6,4 @@
 - **Alternatives:** Open-internet browsing; a second browser agent; screenshot/vision control.
 - **Consequences:** Programmatic default is unchanged. Hybrid missions can download into workspace inputs and use CSV/PDF tools. Isolation is fixture-only; this is not general web or desktop use.
 - **Reconsider if:** A real network namespace becomes the primary boundary, or a live failure proves the six-tool surface is insufficient.
+- **Sprint 3.1:** Element identity, context packing, and start-page observation stay inside this decision. Open internet remains out of scope.

@@ -182,6 +182,32 @@ def test_succeeded_requires_verified_status() -> None:
         )
 
 
+def test_browser_finish_requires_browser_tool_evidence() -> None:
+    status, vstatus, code, output, evidence = verify_finish(
+        answer="Northwind-42",
+        unsupported=False,
+        observations=[
+            {
+                "tool_id": "browser_observe",
+                "ok": True,
+                "action_id": "act-0000",
+                "output": {"title": "Fixture Home"},
+            }
+        ],
+        artifacts=[],
+        artifacts_ok=None,
+        disposition="answer_produced",
+        require_browser_evidence=True,
+    )
+    assert status is TerminalStatus.FAILED
+    assert vstatus is VerificationStatus.INSUFFICIENT_EVIDENCE
+    assert code == "insufficient_evidence"
+    assert any(
+        item.get("kind") == "browser_evidence" and item.get("ok") is False for item in evidence
+    )
+    assert "answer" not in output or output.get("message")
+
+
 def test_agent_does_not_succeed_on_bare_finish() -> None:
     result = run_mission(
         MissionRequest(objective="hello", dry_run=False),

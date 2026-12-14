@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.3.0
-**Active sprint:** Sprint 3 — Browser Execution
+**Active sprint:** Sprint 3.1 — Browser Intelligence
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools and opt-in fixture browser execution. Not a computer-use agent. Not qualified for open internet or desktop control.
 
 ## Implemented
@@ -18,7 +18,9 @@
 
 Deterministic pytest, security regressions (including browser boundaries), scripted JSONL, independent graders. Live Ollama via `evals/run_benchmark.py --protocol ollama_tools`.
 
-Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): browser suite **5/11** independently graded (`evals/results/sprint-03-qwen3-coder-30b-ollama-tools-browser.json`); programmatic financial **pass**; unavailable latest **2/3**. Engineering fixture browser is in; model competence is not at the 80% bar. Sprint 2.2 result files were not rewritten.
+Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): browser suite **5/11** independently graded (`evals/results/sprint-03-qwen3-coder-30b-ollama-tools-browser.json`). That file is frozen.
+
+Sprint 3.1 graders are `competence-v1-r4`. Engineering: browser-aware context, identity-based refs, explicit home snapshot, no silent download substitution. Live Config C frozen suite **6/11** (`evals/results/sprint-03.1-qwen3-coder-30b-ollama-tools-browser-c.json`); Config B **5/11**. Neither meets 9/11. Programmatic financial **pass**; unavailable **3/3**. Sprint 2.2 result files were not rewritten.
 
 ## Blocked
 
@@ -29,7 +31,7 @@ Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): brows
 
 ## Known limitations
 
-- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Live browser competence is 5/11 on the recorded suite.
+- Browser execution is fixture-only. DNS mapping plus route abort are the network boundary; there is no extra Linux network namespace. Open-internet isolation is not claimed. Sprint 3 recorded competence remains 5/11. Sprint 3.1 strongest frozen suite is 6/11.
 - Native finish requires `disposition`; free-form assistant content is not a finish.
 - Runtime verification remains off in the qualification runner; false-positive verified rate is unknown.
 - Token consumption often unknown.
@@ -37,4 +39,4 @@ Sprint 3 live (qwen3-coder:30b, ollama_tools, digest 06c1097efce0431c…): brows
 
 ## Next sprint
 
-Sprint 4 — GAIA Evaluation and Hugging Face Release, only after browser live evidence is recorded. Do not start from tests alone.
+Sprint 4 — GAIA Evaluation and Hugging Face Release, only after Sprint 3.1 live evidence is recorded. Do not start Sprint 4 from tests alone.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sprint 3: explicit finish dispositions, capability manifest, opt-in Playwright fixture browser, hybrid financial missions.
+- Sprint 3.1: browser-aware context packing, identity-based element refs, explicit fixture home snapshot, no silent download substitution, versioned graders `competence-v1-r4`. Sprint 3 5/11 JSON is unchanged.
 
 ## 0.3.0 — Sprint 3
 
