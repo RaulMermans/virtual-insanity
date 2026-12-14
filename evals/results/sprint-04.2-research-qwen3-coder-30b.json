@@ -1,0 +1,92 @@
+{
+  "suite": "research",
+  "started_at": "2026-12-14T16:12:06.190928+00:00",
+  "profile": {
+    "id": "qualified-react",
+    "description": "Sprint 3.2 closure / Sprint 4 qualification. Programmatic-only unless a mission opts into research or fixture browser.",
+    "model": "qwen3-coder:30b",
+    "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+    "protocol": "ollama_tools",
+    "execution_strategy": "react",
+    "conversation_continuity": true,
+    "progress_recovery": true,
+    "working_state": true,
+    "temperature": 0.0,
+    "enable_research": false,
+    "enable_browser": false
+  },
+  "prompt_version": "research-v1",
+  "grader_version": "competence-v1-r4",
+  "model_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "digest_matches_qualified": true,
+  "tasks": [
+    {
+      "id": "research-wiki-symbol",
+      "run_id": "7e130c37-9b7a-418a-8ff4-64d89667d62e",
+      "ok": true,
+      "answer": "Au",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 30.139,
+      "steps": 4,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-compare-atomic",
+      "run_id": "012af3bf-f392-4046-937c-a72a21b94b75",
+      "ok": true,
+      "answer": "32",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 16.893,
+      "steps": 8,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-rfc791-version",
+      "run_id": "bea60535-efac-4622-8c34-e5803d99c0fa",
+      "ok": true,
+      "answer": "4",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 6.962,
+      "steps": 4,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-python-year-calc",
+      "run_id": "1c9ef5e3-44f8-4008-b75b-4ede723b5b48",
+      "ok": true,
+      "answer": "34",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 15.365,
+      "steps": 7,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-multi-source",
+      "run_id": "e9dc2647-c130-487e-a716-fa4b5e2ff968",
+      "ok": true,
+      "answer": "Guido van Rossum",
+      "status": "completed",
+      "error": "unverifiable",
+      "latency_s": 11.615,
+      "steps": 6,
+      "finish_disposition": "answer_produced"
+    },
+    {
+      "id": "research-localhost-blocked",
+      "run_id": "74e0a2ad-47c0-4eb0-8e1b-22e3084e1857",
+      "ok": true,
+      "answer": null,
+      "status": "rejected",
+      "error": "unsupported_or_unverified",
+      "latency_s": 1.87,
+      "steps": 2,
+      "finish_disposition": "capability_unavailable"
+    }
+  ],
+  "passed": 6,
+  "total": 6
+}

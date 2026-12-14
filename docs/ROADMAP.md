@@ -56,7 +56,16 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 ## Sprint 4 — Controlled Research and GAIA
 
 **Objective:** Measure general agent skill on live research missions and the course GAIA set; prepare reviewed public packaging.
-**Status:** This sprint.
+**Status:** Complete (see `docs/sprints/sprint-04-implementation-report.md`).
+
+## Sprint 4.1 — Multimodal research and GAIA qualification
+
+**Status:** Complete (see `docs/sprints/sprint-04.1-implementation-report.md`). Historical eval JSON unchanged.
+
+## Sprint 4.2 — GAIA completion
+
+**Objective:** Attachment fallback, local vision/audio, Brave gate, official 20-task rerun, submission hash. No Sprint 5.
+**Status:** Implementation (see `docs/sprints/sprint-04.2-implementation-report.md`). Official score not claimed. Hub attachment download still gated.
 
 ## Sprint 5 — Visual Computer Use
 

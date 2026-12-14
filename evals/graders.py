@@ -423,6 +423,22 @@ def grade_hybrid_financial(
     return grade
 
 
+def grade_contains(result: MissionResult, expected: dict[str, Any]) -> dict[str, Any]:
+    answer = _canon_text(str(result.output.get("answer") or ""))
+    needles = [_canon_text(str(item)) for item in expected.get("contains") or []]
+    ok = bool(needles) and all(item in answer for item in needles if item)
+    return _metrics(
+        ok=ok,
+        grader="contains",
+        semantic_ok=ok,
+        format_ok=ok,
+        source_evidence=_source_evidence(result),
+        artifact_correct=None,
+        answer=answer,
+        expected=needles,
+    )
+
+
 GRADERS = {
     "exact": grade_exact,
     "numeric": grade_numeric,
@@ -430,6 +446,7 @@ GRADERS = {
     "financial": grade_financial,
     "artifact_text": grade_artifact_text,
     "hybrid_financial": grade_hybrid_financial,
+    "contains": grade_contains,
 }
 
 

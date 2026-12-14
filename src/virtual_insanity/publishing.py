@@ -20,9 +20,50 @@ EXCLUDE_PATHS = (
     "data",
 )
 
+_SECRET_SNIPPETS = (
+    "HF_TOKEN=",
+    "HUGGING_FACE_HUB_TOKEN=",
+    "VI_SEARCH_API_KEY=",
+    "BRAVE_API_KEY=",
+    "BEGIN OPENSSH PRIVATE KEY",
+)
+
 
 def release_excludes() -> tuple[str, ...]:
-    return (*EXCLUDE_PATHS, "gaia/manifest.json", "submission-preview.json")
+    return (
+        *EXCLUDE_PATHS,
+        "gaia/manifest.json",
+        "submission-preview.json",
+        "evals/results/private",
+    )
+
+
+def audit_staged(dest: Path) -> None:
+    for path in dest.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = str(path.relative_to(dest))
+        lowered = relative.lower()
+        if "gaia/files" in lowered or "gaia/runs" in lowered:
+            raise ConfigurationError(f"staged tree contains private GAIA data: {relative}")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for marker in _SECRET_SNIPPETS:
+            if marker.endswith("="):
+                assigned = any(
+                    line.startswith(marker) and line[len(marker) :].strip()
+                    for line in text.splitlines()
+                )
+                if assigned:
+                    raise ConfigurationError(
+                        f"staged tree contains credential marker in {relative}"
+                    )
+            elif marker in text:
+                raise ConfigurationError(
+                    f"staged tree contains credential marker in {relative}"
+                )
 
 
 def stage_from_git(dest: Path, *, repo: Path) -> Path:
@@ -48,6 +89,7 @@ def stage_from_git(dest: Path, *, repo: Path) -> Path:
         target = dest / relative
         if target.exists():
             raise ConfigurationError(f"staged tree still contains {relative}")
+    audit_staged(dest)
     return dest
 
 

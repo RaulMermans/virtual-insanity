@@ -176,6 +176,46 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ProviderError("http redirect refused", code="provider_redirect")
 
 
+def local_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _NoRedirect(),
+    )
+
+
+def ollama_json(
+    path: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    base_url: str = DEFAULT_OLLAMA_URL,
+    timeout: float = 30.0,
+) -> dict[str, Any]:
+    url = f"{base_url.rstrip('/')}{path}"
+    if not is_local_base_url(url):
+        raise ProviderError("ollama provider only accepts a local base URL")
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method="GET" if payload is None else "POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with local_opener().open(request, timeout=timeout) as response:
+            raw = response.read().decode("utf-8")
+    except urllib.error.URLError as exc:
+        raise sanitize_provider_error(exc) from exc
+    except TimeoutError as exc:
+        raise ProviderError("provider timed out", code="provider_timeout") from exc
+    try:
+        parsed_json = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProviderError("provider returned non-JSON") from exc
+    if not isinstance(parsed_json, dict):
+        raise ProviderError("provider returned a non-object JSON payload")
+    return parsed_json
+
+
 def is_local_base_url(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
@@ -259,38 +299,11 @@ class OllamaProvider:
         self.seed = seed
         self._descriptor: ModelProviderDescriptor | None = None
         self._descriptor_at = 0.0
-        self._opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            _NoRedirect(),
-        )
 
     def _http_json(
         self, path: str, payload: dict[str, Any] | None, timeout: float
     ) -> dict[str, Any]:
-        url = f"{self.base_url}{path}"
-        if not is_local_base_url(url):
-            raise ProviderError("ollama provider only accepts a local base URL")
-        data = None if payload is None else json.dumps(payload).encode("utf-8")
-        request = urllib.request.Request(
-            url,
-            data=data,
-            method="GET" if payload is None else "POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-        )
-        try:
-            with self._opener.open(request, timeout=timeout) as response:
-                raw = response.read().decode("utf-8")
-        except urllib.error.URLError as exc:
-            raise sanitize_provider_error(exc) from exc
-        except TimeoutError as exc:
-            raise ProviderError("provider timed out", code="provider_timeout") from exc
-        try:
-            parsed_json = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise ProviderError("provider returned non-JSON") from exc
-        if not isinstance(parsed_json, dict):
-            raise ProviderError("provider returned a non-object JSON payload")
-        return parsed_json
+        return ollama_json(path, payload, base_url=self.base_url, timeout=timeout)
 
     def _listed_models(self, timeout: float) -> dict[str, str | None]:
         payload = self._http_json("/api/tags", None, timeout=min(timeout, 2.0))

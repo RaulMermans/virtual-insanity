@@ -28,6 +28,9 @@ dependencies = [
   "pypdf>=5.1,<7.0",
   "playwright>=1.49,<2",
   "openpyxl>=3.1.5",
+  "huggingface-hub>=0.30,<1.0",
+  "pillow>=11.0,<13.0",
+  "faster-whisper>=1.1,<2.0",
 ]
 
 [project.urls]
@@ -61,7 +64,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B018"]
-"evals/run_*.py" = ["E402"]
+"evals/run_*.py" = ["E402", "I001"]
 
 [tool.ruff.format]
 quote-style = "double"

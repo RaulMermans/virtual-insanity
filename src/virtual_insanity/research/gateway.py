@@ -91,10 +91,15 @@ def brave_key_present() -> bool:
     return bool(token and token.strip())
 
 
+def brave_explicitly_authorized() -> bool:
+    return os.environ.get("VI_SEARCH_AUTHORIZED", "").strip().lower() in {"1", "true", "yes"}
+
+
 def search_provider_status() -> dict[str, object]:
     provider = configured_provider()
     brave = brave_key_present()
-    if provider == "brave" and not brave:
+    authorized = brave_explicitly_authorized()
+    if provider == "brave" and (not brave or not authorized):
         availability = "BLOCKED"
     elif provider == "brave":
         availability = "ready"
@@ -103,9 +108,11 @@ def search_provider_status() -> dict[str, object]:
     return {
         "provider": provider,
         "brave_key": "present" if brave else "absent",
+        "brave_authorized": authorized,
         "availability": availability,
         "max_tool_calls": MAX_TOOL_CALLS,
         "max_http_requests": MAX_HTTP_REQUESTS,
+        "note": "wikipedia and brave are never mixed in one search call",
     }
 
 
@@ -231,6 +238,11 @@ def _brave_search(
     if not token:
         raise ToolError(
             "brave search is BLOCKED; VI_SEARCH_API_KEY is unset",
+            code="search_unconfigured",
+        )
+    if not brave_explicitly_authorized():
+        raise ToolError(
+            "brave search is BLOCKED; set VI_SEARCH_AUTHORIZED=1 after reviewing paid usage",
             code="search_unconfigured",
         )
     url = f"{BRAVE_API}?{urlencode({'q': query, 'count': max_results})}"
