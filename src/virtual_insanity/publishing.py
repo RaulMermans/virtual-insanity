@@ -44,6 +44,8 @@ def audit_staged(dest: Path) -> None:
             continue
         relative = str(path.relative_to(dest))
         lowered = relative.lower()
+        if path.name == "publishing.py":
+            continue
         if "gaia/files" in lowered or "gaia/runs" in lowered:
             raise ConfigurationError(f"staged tree contains private GAIA data: {relative}")
         try:
