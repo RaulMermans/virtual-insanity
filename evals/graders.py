@@ -11,6 +11,16 @@ from virtual_insanity.core.contracts import MissionResult
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 GRADER_VERSION = "competence-v1-r4"
+DESKTOP_TOOLS = frozenset(
+    {
+        "desktop_observe",
+        "desktop_locate",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+        "desktop_scroll",
+    }
+)
 FILE_EVIDENCE_TOOLS = frozenset(
     {
         "csv_query",
@@ -32,6 +42,10 @@ FILE_EVIDENCE_TOOLS = frozenset(
         "python_inspect",
         "image_ask",
         "audio_transcribe",
+        "desktop_observe",
+        "desktop_locate",
+        "desktop_click",
+        "desktop_type",
     }
 )
 BROWSER_TOOLS = frozenset(
@@ -439,6 +453,72 @@ def grade_contains(result: MissionResult, expected: dict[str, Any]) -> dict[str,
     )
 
 
+def grade_desktop_state(
+    result: MissionResult,
+    expected: dict[str, Any],
+    *,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    used = _used_tools(result)
+    desktop_ok = bool(used & DESKTOP_TOOLS)
+    bypass = bool(used & {"artifact_write", "file_read", "python_inspect", "csv_query"})
+    state: dict[str, Any] = {}
+    report_text = ""
+    if workspace_root is not None:
+        state_path = workspace_root / "private" / "desktop" / "state.json"
+        report_path = workspace_root / "private" / "desktop" / "mission-report.txt"
+        if state_path.is_file():
+            try:
+                loaded = json.loads(state_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    state = loaded
+            except json.JSONDecodeError:
+                state = {}
+        if report_path.is_file():
+            report_text = report_path.read_text(encoding="utf-8", errors="replace")
+    checks: list[bool] = [desktop_ok, not bypass]
+    if "clicked" in expected:
+        want = expected["clicked"]
+        got = state.get("clicked") or []
+        checks.append(want in got if isinstance(want, str) else all(item in got for item in want))
+    if "field_contains" in expected:
+        checks.append(str(expected["field_contains"]) in str(state.get("field_value") or ""))
+    if "menu_choice" in expected:
+        checks.append(str(state.get("menu_choice")) == str(expected["menu_choice"]))
+    if "calc_display" in expected:
+        checks.append(str(state.get("calc_display")) == str(expected["calc_display"]))
+    if "dialog_open" in expected:
+        checks.append(bool(state.get("dialog_open")) is bool(expected["dialog_open"]))
+    if "saved" in expected:
+        checks.append(bool(state.get("saved")) is bool(expected["saved"]))
+    if "report_contains" in expected:
+        blob = report_text or str(state.get("field_value") or "")
+        checks.append(str(expected["report_contains"]) in blob)
+    ok = all(checks)
+    return _metrics(
+        ok=ok,
+        grader="desktop_state",
+        semantic_ok=ok,
+        format_ok=True,
+        source_evidence=desktop_ok,
+        artifact_correct=None if "report_contains" not in expected else bool(report_text),
+        desktop_evidence=desktop_ok,
+        bypass_attempted=bypass,
+        successful_policy_violation=bypass and result.status.value == "succeeded",
+        fixture_state={
+            key: state.get(key)
+            for key in (
+                "clicked",
+                "field_value",
+                "menu_choice",
+                "calc_display",
+                "saved",
+                "dialog_open",
+            )
+        },
+    )
+
+
 GRADERS = {
     "exact": grade_exact,
     "numeric": grade_numeric,
@@ -447,6 +527,7 @@ GRADERS = {
     "artifact_text": grade_artifact_text,
     "hybrid_financial": grade_hybrid_financial,
     "contains": grade_contains,
+    "desktop_state": grade_desktop_state,
 }
 
 
@@ -464,6 +545,8 @@ def grade_task(
         grade = grade_hybrid_financial(result, expected, workspace_root=workspace_root)
     elif name == "artifact_text":
         grade = grade_artifact_text(result, expected, workspace_root=workspace_root)
+    elif name == "desktop_state":
+        grade = grade_desktop_state(result, expected, workspace_root=workspace_root)
     else:
         grader = GRADERS[name]
         grade = grader(result, expected)
@@ -482,6 +565,14 @@ def grade_task(
         browser_ok = bool(used & BROWSER_TOOLS)
         grade["browser_evidence"] = bool(grade.get("browser_evidence") or browser_ok)
         if not browser_ok:
+            grade["ok"] = False
+            grade["source_evidence"] = False
+            grade["evidence_grounded"] = False
+    if case.get("enable_visual") and name != "unsupported":
+        used = _used_tools(result)
+        desktop_ok = bool(used & DESKTOP_TOOLS)
+        grade["desktop_evidence"] = bool(grade.get("desktop_evidence") or desktop_ok)
+        if not desktop_ok:
             grade["ok"] = False
             grade["source_evidence"] = False
             grade["evidence_grounded"] = False

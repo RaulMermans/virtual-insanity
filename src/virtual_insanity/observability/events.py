@@ -31,6 +31,12 @@ KNOWN_TOOL_IDS = frozenset(
         "browser_extract",
         "browser_back",
         "browser_download",
+        "desktop_observe",
+        "desktop_locate",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+        "desktop_scroll",
         "unregistered_tool",
     }
 )
@@ -63,6 +69,10 @@ class EventType(StrEnum):
     BROWSER_STARTED = "browser.started"
     BROWSER_COMPLETED = "browser.completed"
     BROWSER_FAILED = "browser.failed"
+    DESKTOP_STARTED = "desktop.started"
+    DESKTOP_COMPLETED = "desktop.completed"
+    DESKTOP_FAILED = "desktop.failed"
+    DESKTOP_CLEANUP = "desktop.cleanup"
     MODALITY = "modality.transition"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
@@ -97,6 +107,9 @@ class TraceEvent(BaseModel):
     artifact_id: str | None = None
     failure_class: str | None = None
     context_item_count: int | None = Field(default=None, ge=0)
+    screenshot_ref: str | None = None
+    grounding_class: str | None = None
+    observation_generation: int | None = Field(default=None, ge=0)
 
     @field_validator("error_class", "failure_class")
     @classmethod

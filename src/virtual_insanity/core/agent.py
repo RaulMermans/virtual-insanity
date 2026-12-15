@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -103,6 +104,8 @@ _BROWSER_RECOVERY = frozenset(
         "download_rejected",
         "navigation_blocked",
         "false_unavailable",
+        "invalid_coordinates",
+        "desktop_error",
     }
 )
 Route = Literal[
@@ -264,6 +267,11 @@ def _browser(config: RunnableConfig) -> object | None:
     return configurable.get("vi_browser_session")
 
 
+def _desktop(config: RunnableConfig) -> object | None:
+    configurable = config.get("configurable") or {}
+    return configurable.get("vi_desktop_session")
+
+
 def _enabled_modalities(config: RunnableConfig) -> set[ExecutionMode]:
     manifest = _manifest(config)
     if manifest is not None:
@@ -322,7 +330,9 @@ def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
         "controlled_research": research_on,
         "research_enabled": research_on,
         "local_transcription": audio_ready,
-        "visual": False,
+        "visual": ExecutionMode.VISUAL in _enabled_modalities(config),
+        "visual_observation": ExecutionMode.VISUAL in _enabled_modalities(config),
+        "visual_interaction": ExecutionMode.VISUAL in _enabled_modalities(config),
         "browser_actions": {
             "navigate": browser_on,
             "observe": browser_on,
@@ -379,6 +389,11 @@ def _should_defer_finish(
         return int(counts.get("missing_evidence", 0)) < 2
     if state.get("research_enabled") and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("web_")
+        for item in (state.get("observations") or [])
+    ):
+        return int(counts.get("missing_evidence", 0)) < 2
+    if state.get("visual_enabled") and not any(
+        item.get("ok") is True and str(item.get("tool_id") or "").startswith("desktop_")
         for item in (state.get("observations") or [])
     ):
         return int(counts.get("missing_evidence", 0)) < 2
@@ -467,6 +482,8 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         capabilities.append("workspace_write")
     if ExecutionMode.BROWSER in _enabled_modalities(config):
         capabilities.append("browser")
+    if ExecutionMode.VISUAL in _enabled_modalities(config):
+        capabilities.append("visual")
     if _research_enabled(config):
         capabilities.append("research")
     schema = _output_schema(config)
@@ -511,6 +528,7 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
             and any(item.kind in {"input", "download"} for item in workspace.files.values())
         ),
         "browser_enabled": ExecutionMode.BROWSER in _enabled_modalities(config),
+        "visual_enabled": ExecutionMode.VISUAL in _enabled_modalities(config),
         "research_enabled": _research_enabled(config),
         "last_modality": None,
         "finish_disposition": None,
@@ -687,10 +705,12 @@ def after_plan(state: GraphState) -> Route:
 
 def _initial_observations(config: RunnableConfig) -> list[dict[str, Any]]:
     configurable = config.get("configurable") or {}
-    initial = configurable.get("browser_initial_observation")
-    if isinstance(initial, dict) and initial.get("ok") is True:
-        return [initial]
-    return []
+    collected: list[dict[str, Any]] = []
+    for key in ("browser_initial_observation", "desktop_initial_observation"):
+        initial = configurable.get(key)
+        if isinstance(initial, dict) and initial.get("ok") is True:
+            collected.append(initial)
+    return collected
 
 
 def reason(state: GraphState, config: RunnableConfig) -> GraphState:
@@ -977,6 +997,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             workspace_write=_write_allowed(config),
             enabled_modalities=_enabled_modalities(config),
             research_enabled=_research_enabled(config),
+            desktop_interaction_enabled=ExecutionMode.VISUAL in _enabled_modalities(config),
         )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
@@ -1059,6 +1080,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
         timeout = bounded_timeout(spec.timeout_seconds, float(state["deadline_monotonic"]))
         workspace = _workspace(config)
         session = _browser(config) or getattr(workspace, "browser_session", None)
+        desktop = _desktop(config) or getattr(workspace, "desktop_session", None)
         previous = state.get("last_modality")
         if previous and previous != spec.modality.value:
             _emit(
@@ -1078,6 +1100,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
                 write_allowed=_write_allowed(config),
                 browser=session,
                 research=_research_budget(config),
+                desktop=desktop,
             ),
         )
         _emit(
@@ -1537,7 +1560,9 @@ def run_agent_mission(
         )
     workspace: Workspace | None = None
     browser = None
+    desktop = None
     browser_initial: dict[str, Any] | None = None
+    desktop_initial: dict[str, Any] | None = None
     from virtual_insanity.config import load_settings
 
     settings = load_settings()
@@ -1586,6 +1611,44 @@ def run_agent_mission(
                     status="started",
                     modality=ExecutionMode.BROWSER.value,
                     workspace_id=workspace.mission_id,
+                )
+            )
+        if manifest.visual.ready():
+            from virtual_insanity.desktop.session import DesktopSession
+
+            remaining = ensure_deadline(deadline)
+            record = None
+            if os.environ.get("VI_VISUAL_RECORD", "").lower() in {"1", "true", "yes"}:
+                record = root / "visual" / run_id
+            staging = workspace.root / "private" / "desktop"
+            desktop = DesktopSession()
+            started_obs = desktop.start(
+                apps=list(request.visual_apps or ["fixture"]),
+                mission=request.visual_mission or "click",
+                layout_seed=request.visual_layout_seed,
+                timeout_seconds=remaining,
+                record_dir=record,
+                staging_dir=staging,
+            )
+            workspace.desktop_session = desktop  # type: ignore[attr-defined]
+            desktop_initial = {
+                "tool_id": "desktop_observe",
+                "ok": True,
+                "action_id": "act-0000",
+                "arguments": {},
+                "output": started_obs,
+                "observation_id": started_obs.get("observation_id"),
+            }
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.DESKTOP_STARTED,
+                    status="started",
+                    modality=ExecutionMode.VISUAL.value,
+                    workspace_id=workspace.mission_id,
+                    screenshot_ref=str(started_obs.get("observation_id")),
+                    observation_generation=int(started_obs.get("generation") or 0),
+                    model_id=desktop.vision_model,
                 )
             )
     except BudgetExceededError as exc:
@@ -1678,7 +1741,9 @@ def run_agent_mission(
                         "output_schema": request.output_schema,
                         "capabilities": manifest,
                         "vi_browser_session": browser,
+                        "vi_desktop_session": desktop,
                         "browser_initial_observation": browser_initial,
+                        "desktop_initial_observation": desktop_initial,
                         "research_budget": ResearchBudget() if manifest.research.ready() else None,
                     },
                 },
@@ -1706,6 +1771,17 @@ def run_agent_mission(
                     event_type=EventType.BROWSER_COMPLETED,
                     status="completed",
                     modality=ExecutionMode.BROWSER.value,
+                )
+            )
+        if desktop is not None:
+            if workspace is not None:
+                desktop.export_eval_state(workspace.root / "private" / "desktop" / "state.json")
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.DESKTOP_COMPLETED,
+                    status="completed",
+                    modality=ExecutionMode.VISUAL.value,
                 )
             )
         if workspace is not None:
@@ -1803,4 +1879,17 @@ def run_agent_mission(
         if browser is not None:
             with contextlib.suppress(Exception):
                 browser.close()
+        if desktop is not None:
+            with contextlib.suppress(Exception):
+                if workspace is not None:
+                    desktop.export_eval_state(workspace.root / "private" / "desktop" / "state.json")
+                desktop.close()
+            sink.emit(
+                TraceEvent(
+                    run_id=run_id,
+                    event_type=EventType.DESKTOP_CLEANUP,
+                    status="cleaned",
+                    modality=ExecutionMode.VISUAL.value,
+                )
+            )
         terminate_workspace(workspace)

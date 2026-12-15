@@ -42,6 +42,26 @@ SCALAR_KEYS = frozenset(
         "duration_s",
         "engine",
         "model_id",
+        "observation_id",
+        "width",
+        "height",
+        "generation",
+        "active_app",
+        "uncertainty",
+        "coord_space",
+        "found",
+        "x",
+        "y",
+        "summary",
+    }
+)
+DESKTOP_SNAPSHOT_TOOLS = frozenset(
+    {
+        "desktop_observe",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+        "desktop_scroll",
     }
 )
 BROWSER_SNAPSHOT_TOOLS = frozenset(
@@ -275,6 +295,21 @@ def pack_model_context(
         if fact is not None:
             facts.append(fact)
         output = item.get("output")
+        if (
+            item.get("ok") is True
+            and item.get("tool_id") in DESKTOP_SNAPSHOT_TOOLS
+            and isinstance(output, dict)
+        ):
+            current_page = {
+                "title": "virtual-desktop",
+                "location": output.get("observation_id"),
+                "generation": output.get("generation"),
+                "observation_id": output.get("observation_id"),
+                "summary": output.get("summary"),
+                "active_app": output.get("active_app"),
+                "untrusted": True,
+            }
+            current_id = str(item.get("observation_id") or output.get("observation_id"))
         if (
             item.get("ok") is True
             and item.get("tool_id") in BROWSER_SNAPSHOT_TOOLS

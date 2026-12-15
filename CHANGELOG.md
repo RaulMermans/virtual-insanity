@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sprint 5: opt-in isolated visual desktop on the existing LangGraph agent (`desktop_*` tools, visual-only profile). Host desktop control is not implemented. Historical eval JSON is unchanged.
+
 - Sprint 4.2 closure: Hub GAIA attachments after terms acceptance, ffmpeg PCM transcription, submit-only independent hash/identity, dirty-tree Space refuse. Historical eval JSON is unchanged.
 - Sprint 4.2: authorized GAIA Hub attachment fallback, loopback vision/audio tools, submission preview hash. Historical eval JSON is unchanged.
 - Sprint 4: opt-in Research Gateway, qualified ReAct profile, GAIA course adapter (no auto-submit), git-archive HF staging, Space shell. Historical eval JSON is unchanged.

@@ -1,6 +1,6 @@
 # ADR 0002 — Hybrid execution architecture
 
-- **Status:** Accepted; programmatic adapter from Sprint 2; fixture browser from Sprint 3; visual unimplemented
+- **Status:** Accepted; programmatic adapter from Sprint 2; fixture browser from Sprint 3; isolated visual desktop from Sprint 5
 - **Context:** Tasks differ in whether APIs, DOM, or pixels are the right interface.
 - **Decision:** Three stable modality IDs (`programmatic`, `browser`, `visual`) behind one mission contract and one policy gate.
 - **Alternatives:** Single-modality product; implicit tool soup without IDs.

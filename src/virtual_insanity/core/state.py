@@ -56,6 +56,7 @@ class GraphState(TypedDict, total=False):
     finish_disposition: str | None
     last_modality: str | None
     browser_enabled: bool
+    visual_enabled: bool
     research_enabled: bool
     execution_strategy: str
     mission_plan: dict[str, Any] | None

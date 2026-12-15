@@ -8,7 +8,8 @@ Report vulnerabilities privately to the owner. Do not open public issues that in
 
 - Dry-run smoke performs no network I/O, browser launch, or arbitrary code execution.
 - Live runs require an explicit provider and only execute allowlisted read-only tools after authorization.
-- Browser, visual, shell, eval, and write tools remain denied.
+- Visual desktop tools are denied unless `--enable-visual` and the isolated worker is ready. They never attach to the host display.
+- Browser, shell, eval, and write tools remain denied unless a mission and policy explicitly authorize them.
 - Default traces exclude objectives, prompts, arguments, and secret-like fields.
 - Trace files cannot escape the configured traces directory.
 - Runtime data is stored outside git by default.

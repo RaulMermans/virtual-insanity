@@ -18,6 +18,7 @@ from virtual_insanity.tools.registry import RESEARCH_TOOLS, ToolSpec, get_regist
 _PERMISSION_RANK = {
     PermissionClass.READ_ONLY: 0,
     PermissionClass.WRITE: 1,
+    PermissionClass.DESKTOP_INTERACTION: 1,
     PermissionClass.EXTERNAL_SIDE_EFFECT: 2,
 }
 
@@ -32,6 +33,8 @@ class ExecutionPolicy(BaseModel):
     allow_workspace_write: bool = False
     allow_browser: bool = False
     allow_research: bool = False
+    allow_visual: bool = False
+    allow_desktop_interaction: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
 
@@ -62,6 +65,7 @@ def authorize_action(
     workspace_write: bool = False,
     enabled_modalities: set[ExecutionMode] | None = None,
     research_enabled: bool = False,
+    desktop_interaction_enabled: bool = False,
 ) -> None:
     """Authorize using the policy and trusted registry, never model permission labels."""
 
@@ -85,6 +89,11 @@ def authorize_action(
             "browser execution is not authorized by policy",
             code="browser_not_authorized",
         )
+    if action.modality is ExecutionMode.VISUAL and not policy.allow_visual:
+        raise UnsupportedExecutionError(
+            "visual execution is not authorized by policy",
+            code="visual_not_authorized",
+        )
     if spec is None or action.tool_id not in policy.supported_tools:
         raise AuthorizationError(f"tool {action.tool_id} is not authorized")
     if action.tool_id in RESEARCH_TOOLS:
@@ -103,6 +112,10 @@ def authorize_action(
         not policy.allow_workspace_write or not workspace_write
     ):
         raise AuthorizationError("write permission is blocked")
+    if trusted is PermissionClass.DESKTOP_INTERACTION and (
+        not policy.allow_desktop_interaction or not desktop_interaction_enabled
+    ):
+        raise AuthorizationError("desktop interaction is blocked")
     try:
         spec.input_schema.model_validate(action.arguments)
     except ValidationError as exc:

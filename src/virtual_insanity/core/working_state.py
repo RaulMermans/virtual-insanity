@@ -66,6 +66,21 @@ def derive_working_state(
                         "url": fetched.get("url") or fetched.get("source_url"),
                     }
                 )
+    desktop = None
+    for item in reversed(observations):
+        tool_id = str(item.get("tool_id") or "")
+        if tool_id.startswith("desktop_") and item.get("ok") is True:
+            raw_desktop = item.get("output")
+            desk_out = raw_desktop if isinstance(raw_desktop, dict) else {}
+            desktop = {
+                "observation_id": desk_out.get("observation_id") or item.get("observation_id"),
+                "active_app": desk_out.get("active_app"),
+                "generation": desk_out.get("generation"),
+                "summary": desk_out.get("summary"),
+                "x": desk_out.get("x"),
+                "y": desk_out.get("y"),
+            }
+            break
     pending = ["finish with the objective answer using tool evidence"]
     if searches and sources:
         pending = ["finish using retrieved sources; do not repeat the same search"]
@@ -89,6 +104,7 @@ def derive_working_state(
         "candidate_sources": sources[-8:],
         "remaining_steps": remaining_steps,
         "remaining_tool_calls": remaining_tool_calls,
+        "desktop": desktop,
         "note": "working state is a runtime proposal, not verified completion",
     }
 

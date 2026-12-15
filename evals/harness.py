@@ -39,6 +39,10 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         "workspace_write": case.get("workspace_write", False),
         "enable_browser": case.get("enable_browser", False),
         "enable_research": case.get("enable_research", False),
+        "enable_visual": case.get("enable_visual", False),
+        "visual_only": case.get("visual_only", False),
+        "visual_apps": list(case.get("visual_apps") or []),
+        "visual_layout_seed": int(case.get("visual_layout_seed") or 1),
         "metadata": {
             "task_id": str(case.get("id", "task"))[:128],
             "suite": str(case.get("suite", "eval"))[:128],
@@ -55,6 +59,8 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         payload["output_schema"] = OutputContract.model_validate(case["output_schema"])
     if case.get("fixture_root"):
         payload["fixture_root"] = str(resolve_inputs([str(case["fixture_root"])])[0])
+    if case.get("visual_mission"):
+        payload["visual_mission"] = case["visual_mission"]
     return MissionRequest.model_validate(payload)
 
 

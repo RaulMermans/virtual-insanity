@@ -6,9 +6,9 @@
 
 **Intelligence in motion.**
 
-Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools and opt-in fixture browser execution.
+Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools, opt-in fixture browser execution, and opt-in isolated visual desktop.
 
-**Current milestone — Sprint 4 (14 December 2026):** Opt-in Research Gateway on the same LangGraph loop, plus a course GAIA adapter that does not self-submit. Chromium remains fixture-only. Visual desktop control and sandboxed Python execution are not implemented. Historical browser scores are unchanged.
+**Current milestone — Sprint 5 (14 December 2026):** Isolated virtual-desktop observation and bounded mouse/keyboard on the existing LangGraph loop. Chromium remains fixture-only. This is not general desktop autonomy or OSWorld. Historical eval JSON is unchanged.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -18,17 +18,17 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 4 status |
+| Modality | Intent | Sprint 5 status |
 | --- | --- | --- |
 | `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Opt-in fixture Chromium; no user profile; no open internet |
-| `visual` | Screen interpretation and desktop control | Identifier only; adapter not implemented |
+| `visual` | Screen interpretation and desktop control | Opt-in isolated Xvfb worker; host desktop is not used |
 
 `--dry-run` still executes the compiled smoke graph with no model and no side effects.
 
 ## Current status
 
-**Bounded LangGraph hybrid agent with isolated workspaces, opt-in fixture browser, and opt-in research retrieval; not a computer-use agent.**
+**Bounded LangGraph hybrid agent with isolated workspaces, opt-in fixture browser, opt-in research retrieval, and opt-in isolated visual desktop; not general computer-use.**
 
 Implemented:
 
@@ -41,8 +41,9 @@ Implemented:
 - Trusted verification oracles; process-isolated mutating tools; independent graders
 - Opt-in browser tools (`--enable-browser --browser-fixture`); default missions stay programmatic
 - Opt-in Research Gateway (`--enable-research`); Wikipedia search by default
+- Opt-in visual tools (`--enable-visual`, `--visual-only`); Docker worker, not the host GUI
 
-Not implemented: unrestricted browser internet, desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
+Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
 
 See [docs/STATUS.md](docs/STATUS.md).
 

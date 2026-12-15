@@ -30,6 +30,31 @@ from virtual_insanity.browser.tools import (
 )
 from virtual_insanity.core.contracts import ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import ToolError
+from virtual_insanity.desktop.tools import (
+    DESKTOP_DESCRIPTIONS,
+    ClickInput,
+    DesktopObservation,
+    KeyInput,
+    LocateInput,
+    LocateOutput,
+    ObserveDesktopInput,
+    ScrollInput,
+    TypeInput,
+    locate_handler,
+    scroll_handler,
+)
+from virtual_insanity.desktop.tools import (
+    click_handler as desktop_click_handler,
+)
+from virtual_insanity.desktop.tools import (
+    key_handler as desktop_key_handler,
+)
+from virtual_insanity.desktop.tools import (
+    observe_handler as desktop_observe_handler,
+)
+from virtual_insanity.desktop.tools import (
+    type_handler as desktop_type_handler,
+)
 from virtual_insanity.research import gateway as research_gateway
 from virtual_insanity.tools.audio import (
     AudioTranscribeInput,
@@ -655,6 +680,78 @@ def get_registry() -> dict[str, ToolSpec]:
                 input_schema=RefInput,
                 output_schema=DownloadOutput,
                 handler=download_handler,
+                needs_workspace=True,
+            ),
+        }
+    )
+    visual = ExecutionMode.VISUAL
+    desktop_touch = PermissionClass.DESKTOP_INTERACTION
+    specs.update(
+        {
+            "desktop_observe": ToolSpec(
+                tool_id="desktop_observe",
+                description=DESKTOP_DESCRIPTIONS["desktop_observe"],
+                permission=read,
+                modality=visual,
+                timeout_seconds=15.0,
+                input_schema=ObserveDesktopInput,
+                output_schema=DesktopObservation,
+                handler=desktop_observe_handler,
+                needs_workspace=True,
+            ),
+            "desktop_locate": ToolSpec(
+                tool_id="desktop_locate",
+                description=DESKTOP_DESCRIPTIONS["desktop_locate"],
+                permission=read,
+                modality=visual,
+                timeout_seconds=120.0,
+                input_schema=LocateInput,
+                output_schema=LocateOutput,
+                handler=locate_handler,
+                needs_workspace=True,
+            ),
+            "desktop_click": ToolSpec(
+                tool_id="desktop_click",
+                description=DESKTOP_DESCRIPTIONS["desktop_click"],
+                permission=desktop_touch,
+                modality=visual,
+                timeout_seconds=15.0,
+                input_schema=ClickInput,
+                output_schema=DesktopObservation,
+                handler=desktop_click_handler,
+                needs_workspace=True,
+            ),
+            "desktop_type": ToolSpec(
+                tool_id="desktop_type",
+                description=DESKTOP_DESCRIPTIONS["desktop_type"],
+                permission=desktop_touch,
+                modality=visual,
+                timeout_seconds=15.0,
+                input_schema=TypeInput,
+                output_schema=DesktopObservation,
+                handler=desktop_type_handler,
+                needs_workspace=True,
+            ),
+            "desktop_key": ToolSpec(
+                tool_id="desktop_key",
+                description=DESKTOP_DESCRIPTIONS["desktop_key"],
+                permission=desktop_touch,
+                modality=visual,
+                timeout_seconds=8.0,
+                input_schema=KeyInput,
+                output_schema=DesktopObservation,
+                handler=desktop_key_handler,
+                needs_workspace=True,
+            ),
+            "desktop_scroll": ToolSpec(
+                tool_id="desktop_scroll",
+                description=DESKTOP_DESCRIPTIONS["desktop_scroll"],
+                permission=desktop_touch,
+                modality=visual,
+                timeout_seconds=8.0,
+                input_schema=ScrollInput,
+                output_schema=DesktopObservation,
+                handler=scroll_handler,
                 needs_workspace=True,
             ),
         }
