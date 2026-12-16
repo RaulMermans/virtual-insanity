@@ -405,6 +405,31 @@ def run(
             help="Visual tools only: no programmatic writes, browser DOM, or research.",
         ),
     ] = False,
+    adaptive_routing: Annotated[
+        bool,
+        typer.Option(
+            "--adaptive-routing",
+            help="Treat enabled modalities as optional unless explicitly required.",
+        ),
+    ] = False,
+    allowed_modalities: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allow-modality",
+            help="Restrict execution to these modalities; repeat for more than one.",
+        ),
+    ] = None,
+    required_capabilities: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--require-capability",
+            help="Require programmatic, browser, visual, or research; repeat as needed.",
+        ),
+    ] = None,
+    lazy_sessions: Annotated[
+        bool,
+        typer.Option("--lazy-sessions", help="Start optional browser/desktop on first use."),
+    ] = False,
     browser_fixture: Annotated[
         str | None,
         typer.Option(
@@ -436,7 +461,12 @@ def run(
             "enable_research": enable_research,
             "enable_visual": enable_visual,
             "visual_only": visual_only,
+            "adaptive_routing": adaptive_routing,
+            "allowed_modalities": allowed_modalities,
+            "required_capabilities": list(required_capabilities or []),
         }
+        if lazy_sessions:
+            os.environ["VI_LAZY_SESSIONS"] = "1"
         if output_dir:
             payload["output_dir"] = output_dir
             payload["workspace_write"] = True

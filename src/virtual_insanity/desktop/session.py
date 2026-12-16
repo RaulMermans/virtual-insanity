@@ -595,7 +595,9 @@ def build_image(*, timeout: float = 600.0) -> None:
         )
 
 
-def inspect_desktop_runtime(*, live_probe: bool = False) -> dict[str, Any]:
+def inspect_desktop_runtime(
+    *, live_probe: bool = False, skip_live_probe: bool = False
+) -> dict[str, Any]:
     global _PROBE
     docker = shutil.which("docker") is not None
     present = image_present() if docker else False
@@ -618,6 +620,14 @@ def inspect_desktop_runtime(*, live_probe: bool = False) -> dict[str, Any]:
             "isolation": isolation,
             "operational": False,
             "reason": f"worker image {IMAGE_NAME} is not built",
+        }
+    if skip_live_probe:
+        return {
+            "docker": True,
+            "image": True,
+            "isolation": isolation,
+            "operational": False,
+            "reason": "graphical launch deferred until first authorized use",
         }
     if not live_probe and _PROBE is not None:
         return _PROBE

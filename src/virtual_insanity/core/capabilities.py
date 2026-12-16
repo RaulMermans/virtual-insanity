@@ -39,7 +39,9 @@ class CapabilityManifest(BaseModel):
     def enabled_modalities(self) -> set[ExecutionMode]:
         if self.visual_only and self.visual.ready():
             return {ExecutionMode.VISUAL}
-        modes = {ExecutionMode.PROGRAMMATIC}
+        modes: set[ExecutionMode] = set()
+        if self.programmatic.ready():
+            modes.add(ExecutionMode.PROGRAMMATIC)
         if self.browser.ready():
             modes.add(ExecutionMode.BROWSER)
         if self.visual.ready():
@@ -47,7 +49,7 @@ class CapabilityManifest(BaseModel):
         return modes
 
 
-def inspect_browser_runtime() -> dict[str, bool | str | None]:
+def inspect_browser_runtime(*, launch_probe: bool = True) -> dict[str, bool | str | None]:
     installed = False
     chromium = False
     isolation = False
@@ -69,7 +71,7 @@ def inspect_browser_runtime() -> dict[str, bool | str | None]:
     try:
         from virtual_insanity.browser.runtime import probe_browser
 
-        probe = probe_browser()
+        probe = probe_browser(launch=launch_probe)
         chromium = bool(probe.get("chromium"))
         isolation = bool(probe.get("isolation"))
         operational = bool(probe.get("operational"))
@@ -85,12 +87,14 @@ def inspect_browser_runtime() -> dict[str, bool | str | None]:
     }
 
 
-def inspect_desktop_runtime(*, live_probe: bool = False) -> dict[str, bool | str | None | int]:
+def inspect_desktop_runtime(
+    *, live_probe: bool = False, skip_live_probe: bool = False
+) -> dict[str, bool | str | None | int]:
     try:
         from virtual_insanity.desktop.session import inspect_desktop_runtime as probe_desktop
         from virtual_insanity.tools.vision import vision_status
 
-        desktop = probe_desktop(live_probe=live_probe)
+        desktop = probe_desktop(live_probe=live_probe, skip_live_probe=skip_live_probe)
         vision = vision_status()
         desktop["image_understanding"] = bool(vision.get("ready"))
         desktop["vision_reason"] = None if vision.get("ready") else str(vision.get("reason"))
@@ -116,8 +120,32 @@ def build_manifest(
     browser_requested = request.browser_requested()
     research_requested = request.research_requested()
     visual_requested = request.visual_requested()
-    probe = browser_probe if browser_probe is not None else inspect_browser_runtime()
-    desk = desktop_probe if desktop_probe is not None else inspect_desktop_runtime()
+    allowed = set(request.allowed_modalities or list(ExecutionMode))
+    optional_browser = (
+        request.adaptive_routing
+        and "browser" not in request.required_capabilities
+        and request.execution_mode is not ExecutionMode.BROWSER
+    )
+    optional_visual = (
+        request.adaptive_routing
+        and "visual" not in request.required_capabilities
+        and request.execution_mode is not ExecutionMode.VISUAL
+        and not request.visual_only
+    )
+    probe = (
+        browser_probe
+        if browser_probe is not None
+        else inspect_browser_runtime(launch_probe=not optional_browser)
+        if browser_requested
+        else {}
+    )
+    desk = (
+        desktop_probe
+        if desktop_probe is not None
+        else inspect_desktop_runtime(skip_live_probe=optional_visual)
+        if visual_requested
+        else {}
+    )
     isolation = bool(probe.get("isolation") or probe.get("fixture_isolation"))
     browser_available = bool(
         probe.get("installed") and probe.get("chromium") and isolation and probe.get("operational")
@@ -136,22 +164,28 @@ def build_manifest(
     return CapabilityManifest(
         programmatic=CapabilityState(
             available=True,
-            enabled=not request.visual_only,
+            enabled=not request.visual_only and ExecutionMode.PROGRAMMATIC in allowed,
             authorized=True,
         ),
         browser=CapabilityState(
             available=browser_available,
-            enabled=browser_requested and not request.visual_only,
+            enabled=(
+                browser_requested and not request.visual_only and ExecutionMode.BROWSER in allowed
+            ),
             authorized=ExecutionMode.BROWSER in policy.supported_modalities,
         ),
         visual=CapabilityState(
             available=visual_available,
-            enabled=visual_requested,
+            enabled=visual_requested and ExecutionMode.VISUAL in allowed,
             authorized=visual_authorized,
         ),
         research=CapabilityState(
             available=True,
-            enabled=research_requested and not request.visual_only,
+            enabled=(
+                research_requested
+                and not request.visual_only
+                and ExecutionMode.PROGRAMMATIC in allowed
+            ),
             authorized=policy.allow_research,
         ),
         isolation_configured=isolation,
@@ -160,9 +194,15 @@ def build_manifest(
         image_understanding=image_ok,
         desktop_dependencies=deps_ok,
         graphical_session=session_ok,
-        visual_observation=visual_requested and visual_available and visual_authorized,
+        visual_observation=(
+            visual_requested
+            and ExecutionMode.VISUAL in allowed
+            and visual_available
+            and visual_authorized
+        ),
         visual_interaction=bool(
             visual_requested
+            and ExecutionMode.VISUAL in allowed
             and visual_available
             and visual_authorized
             and policy.allow_desktop_interaction
@@ -170,33 +210,40 @@ def build_manifest(
     )
 
 
-def enforce_requested_capabilities(manifest: CapabilityManifest) -> None:
-    if manifest.visual.enabled and not manifest.visual.authorized:
+def enforce_requested_capabilities(
+    manifest: CapabilityManifest, *, required_capabilities: set[str] | None = None
+) -> None:
+    required = required_capabilities
+    if required is None:
+        required = {
+            name for name in ("browser", "visual", "research") if getattr(manifest, name).enabled
+        }
+    if "visual" in required and not manifest.visual.authorized:
         raise UnsupportedExecutionError(
             "visual execution is not authorized by policy",
             code="visual_not_authorized",
         )
-    if manifest.visual.enabled and not manifest.visual.available:
+    if "visual" in required and not manifest.visual.available:
         raise UnsupportedExecutionError(
             manifest.isolation_blocked_reason or "visual desktop is not operational",
             code="capability_unavailable",
         )
-    if manifest.browser.enabled and not manifest.isolation_configured:
+    if "browser" in required and not manifest.isolation_configured:
         raise UnsupportedExecutionError(
             manifest.isolation_blocked_reason or "browser isolation is not configured",
             code="browser_isolation_blocked",
         )
-    if manifest.browser.enabled and not manifest.browser.authorized:
+    if "browser" in required and not manifest.browser.authorized:
         raise UnsupportedExecutionError(
             "browser execution is not authorized by policy",
             code="browser_not_authorized",
         )
-    if manifest.browser.enabled and not manifest.browser.available:
+    if "browser" in required and not manifest.browser.available:
         raise UnsupportedExecutionError(
             manifest.isolation_blocked_reason or "browser runtime is not available",
             code="capability_unavailable",
         )
-    if manifest.research.enabled and not manifest.research.authorized:
+    if "research" in required and not manifest.research.authorized:
         raise UnsupportedExecutionError(
             "research is not authorized by policy",
             code="research_not_authorized",

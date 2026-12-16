@@ -62,10 +62,17 @@ def main() -> int:
             "browser-fresh",
             "unavailable",
             "research",
+            "hybrid",
             "all",
         ),
     )
     parser.add_argument("--task-id", action="append", dest="task_ids")
+    parser.add_argument(
+        "--baseline",
+        choices=("adaptive", "programmatic_only", "browser_only", "visual_only"),
+        default="adaptive",
+        help="For hybrid suite, run only cases applicable to this modality configuration",
+    )
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
     parser.add_argument("--max-steps", type=int, default=12)
     parser.add_argument(
@@ -97,6 +104,8 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.baseline != "adaptive" and args.suite != "hybrid":
+        parser.error("--baseline applies only to --suite hybrid")
     models = args.models or ["qwen3.5:4b"]
     if args.working_state:
         os.environ["VI_EXPERIMENTAL_WORKING_STATE"] = "true"
@@ -108,6 +117,8 @@ def main() -> int:
     cases: list[dict[str, object]] = []
     if args.suite in {"dev", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/dev.jsonl"))
+    if args.suite == "hybrid":
+        cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/cases.jsonl"))
     if args.suite in {"heldout", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/heldout.jsonl"))
     if args.suite in {"financial", "all"}:
@@ -125,9 +136,27 @@ def main() -> int:
     if args.task_ids:
         wanted = set(args.task_ids)
         cases = [case for case in cases if case.get("id") in wanted]
+    if args.suite == "hybrid" and args.baseline != "adaptive":
+        applicability = json.loads(
+            (ROOT / "evals/hybrid/v1/applicability.json").read_text(encoding="utf-8")
+        )
+        allowed_ids = {
+            row["id"] for row in applicability["cases"] if args.baseline in row["applicable"]
+        }
+        cases = [case for case in cases if case.get("id") in allowed_ids]
+        modality = args.baseline.removesuffix("_only")
+        for case in cases:
+            case["allowed_modalities"] = [modality]
+            case["enable_browser"] = modality == "browser"
+            case["enable_visual"] = modality == "visual"
+            case["visual_only"] = modality == "visual"
+            case["required_capabilities"] = [] if modality == "programmatic" else [modality]
+            case["adaptive_routing"] = True
     report: dict[str, object] = {
         "benchmark_version": BENCHMARK_VERSION,
+        "baseline": args.baseline,
         "grader_version": GRADER_VERSION,
+        "hybrid_grader_version": "hybrid-v1-r1" if args.suite == "hybrid" else None,
         "package_version": __version__,
         "started_at": datetime.now(UTC).isoformat(),
         "action_protocol": args.protocol,

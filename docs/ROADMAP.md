@@ -79,6 +79,7 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 ## Sprint 6 — Adaptive Hybrid Routing
 
 **Objective:** Select and switch modalities using reliability, permission, latency, and cost.
+**Status:** Partial qualification on `sprint/06-adaptive-hybrid-routing`. The final adaptive suite reached 12/15, but applicable single-modality baselines were stronger on comparable tasks (9/10 versus 8/10); graphical saving and desktop artifact transfer remain open. See `docs/sprints/sprint-06-implementation-report.md`.
 
 ## Sprint 7 — Integration and SDK
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
@@ -59,6 +58,7 @@ from virtual_insanity.core.plan import (
     validate_plan_capabilities,
 )
 from virtual_insanity.core.progress import MAX_REPLANS, detect_no_progress
+from virtual_insanity.core.routing import decide_route
 from virtual_insanity.core.state import GraphState
 from virtual_insanity.core.verification import verify_finish
 from virtual_insanity.core.working_state import derive_working_state, mission_working_state
@@ -273,6 +273,67 @@ def _desktop(config: RunnableConfig) -> object | None:
     return configurable.get("vi_desktop_session")
 
 
+def _start_lazy_session(
+    modality: ExecutionMode, config: RunnableConfig, *, deadline: float
+) -> None:
+    """Start an authorized worker only when its first tool is about to execute."""
+
+    configurable = config.get("configurable") or {}
+    if not configurable.get("lazy_sessions"):
+        return
+    workspace = _workspace(config)
+    request = configurable.get("mission_request")
+    if workspace is None or not isinstance(request, MissionRequest):
+        raise ToolError("session startup context missing", code="capability_unavailable")
+    manifest = _manifest(config)
+    if manifest is None or modality not in manifest.enabled_modalities():
+        raise ToolError("modality is unavailable", code="capability_unavailable")
+    if modality is ExecutionMode.BROWSER and getattr(workspace, "browser_session", None) is None:
+        if not request.fixture_root:
+            raise ToolError("browser fixture root missing", code="browser_isolation_blocked")
+        from virtual_insanity.browser.session import BrowserSession
+
+        browser = BrowserSession()
+        workspace.browser_session = browser  # type: ignore[attr-defined]
+        browser.start(request.fixture_root, timeout_seconds=ensure_deadline(deadline))
+        _emit(
+            config,
+            run_id=request.require_run_id(),
+            event_type=EventType.BROWSER_STARTED,
+            status="started",
+            modality=ExecutionMode.BROWSER.value,
+            workspace_id=workspace.mission_id,
+        )
+    elif modality is ExecutionMode.VISUAL and getattr(workspace, "desktop_session", None) is None:
+        from virtual_insanity.desktop.session import DesktopSession
+
+        root = cast(Path, configurable["data_root"])
+        record = None
+        if os.environ.get("VI_VISUAL_RECORD", "").lower() in {"1", "true", "yes"}:
+            record = root / "visual" / request.require_run_id()
+        desktop = DesktopSession()
+        workspace.desktop_session = desktop  # type: ignore[attr-defined]
+        started = desktop.start(
+            apps=list(request.visual_apps or ["fixture"]),
+            mission=request.visual_mission or "click",
+            layout_seed=request.visual_layout_seed,
+            timeout_seconds=ensure_deadline(deadline),
+            record_dir=record,
+            staging_dir=workspace.root / "private" / "desktop",
+        )
+        _emit(
+            config,
+            run_id=request.require_run_id(),
+            event_type=EventType.DESKTOP_STARTED,
+            status="started",
+            modality=ExecutionMode.VISUAL.value,
+            workspace_id=workspace.mission_id,
+            screenshot_ref=str(started.get("observation_id")),
+            observation_generation=int(started.get("generation") or 0),
+            model_id=desktop.vision_model,
+        )
+
+
 def _enabled_modalities(config: RunnableConfig) -> set[ExecutionMode]:
     manifest = _manifest(config)
     if manifest is not None:
@@ -322,7 +383,7 @@ def _capability_payload(config: RunnableConfig) -> dict[str, Any]:
     research_on = _research_enabled(config)
     audio_ready = bool(audio_status().get("ready"))
     return {
-        "programmatic": True,
+        "programmatic": ExecutionMode.PROGRAMMATIC in _enabled_modalities(config),
         "browser": browser_on,
         "browser_runtime": browser_on,
         "browser_enabled": browser_on,
@@ -364,6 +425,7 @@ def _should_defer_finish(
     state: GraphState, proposal: dict[str, Any], config: RunnableConfig
 ) -> bool:
     counts = dict(state.get("recovery_counts") or {})
+    required = set((config.get("configurable") or {}).get("required_capabilities") or ())
     unused = _unused_content_tools(state, config)
     if unused and (
         proposal.get("unsupported")
@@ -383,17 +445,17 @@ def _should_defer_finish(
         return int(counts.get("missing_evidence", 0)) < 2
     if list(state.get("required_artifact_fields") or []) and not list(state.get("artifacts") or []):
         return int(counts.get("missing_evidence", 0)) < 2
-    if state.get("browser_enabled") and not any(
+    if "browser" in required and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("browser_")
         for item in (state.get("observations") or [])
     ):
         return int(counts.get("missing_evidence", 0)) < 2
-    if state.get("research_enabled") and not any(
+    if "research" in required and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("web_")
         for item in (state.get("observations") or [])
     ):
         return int(counts.get("missing_evidence", 0)) < 2
-    if state.get("visual_enabled") and not any(
+    if "visual" in required and not any(
         item.get("ok") is True and str(item.get("tool_id") or "").startswith("desktop_")
         for item in (state.get("observations") or [])
     ):
@@ -478,7 +540,9 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
     provider = _provider(config)
     identity = provider.describe()
     workspace = _workspace(config)
-    capabilities = ["programmatic_read"]
+    capabilities = (
+        ["programmatic_read"] if ExecutionMode.PROGRAMMATIC in _enabled_modalities(config) else []
+    )
     if _write_allowed(config):
         capabilities.append("workspace_write")
     if ExecutionMode.BROWSER in _enabled_modalities(config):
@@ -532,6 +596,8 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "visual_enabled": ExecutionMode.VISUAL in _enabled_modalities(config),
         "research_enabled": _research_enabled(config),
         "last_modality": None,
+        "routing_decision": None,
+        "modality_transitions": [],
         "finish_disposition": None,
         "observations": _initial_observations(config),
         "execution_strategy": _execution_strategy(config),
@@ -1014,6 +1080,45 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             research_enabled=_research_enabled(config),
             desktop_interaction_enabled=ExecutionMode.VISUAL in _enabled_modalities(config),
         )
+        manifest = _manifest(config)
+        if manifest is None:
+            raise UnsupportedExecutionError(
+                "capability manifest missing", code="capability_unavailable"
+            )
+        previous_raw = state.get("last_modality")
+        previous = ExecutionMode(previous_raw) if previous_raw else None
+        dependencies = tuple(
+            str(item.get("action_id"))
+            for item in (state.get("observations") or [])[-3:]
+            if item.get("ok") is True and item.get("action_id")
+        )
+        decision = decide_route(
+            spec,
+            manifest=manifest,
+            required_capabilities=tuple(
+                (config.get("configurable") or {}).get("required_capabilities") or ()
+            ),
+            previous_modality=previous,
+            transitions=tuple(
+                ExecutionMode(item) for item in state.get("modality_transitions") or []
+            ),
+            remaining_tool_calls=int(state["max_tool_calls"]) - int(state.get("tool_calls", 0)),
+            evidence_dependencies=dependencies,
+            session_started=(
+                spec.modality is ExecutionMode.PROGRAMMATIC
+                or (
+                    _workspace(config) is not None
+                    and getattr(
+                        _workspace(config),
+                        "browser_session"
+                        if spec.modality is ExecutionMode.BROWSER
+                        else "desktop_session",
+                        None,
+                    )
+                    is not None
+                )
+            ),
+        )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
             config,
@@ -1053,9 +1158,11 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
         action_id=action_id,
         decision="allow",
         modality=spec.modality.value,
+        route_reason=decision.reason_code.value,
     )
     return {
         "authorized": True,
+        "routing_decision": decision.model_dump(mode="json"),
         "last_fingerprint": fingerprint,
         "stall_count": 0,
         "status": "authorized",
@@ -1092,12 +1199,17 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             action_id=action_id,
             modality=spec.modality.value,
         )
+        _start_lazy_session(spec.modality, config, deadline=float(state["deadline_monotonic"]))
+        remaining = ensure_deadline(float(state["deadline_monotonic"]))
         timeout = bounded_timeout(spec.timeout_seconds, float(state["deadline_monotonic"]))
         workspace = _workspace(config)
         session = _browser(config) or getattr(workspace, "browser_session", None)
         desktop = _desktop(config) or getattr(workspace, "desktop_session", None)
         previous = state.get("last_modality")
+        transitions = list(state.get("modality_transitions") or [])
         if previous and previous != spec.modality.value:
+            transitions.append(spec.modality.value)
+            route = state.get("routing_decision") or {}
             _emit(
                 config,
                 run_id=run_id,
@@ -1105,6 +1217,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
                 status="transitioned",
                 modality=spec.modality.value,
                 tool_id=tool_id,
+                route_reason=str(route.get("reason_code") or "model_preferred_tool"),
             )
         output = execute_tool(
             spec,
@@ -1161,6 +1274,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             "continue_loop": True,
             "error": None,
             "last_modality": spec.modality.value,
+            "modality_transitions": transitions,
         }
     except ToolError as exc:
         tool_id = str((state.get("proposal") or {}).get("tool_id") or "")
@@ -1272,6 +1386,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
                 event_type=EventType.ARTIFACT_VERIFIED,
                 status="verified" if artifacts_ok else "failed",
             )
+        required = set((config.get("configurable") or {}).get("required_capabilities") or ())
         status, vstatus, code, output, evidence = verify_finish(
             answer=answer if isinstance(answer, str) else None,
             unsupported=unsupported,
@@ -1281,8 +1396,8 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             acceptance=_acceptance(config),
             grader_id=_grader_id(config),
             disposition=disposition if isinstance(disposition, str) else None,
-            require_browser_evidence=bool(state.get("browser_enabled")),
-            require_research_evidence=bool(state.get("research_enabled")),
+            require_browser_evidence="browser" in required,
+            require_research_evidence="research" in required,
         )
         _emit(
             config,
@@ -1547,9 +1662,47 @@ def run_agent_mission(
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_STARTED, status="started"))
     sink.emit(TraceEvent(run_id=run_id, event_type=EventType.MISSION_VALIDATED, status="validated"))
     resolved_policy = policy or load_policy()
-    manifest = build_manifest(request, resolved_policy)
     try:
-        enforce_requested_capabilities(manifest)
+        required_at_intake = None
+        if request.adaptive_routing:
+            required_at_intake = set(request.required_capabilities)
+            if request.execution_mode is not None:
+                required_at_intake.add(request.execution_mode.value)
+            if request.visual_only:
+                required_at_intake.add("visual")
+        probe_required = (
+            required_at_intake
+            if required_at_intake is not None
+            else {
+                name
+                for name, requested in (
+                    ("browser", request.browser_requested()),
+                    ("visual", request.visual_requested()),
+                    ("research", request.research_requested()),
+                )
+                if requested
+            }
+        )
+        if "browser" in probe_required and (
+            not resolved_policy.allow_browser
+            or ExecutionMode.BROWSER not in resolved_policy.supported_modalities
+        ):
+            raise UnsupportedExecutionError(
+                "browser execution is not authorized by policy", code="browser_not_authorized"
+            )
+        if "visual" in probe_required and (
+            not resolved_policy.allow_visual
+            or ExecutionMode.VISUAL not in resolved_policy.supported_modalities
+        ):
+            raise UnsupportedExecutionError(
+                "visual execution is not authorized by policy", code="visual_not_authorized"
+            )
+        if "research" in probe_required and not resolved_policy.allow_research:
+            raise UnsupportedExecutionError(
+                "research is not authorized by policy", code="research_not_authorized"
+            )
+        manifest = build_manifest(request, resolved_policy)
+        enforce_requested_capabilities(manifest, required_capabilities=required_at_intake)
     except UnsupportedExecutionError as exc:
         now = _now()
         sink.emit(
@@ -1583,6 +1736,40 @@ def run_agent_mission(
     settings = load_settings()
     root = data_dir if data_dir is not None else settings.resolved_data_dir()
     limits = workspace_limits or WorkspaceLimits(**settings.workspace_limits())
+    lazy_sessions = os.environ.get("VI_LAZY_SESSIONS", "0").lower() in {"1", "true", "yes"}
+    lazy_browser = (
+        lazy_sessions
+        and request.adaptive_routing
+        and "browser" not in request.required_capabilities
+        and request.execution_mode is not ExecutionMode.BROWSER
+    )
+    lazy_visual = (
+        lazy_sessions
+        and request.adaptive_routing
+        and "visual" not in request.required_capabilities
+        and request.execution_mode is not ExecutionMode.VISUAL
+        and not request.visual_only
+    )
+
+    def cleanup_startup() -> None:
+        try:
+            if browser is not None:
+                browser.close()
+                sink.emit(
+                    TraceEvent(
+                        run_id=run_id,
+                        event_type=EventType.BROWSER_CLEANUP,
+                        status="cleaned",
+                        modality=ExecutionMode.BROWSER.value,
+                    )
+                )
+        finally:
+            try:
+                if desktop is not None:
+                    desktop.close()
+            finally:
+                terminate_workspace(workspace)
+
     try:
         ensure_deadline(deadline)
         workspace = create_workspace(run_id, root, request.input_paths, limits=limits)
@@ -1595,7 +1782,7 @@ def run_agent_mission(
                 workspace_id=workspace.mission_id,
             )
         )
-        if manifest.browser.ready():
+        if manifest.browser.ready() and not lazy_browser:
             if not request.fixture_root:
                 raise UnsupportedExecutionError(
                     "browser execution requires an isolated fixture root",
@@ -1628,7 +1815,7 @@ def run_agent_mission(
                     workspace_id=workspace.mission_id,
                 )
             )
-        if manifest.visual.ready():
+        if manifest.visual.ready() and not lazy_visual:
             from virtual_insanity.desktop.session import DesktopSession
 
             remaining = ensure_deadline(deadline)
@@ -1667,7 +1854,7 @@ def run_agent_mission(
                 )
             )
     except BudgetExceededError as exc:
-        terminate_workspace(workspace)
+        cleanup_startup()
         now = _now()
         sink.emit(
             TraceEvent(
@@ -1690,7 +1877,7 @@ def run_agent_mission(
             verification_status=VerificationStatus.UNVERIFIED,
         )
     except WorkspaceError as exc:
-        terminate_workspace(workspace)
+        cleanup_startup()
         now = _now()
         sink.emit(
             TraceEvent(
@@ -1712,6 +1899,9 @@ def run_agent_mission(
             dry_run=False,
             verification_status=VerificationStatus.UNVERIFIED,
         )
+    except Exception:
+        cleanup_startup()
+        raise
     initial: GraphState = {
         "run_id": run_id,
         "dry_run": False,
@@ -1755,6 +1945,36 @@ def run_agent_mission(
                         "progress_recovery": settings.experimental_progress_recovery,
                         "output_schema": request.output_schema,
                         "capabilities": manifest,
+                        "required_capabilities": tuple(
+                            set(request.required_capabilities)
+                            | ({request.execution_mode.value} if request.execution_mode else set())
+                            | ({"visual"} if request.visual_only else set())
+                            | (
+                                set()
+                                if request.adaptive_routing
+                                else {
+                                    name
+                                    for name, enabled in (
+                                        ("browser", request.browser_requested()),
+                                        ("research", request.research_requested()),
+                                        ("visual", request.visual_requested()),
+                                    )
+                                    if enabled
+                                    and (
+                                        request.allowed_modalities is None
+                                        or (
+                                            ExecutionMode.PROGRAMMATIC
+                                            if name == "research"
+                                            else ExecutionMode(name)
+                                        )
+                                        in request.allowed_modalities
+                                    )
+                                }
+                            )
+                        ),
+                        "lazy_sessions": lazy_sessions,
+                        "mission_request": request,
+                        "data_root": root,
                         "vi_browser_session": browser,
                         "vi_desktop_session": desktop,
                         "browser_initial_observation": browser_initial,
@@ -1764,6 +1984,9 @@ def run_agent_mission(
                 },
             ),
         )
+        if workspace is not None:
+            browser = browser or getattr(workspace, "browser_session", None)
+            desktop = desktop or getattr(workspace, "desktop_session", None)
         result = _result_from_state(final_state, request)
         if (
             desktop is not None
@@ -1913,21 +2136,37 @@ def run_agent_mission(
             dry_run=False,
         )
     finally:
-        if browser is not None:
-            with contextlib.suppress(Exception):
+        if workspace is not None:
+            browser = browser or getattr(workspace, "browser_session", None)
+            desktop = desktop or getattr(workspace, "desktop_session", None)
+        try:
+            if browser is not None:
                 browser.close()
-        if desktop is not None:
-            try:
-                if workspace is not None:
-                    desktop.export_eval_state(workspace.root / "private" / "desktop" / "state.json")
-            finally:
-                desktop.close()
-            sink.emit(
-                TraceEvent(
-                    run_id=run_id,
-                    event_type=EventType.DESKTOP_CLEANUP,
-                    status="cleaned",
-                    modality=ExecutionMode.VISUAL.value,
+                sink.emit(
+                    TraceEvent(
+                        run_id=run_id,
+                        event_type=EventType.BROWSER_CLEANUP,
+                        status="cleaned",
+                        modality=ExecutionMode.BROWSER.value,
+                    )
                 )
-            )
-        terminate_workspace(workspace)
+        finally:
+            try:
+                if desktop is not None:
+                    try:
+                        if workspace is not None:
+                            desktop.export_eval_state(
+                                workspace.root / "private" / "desktop" / "state.json"
+                            )
+                    finally:
+                        desktop.close()
+                    sink.emit(
+                        TraceEvent(
+                            run_id=run_id,
+                            event_type=EventType.DESKTOP_CLEANUP,
+                            status="cleaned",
+                            modality=ExecutionMode.VISUAL.value,
+                        )
+                    )
+            finally:
+                terminate_workspace(workspace)

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 
-def probe_browser() -> dict[str, Any]:
+def probe_browser(*, launch: bool = True) -> dict[str, Any]:
     try:
         from playwright.sync_api import sync_playwright
     except Exception as exc:
@@ -25,10 +26,10 @@ def probe_browser() -> dict[str, Any]:
     try:
         with sync_playwright() as playwright:
             path = playwright.chromium.executable_path
-            executable = bool(path)
+            executable = Path(path).is_file()
             if not executable:
                 reason = "chromium executable missing"
-            else:
+            elif launch:
                 browser = playwright.chromium.launch(headless=True)
                 try:
                     page = browser.new_page()
@@ -47,6 +48,8 @@ def probe_browser() -> dict[str, Any]:
         "isolation": fixture_isolation,
         "fixture_isolation": fixture_isolation,
         "open_internet_isolation": False,
-        "operational": launched,
-        "reason": None if launched else reason or "chromium launch failed",
+        "operational": launched if launch else executable,
+        "reason": None
+        if launched or (not launch and executable)
+        else reason or "chromium launch failed",
     }

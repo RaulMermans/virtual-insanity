@@ -16,6 +16,7 @@ Sprint 4 keeps Sprint 3 / 3.1 / 3.2 suites unchanged. Independent grading is **c
 | Live financial | `evals/cases/financial-dev.jsonl` | Independent financial grader |
 | Unavailable capability | `evals/competence/v1/unavailable.jsonl` | Finish disposition without browser launch |
 | Browser live | `evals/competence/v1/browser.jsonl` | Chromium fixture missions + hybrid finance |
+| Hybrid v1 | `evals/hybrid/v1/cases.jsonl` | 15 mixed and single-modality missions; selective results only so far |
 | Research live | `evals/competence/v1/research.jsonl` | Public Wikipedia/IETF retrieval |
 | Visual desktop | `evals/cases/desktop.jsonl` | Isolated GUI missions; visual-only profile |
 | Course GAIA | `evals/run_gaia.py` | Official 20-question adapter; no auto-submit |
@@ -37,3 +38,4 @@ The scripted financial case remains a runtime-path test (`runtime_path: true`). 
 - Do not tune on held-out labels.
 - If Ollama is missing a model, report infrastructure blocked.
 - Do not classify infrastructure failure as agent incompetence.
+- For hybrid v1, record which of programmatic-only, browser-only, visual-only, and adaptive configurations are applicable before comparing rates. Preserve selective reruns as separate files. The hybrid GUI grader checks actual isolated application state and tool order; tool transitions alone do not pass.

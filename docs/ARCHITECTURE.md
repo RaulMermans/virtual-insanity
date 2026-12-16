@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 5; Sprint 5.1 experiment in progress)
+## Current (Sprint 6 experimental routing on Sprint 5.1 baseline)
 
 ```mermaid
 flowchart TD
@@ -34,6 +34,14 @@ flowchart TD
 
 Dry-run remains the Sprint 0 smoke path. Live runs require an explicit provider (`scripted` or `ollama`). Default execution is ReAct. `plan_execute` is explicit (`VI_EXECUTION_STRATEGY` / `--execution-strategy`). Browser tools are listed only when the mission enables them and isolation is ready. Research tools are listed only when `--enable-research` (or `enable_research`) is set. The model proposes structured actions; it does not invoke tools. Plans cannot grant permissions or change budgets.
 
+At authorization, `core/routing.py` validates a typed decision based on the trusted registry tool modality, capability manifest, required mission capabilities, and remaining tool calls. The decision records the requirement, reason, tool, evidence dependencies, prior modality, and fallback eligibility. Successful transitions are capped at three and repeated oscillation is denied. The trace records a reason code for each transition. This is a gate on the existing graph, not another planner.
+
+`adaptive_routing=true` makes enabled browser, research, and visual capabilities optional unless they appear in `required_capabilities` or `execution_mode`. Legacy missions retain their prior evidence requirements. With `VI_LAZY_SESSIONS=1`, optional browser and desktop workers start at first authorized tool use. Required browser and visual sessions still initialize before model reasoning so their initial observations are present. Browser and desktop remain separate environments; no shared application session is implied.
+
+`allowed_modalities` is an explicit mission allowlist. It can remove programmatic tools for a browser-only baseline or retain only visual tools; required modalities excluded by the allowlist fail intake validation. Availability, mission enablement, policy authorization, and whether a worker is already started remain separate state.
+
+The CLI exposes `--adaptive-routing`, repeated `--allow-modality` and `--require-capability` options, and `--lazy-sessions`. Policy authority for required capabilities is checked before runtime probes. Optional availability probes avoid launching Chromium or Docker workers; the first selected tool starts its session under the authoritative mission deadline.
+
 ## Target
 
 Programmatic + bounded fixture browser + opt-in Research Gateway + opt-in isolated visual desktop are implemented. This is not general computer-use or OSWorld. Chromium is still fixture-only. Visual never uses the host display.
@@ -48,6 +56,7 @@ Programmatic + bounded fixture browser + opt-in Research Gateway + opt-in isolat
 | `core/agent.py` | Bounded agent `StateGraph` (optional `plan` node) |
 | `core/plan.py` | `MissionPlan` contract and structural subgoal checks |
 | `core/progress.py` | Generic stall / oscillation signals |
+| `core/routing.py` | Typed modality decision and switch budget |
 | `core/verification.py` | Trusted oracles; never model self-score |
 | `core/context.py` | Bounded evidence-preserving model context |
 | `core/limits.py` | Monotonic deadlines from intake |

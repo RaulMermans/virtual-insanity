@@ -459,10 +459,14 @@ def grade_desktop_state(
     expected: dict[str, Any],
     *,
     workspace_root: Path | None = None,
+    allow_programmatic: bool = False,
 ) -> dict[str, Any]:
     used = _used_tools(result)
     desktop_ok = bool(used & {"desktop_click", "desktop_type", "desktop_key", "desktop_scroll"})
-    bypass = bool(used & {"artifact_write", "file_read", "python_inspect", "csv_query"})
+    bypass_tools = {"artifact_write", "file_read", "python_inspect", "csv_query"}
+    if allow_programmatic:
+        bypass_tools = {"artifact_write"}
+    bypass = bool(used & bypass_tools)
     state: dict[str, Any] = {}
     report_text = ""
     state_present = False
@@ -538,6 +542,49 @@ def grade_desktop_state(
     )
 
 
+def grade_hybrid_desktop(
+    result: MissionResult,
+    expected: dict[str, Any],
+    *,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    """Require both a trusted data tool and a verified graphical outcome."""
+
+    grade = grade_desktop_state(
+        result, expected, workspace_root=workspace_root, allow_programmatic=True
+    )
+    required_tool = str(expected.get("programmatic_tool") or "")
+    used = _used_tools(result)
+    programmatic_ok = bool(required_tool) and required_tool in used
+    refs = result.output.get("evidence_refs") or []
+    ordered = [
+        str(item.get("tool_id"))
+        for item in refs
+        if isinstance(item, dict) and item.get("ok") is True
+    ]
+    desktop_indices = [i for i, tool in enumerate(ordered) if tool.startswith("desktop_")]
+    programmatic_indices = [i for i, tool in enumerate(ordered) if tool == required_tool]
+    sequence = expected.get("sequence")
+    sequence_ok = bool(desktop_indices and programmatic_indices)
+    if sequence == "programmatic_then_visual":
+        sequence_ok = sequence_ok and min(programmatic_indices) < max(desktop_indices)
+    elif sequence == "visual_then_programmatic":
+        sequence_ok = sequence_ok and min(desktop_indices) < max(programmatic_indices)
+    answer_exact = expected.get("answer_exact")
+    answer_ok = answer_exact is None or _canon_text(
+        str(result.output.get("answer") or "")
+    ) == _canon_text(str(answer_exact))
+    grade["programmatic_evidence"] = programmatic_ok
+    grade["sequence_ok"] = sequence_ok
+    grade["answer_correct"] = answer_ok
+    grade["grader"] = "hybrid_desktop"
+    grade["grader_version"] = "hybrid-v1-r1"
+    grade["ok"] = bool(grade["ok"]) and programmatic_ok and sequence_ok and answer_ok
+    grade["source_evidence"] = bool(grade["source_evidence"]) and programmatic_ok
+    grade["evidence_grounded"] = bool(grade["ok"])
+    return grade
+
+
 GRADERS = {
     "exact": grade_exact,
     "numeric": grade_numeric,
@@ -547,6 +594,7 @@ GRADERS = {
     "hybrid_financial": grade_hybrid_financial,
     "contains": grade_contains,
     "desktop_state": grade_desktop_state,
+    "hybrid_desktop": grade_hybrid_desktop,
 }
 
 
@@ -566,12 +614,20 @@ def grade_task(
         grade = grade_artifact_text(result, expected, workspace_root=workspace_root)
     elif name == "desktop_state":
         grade = grade_desktop_state(result, expected, workspace_root=workspace_root)
+    elif name == "hybrid_desktop":
+        grade = grade_hybrid_desktop(result, expected, workspace_root=workspace_root)
     else:
         grader = GRADERS[name]
         grade = grader(result, expected)
         if case.get("input_paths") and name != "unsupported":
             grade["ok"] = bool(grade.get("ok")) and bool(grade.get("source_evidence"))
-    if case.get("enable_research") and name != "unsupported":
+    required = set(case.get("required_capabilities") or ())
+    adaptive = bool(case.get("adaptive_routing"))
+    if (
+        case.get("enable_research")
+        and name != "unsupported"
+        and (not adaptive or "research" in required)
+    ):
         used = _used_tools(result)
         research_ok = bool(used & {"web_search", "web_fetch", "web_download"})
         grade["research_evidence"] = research_ok
@@ -579,7 +635,11 @@ def grade_task(
             grade["ok"] = False
             grade["source_evidence"] = False
             grade["evidence_grounded"] = False
-    if case.get("enable_browser") and name != "unsupported":
+    if (
+        case.get("enable_browser")
+        and name != "unsupported"
+        and (not adaptive or "browser" in required)
+    ):
         used = _used_tools(result)
         browser_ok = bool(used & BROWSER_TOOLS)
         grade["browser_evidence"] = bool(grade.get("browser_evidence") or browser_ok)
@@ -587,7 +647,11 @@ def grade_task(
             grade["ok"] = False
             grade["source_evidence"] = False
             grade["evidence_grounded"] = False
-    if case.get("enable_visual") and name != "unsupported":
+    if (
+        case.get("enable_visual")
+        and name != "unsupported"
+        and (not adaptive or "visual" in required)
+    ):
         used = _used_tools(result)
         desktop_ok = bool(used & DESKTOP_TOOLS)
         grade["desktop_evidence"] = bool(grade.get("desktop_evidence") or desktop_ok)

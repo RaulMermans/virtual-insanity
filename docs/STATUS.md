@@ -1,8 +1,8 @@
 # Status
 
 **Version:** 0.5.0
-**Active sprint:** Sprint 5.1 — Desktop Intelligence (implemented; partial qualification)
-**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, and opt-in isolated visual desktop. Not general desktop autonomy. Unrestricted open-internet browsing is not implemented.
+**Active sprint:** Sprint 6 — Adaptive Hybrid Routing (implemented in part; comparative qualification in progress)
+**Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop, and typed modality routing. Graphical document creation remains unqualified. Not general desktop autonomy. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
 
@@ -57,4 +57,6 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 
 ## Current engineering work
 
-Sprint 5.1 is implemented on an uncommitted experimental branch. Screenshot-bound scene summaries, grounding references, stricter independent visual grading, and verified worker cleanup are implemented. The final complete versioned C suite reached **6/8** (`evals/results/sprint-05.1-scene-c-full-final.json`); calculator and editor remain genuine failures. Fresh fixtures reached **3/4**; real Mousepad token presence passed external visual review while a separate exact-once mission failed. Grounding was **12/13** on independently bounded controls. Financial and fixture-browser regressions passed. The frozen Sprint 5 result remains **4/8** and unchanged. Official GAIA scoring submit remains operator-gated. Do not claim OSWorld competence.
+Sprint 5.1 is preserved as commit `28c6d9e` in the available temporary Git checkout. Screenshot-bound scene summaries, grounding references, stricter independent visual grading, and verified worker cleanup are implemented. The final complete versioned C suite reached **6/8** (`evals/results/sprint-05.1-scene-c-full-final.json`); calculator and editor remain genuine failures. Fresh fixtures reached **3/4**; real Mousepad token presence passed external visual review while a separate exact-once mission failed. Grounding was **12/13** on independently bounded controls. Financial and fixture-browser regressions passed. The frozen Sprint 5 result remains **4/8** and unchanged. Official GAIA scoring submit remains operator-gated. Do not claim OSWorld competence.
+
+Sprint 6 adds a typed routing decision at the existing authorization node, an explicit `allowed_modalities` mission allowlist, bounded switching, and optional lazy browser/desktop startup. The final complete 15-case adaptive hybrid run scored **12/15 (80%)**; it had zero unauthorized attempts and zero successful policy violations. Browser/programmatic financial, programmatic/visual data entry, visual fallback with programmatic label processing, and simple worker avoidance passed independent checks. The editor report, a fresh visual workflow, and a harder menu-based visual fallback failed. Applicable single-modality baselines passed 9/10 comparable cases versus adaptive 8/10, so adaptive has no demonstrated advantage when one modality suffices. Historical results remain unchanged. Desktop file transfer remains open; see `docs/sprints/sprint-06-implementation-report.md`. Do not claim graphical document creation or SDK readiness.
