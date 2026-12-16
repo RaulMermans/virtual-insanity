@@ -1,0 +1,25 @@
+{
+  "started_at": "2026-12-15T16:12:24.522624+00:00",
+  "grader_version": "competence-v1-r4",
+  "desktop_grader_version": "desktop-v2",
+  "profile": "visual-only",
+  "image": "virtual-insanity-desktop:s5.1",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "stages": {
+    "B": {
+      "stage": "B",
+      "ok": true,
+      "clicked": [
+        "Confirm"
+      ],
+      "x": 438,
+      "y": 334
+    }
+  }
+}

@@ -1,0 +1,402 @@
+{
+  "started_at": "2026-12-15T20:25:50.425934+00:00",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "results": [
+    {
+      "mission": "click",
+      "target": "Confirm",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-2125fc5dc8c14cda",
+      "known_box": [
+        348,
+        306,
+        528,
+        362
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 457,
+        "y": 338,
+        "bbox": [
+          428,
+          338,
+          486,
+          338
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Confirm",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":428,\"y\":338,\"x2\":486,\"y2\":338,\"label\":\"Confirm\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "similar",
+      "target": "Submit",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-3d331b2e1fad49c4",
+      "known_box": [
+        81,
+        260,
+        281,
+        316
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 200,
+        "y": 291,
+        "bbox": [
+          182,
+          291,
+          219,
+          291
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Submit",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":182,\"y\":291,\"x2\":219,\"y2\":291,\"label\":\"Submit\",\"uncertainty\":\"low\"}\n```"
+    },
+    {
+      "mission": "similar",
+      "target": "Summit",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-3d331b2e1fad49c4",
+      "known_box": [
+        421,
+        260,
+        621,
+        316
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-02",
+        "x": 525,
+        "y": 291,
+        "bbox": [
+          525,
+          291,
+          525,
+          291
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Summit",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":525,\"y\":291,\"x2\":525,\"y2\":291,\"label\":\"Summit\",\"uncertainty\":\"low\"}\n```"
+    },
+    {
+      "mission": "calc",
+      "target": "7",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-ae7fd5824020445d",
+      "known_box": [
+        81,
+        240,
+        169,
+        304
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 120,
+        "y": 275,
+        "bbox": [
+          120,
+          275,
+          120,
+          275
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "7",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":120,\"y\":275,\"x2\":120,\"y2\":275,\"label\":\"7\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "calc",
+      "target": "+",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-ae7fd5824020445d",
+      "known_box": [
+        381,
+        240,
+        469,
+        304
+      ],
+      "located": null,
+      "hit": false,
+      "error": "element_not_found: vision grounding was not valid JSON",
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":429,273,\"y\":273,\"x2\":465,\"y2\":273,\"label\":\"+\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "calc",
+      "target": "5",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-ae7fd5824020445d",
+      "known_box": [
+        181,
+        320,
+        269,
+        384
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-02",
+        "x": 225,
+        "y": 357,
+        "bbox": [
+          225,
+          357,
+          225,
+          357
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "5",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":225,\"y\":357,\"x2\":225,\"y2\":357,\"label\":\"5\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "calc",
+      "target": "=",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-ae7fd5824020445d",
+      "known_box": [
+        381,
+        400,
+        469,
+        464
+      ],
+      "located": null,
+      "hit": false,
+      "error": "element_not_found: vision grounding was not valid JSON",
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":445,420,\"y\":445,420,\"label\":\"=\",\"uncertainty\":\"low\"}\n```"
+    },
+    {
+      "mission": "type",
+      "target": "Name text field",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-4c7710ab5c024121",
+      "known_box": [
+        81,
+        220,
+        501,
+        260
+      ],
+      "located": null,
+      "hit": false,
+      "error": "element_not_found: element was not located reliably",
+      "raw_response": "{\"found\":true,\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "type",
+      "target": "Accept",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-4c7710ab5c024121",
+      "known_box": [
+        81,
+        280,
+        221,
+        324
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 182,
+        "y": 307,
+        "bbox": [
+          150,
+          307,
+          214,
+          307
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Accept",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":150,\"y\":307,\"x2\":214,\"y2\":307,\"label\":\"Accept\",\"uncertainty\":\"low\"}\n```"
+    },
+    {
+      "mission": "dialog",
+      "target": "Continue",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-de47b53fceef40c0",
+      "known_box": [
+        81,
+        220,
+        261,
+        272
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 155,
+        "y": 249,
+        "bbox": [
+          155,
+          249,
+          155,
+          249
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Continue",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":155,\"y\":249,\"x2\":155,\"y2\":249,\"label\":\"Continue\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "dialog",
+      "target": "Finish",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-de47b53fceef40c0",
+      "known_box": [
+        81,
+        300,
+        261,
+        352
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-02",
+        "x": 186,
+        "y": 330,
+        "bbox": [
+          170,
+          330,
+          203,
+          330
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Finish",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":170,\"y\":330,\"x2\":203,\"y2\":330,\"label\":\"Finish\",\"uncertainty\":\"low\"}\n```"
+    },
+    {
+      "mission": "workflow",
+      "target": "Title text field",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-7c3a714ae4c846cf",
+      "known_box": [
+        81,
+        232,
+        561,
+        272
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 326,
+        "y": 237,
+        "bbox": [
+          84,
+          237,
+          568,
+          237
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Title text field",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":84,\"y\":237,\"x2\":568,\"y2\":237,\"label\":\"Title text field\",\"uncertainty\":\"low\"}"
+    },
+    {
+      "mission": "workflow",
+      "target": "Publish",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-7c3a714ae4c846cf",
+      "known_box": [
+        81,
+        302,
+        241,
+        350
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-02",
+        "x": 180,
+        "y": 330,
+        "bbox": [
+          160,
+          330,
+          200,
+          330
+        ],
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Publish",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":160,\"y\":330,\"x2\":200,\"y2\":330,\"label\":\"Publish\",\"uncertainty\":\"low\"}\n```"
+    }
+  ],
+  "hits": 10,
+  "total": 13
+}

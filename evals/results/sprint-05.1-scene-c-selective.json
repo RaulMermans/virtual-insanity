@@ -1,0 +1,520 @@
+{
+  "started_at": "2026-12-15T20:17:46.380483+00:00",
+  "grader_version": "competence-v1-r4",
+  "desktop_grader_version": "desktop-v2",
+  "profile": "visual-scene-v1",
+  "image": "virtual-insanity-desktop:s5.1",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "stages": {
+    "C": {
+      "passed": 3,
+      "total": 6,
+      "tasks": [
+        {
+          "id": "desktop-click-confirm",
+          "ok": true,
+          "evaluation_status": "graded",
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 47.21,
+          "workspace_status": "workspace_found",
+          "workspace_id": "468cfee2-5f84-4a8d-97dc-8b3e710e21a5",
+          "run_id": "468cfee2-5f84-4a8d-97dc-8b3e710e21a5",
+          "steps": 3,
+          "model_calls": 3,
+          "tool_calls": 2,
+          "primary_tokens": 6716,
+          "primary_usage_known": true,
+          "vision_calls": 2,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0003",
+              "prompt_tokens": 1235,
+              "completion_tokens": 105
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0003",
+              "prompt_tokens": 1213,
+              "completion_tokens": 47
+            }
+          ],
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Confirm"
+              ],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-type-name",
+          "ok": true,
+          "evaluation_status": "graded",
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 35.702,
+          "workspace_status": "workspace_found",
+          "workspace_id": "232efec2-fca5-46cf-8fb5-1b40ca23c917",
+          "run_id": "232efec2-fca5-46cf-8fb5-1b40ca23c917",
+          "steps": 6,
+          "model_calls": 6,
+          "tool_calls": 5,
+          "primary_tokens": 15131,
+          "primary_usage_known": true,
+          "vision_calls": 6,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1235,
+              "completion_tokens": 133
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1213,
+              "completion_tokens": 45
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0005",
+              "prompt_tokens": 1235,
+              "completion_tokens": 133
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1235,
+              "completion_tokens": 125
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1213,
+              "completion_tokens": 51
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0007",
+              "prompt_tokens": 1235,
+              "completion_tokens": 125
+            }
+          ],
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Accept"
+              ],
+              "field_value": "Willow-9",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-calc-sum",
+          "ok": false,
+          "evaluation_status": "graded",
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 62.356,
+          "workspace_status": "workspace_found",
+          "workspace_id": "41fe4843-b69e-413b-aa90-478823612def",
+          "run_id": "41fe4843-b69e-413b-aa90-478823612def",
+          "steps": 9,
+          "model_calls": 9,
+          "tool_calls": 9,
+          "primary_tokens": 24789,
+          "primary_usage_known": true,
+          "vision_calls": 7,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1235,
+              "completion_tokens": 437
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1214,
+              "completion_tokens": 52
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0005",
+              "prompt_tokens": 1235,
+              "completion_tokens": 437
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0005",
+              "prompt_tokens": 1213,
+              "completion_tokens": 59
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1213,
+              "completion_tokens": 51
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0007",
+              "prompt_tokens": 1214,
+              "completion_tokens": 52
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0008",
+              "prompt_tokens": 1235,
+              "completion_tokens": 449
+            }
+          ],
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "75",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "recovery_exhausted",
+            "message": "recovery exhausted for no_progress"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-editor-report",
+          "ok": false,
+          "evaluation_status": "graded",
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 23.672,
+          "workspace_status": "workspace_found",
+          "workspace_id": "b92e2b3f-805a-4d54-b5ca-0fe4341b7ad6",
+          "run_id": "b92e2b3f-805a-4d54-b5ca-0fe4341b7ad6",
+          "steps": 7,
+          "model_calls": 7,
+          "tool_calls": 7,
+          "primary_tokens": 17971,
+          "primary_usage_known": true,
+          "vision_calls": 3,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1235,
+              "completion_tokens": 81
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1213,
+              "completion_tokens": 43
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1214,
+              "completion_tokens": 44
+            }
+          ],
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": false,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": null,
+              "calc_display": null,
+              "saved": false,
+              "dialog_open": null
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "recovery_exhausted",
+            "message": "recovery exhausted for no_progress"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-dialog-recover",
+          "ok": false,
+          "evaluation_status": "graded",
+          "status": "completed",
+          "disposition": "objective_completed",
+          "latency_s": 237.195,
+          "workspace_status": "workspace_found",
+          "workspace_id": "ec678083-862f-4724-a67f-144b98697e6d",
+          "run_id": "ec678083-862f-4724-a67f-144b98697e6d",
+          "steps": 6,
+          "model_calls": 6,
+          "tool_calls": 5,
+          "primary_tokens": 15062,
+          "primary_usage_known": true,
+          "vision_calls": 5,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0003",
+              "prompt_tokens": 1235,
+              "completion_tokens": 130
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0003",
+              "prompt_tokens": 1214,
+              "completion_tokens": 52
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1235,
+              "completion_tokens": 121
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0005",
+              "prompt_tokens": 1214,
+              "completion_tokens": 52
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1235,
+              "completion_tokens": 114
+            }
+          ],
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": true
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-workflow",
+          "ok": true,
+          "evaluation_status": "graded",
+          "status": "completed",
+          "disposition": "answer_produced",
+          "latency_s": 58.545,
+          "workspace_status": "workspace_found",
+          "workspace_id": "9595c3c5-4a75-449e-9103-c548a767288c",
+          "run_id": "9595c3c5-4a75-449e-9103-c548a767288c",
+          "steps": 10,
+          "model_calls": 10,
+          "tool_calls": 9,
+          "primary_tokens": 28852,
+          "primary_usage_known": true,
+          "vision_calls": 9,
+          "vision_usage": [
+            {
+              "kind": "scene",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1235,
+              "completion_tokens": 141
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0004",
+              "prompt_tokens": 1214,
+              "completion_tokens": 47
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0005",
+              "prompt_tokens": 1235,
+              "completion_tokens": 141
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1235,
+              "completion_tokens": 127
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0006",
+              "prompt_tokens": 1213,
+              "completion_tokens": 43
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0007",
+              "prompt_tokens": 1235,
+              "completion_tokens": 245
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0007",
+              "prompt_tokens": 1217,
+              "completion_tokens": 47
+            },
+            {
+              "kind": "scene",
+              "observation_id": "obs-0008",
+              "prompt_tokens": 1235,
+              "completion_tokens": 127
+            },
+            {
+              "kind": "locate",
+              "observation_id": "obs-0008",
+              "prompt_tokens": 1213,
+              "completion_tokens": 51
+            }
+          ],
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Publish"
+              ],
+              "field_value": "Harbor-44",
+              "menu_choice": "Ready",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "unverifiable",
+            "message": "objective cannot be deterministically verified"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        }
+      ]
+    }
+  }
+}

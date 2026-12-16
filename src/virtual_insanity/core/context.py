@@ -53,6 +53,7 @@ SCALAR_KEYS = frozenset(
         "x",
         "y",
         "summary",
+        "target_ref",
     }
 )
 DESKTOP_SNAPSHOT_TOOLS = frozenset(
@@ -180,6 +181,8 @@ def _is_page(output: object) -> bool:
 
 
 def _fact_from(item: dict[str, Any]) -> dict[str, Any] | None:
+    if str(item.get("tool_id") or "").startswith("desktop_"):
+        return None
     output = item.get("output")
     fact: dict[str, Any] = {
         "observation_id": item.get("observation_id"),
@@ -225,6 +228,12 @@ def _history_entry(item: dict[str, Any], *, keep_page: bool, max_chars: int) -> 
             entry["truncated"] = True
     output = item.get("output")
     if item.get("ok") is True and isinstance(output, dict):
+        if str(item.get("tool_id") or "").startswith("desktop_"):
+            output = {
+                key: value
+                for key, value in output.items()
+                if key not in {"sha256", "scene", "width", "height"}
+            }
         if keep_page and _is_page(output):
             page = bound_page(output)
             entry["output"] = {
@@ -300,12 +309,24 @@ def pack_model_context(
             and item.get("tool_id") in DESKTOP_SNAPSHOT_TOOLS
             and isinstance(output, dict)
         ):
+            raw_scene = output.get("scene")
+            scene = None
+            if isinstance(raw_scene, dict):
+                scene = {
+                    **raw_scene,
+                    "visible_text": list(raw_scene.get("visible_text") or [])[:8],
+                    "controls": list(raw_scene.get("controls") or [])[:8],
+                    "values": list(raw_scene.get("values") or [])[:6],
+                }
             current_page = {
                 "title": "virtual-desktop",
                 "location": output.get("observation_id"),
                 "generation": output.get("generation"),
                 "observation_id": output.get("observation_id"),
+                "width": output.get("width"),
+                "height": output.get("height"),
                 "summary": output.get("summary"),
+                "scene": scene,
                 "active_app": output.get("active_app"),
                 "untrusted": True,
             }
@@ -359,6 +380,23 @@ def pack_model_context(
             continue
         if len(facts) > 4:
             facts = facts[-4:]
+            continue
+        scene = current_page.get("scene") if current_page else None
+        if (
+            current_page is not None
+            and isinstance(scene, dict)
+            and len(scene.get("controls") or []) > 4
+        ):
+            scene["controls"] = scene["controls"][:4]
+            current_page["truncated"] = True
+            continue
+        if (
+            current_page is not None
+            and isinstance(scene, dict)
+            and len(scene.get("visible_text") or []) > 4
+        ):
+            scene["visible_text"] = scene["visible_text"][:4]
+            current_page["truncated"] = True
             continue
         if current_page and len(str(current_page.get("text") or "")) > 120:
             current_page["text"] = str(current_page.get("text") or "")[:120]

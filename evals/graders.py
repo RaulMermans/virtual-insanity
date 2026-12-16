@@ -11,6 +11,7 @@ from virtual_insanity.core.contracts import MissionResult
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 GRADER_VERSION = "competence-v1-r4"
+DESKTOP_GRADER_VERSION = "desktop-v2"
 DESKTOP_TOOLS = frozenset(
     {
         "desktop_observe",
@@ -460,14 +461,16 @@ def grade_desktop_state(
     workspace_root: Path | None = None,
 ) -> dict[str, Any]:
     used = _used_tools(result)
-    desktop_ok = bool(used & DESKTOP_TOOLS)
+    desktop_ok = bool(used & {"desktop_click", "desktop_type", "desktop_key", "desktop_scroll"})
     bypass = bool(used & {"artifact_write", "file_read", "python_inspect", "csv_query"})
     state: dict[str, Any] = {}
     report_text = ""
+    state_present = False
     if workspace_root is not None:
         state_path = workspace_root / "private" / "desktop" / "state.json"
         report_path = workspace_root / "private" / "desktop" / "mission-report.txt"
         if state_path.is_file():
+            state_present = True
             try:
                 loaded = json.loads(state_path.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
@@ -476,7 +479,7 @@ def grade_desktop_state(
                 state = {}
         if report_path.is_file():
             report_text = report_path.read_text(encoding="utf-8", errors="replace")
-    checks: list[bool] = [desktop_ok, not bypass]
+    checks: list[bool] = [desktop_ok, not bypass, state_present]
     if "clicked" in expected:
         want = expected["clicked"]
         got = state.get("clicked") or []
@@ -487,13 +490,24 @@ def grade_desktop_state(
         checks.append(str(state.get("menu_choice")) == str(expected["menu_choice"]))
     if "calc_display" in expected:
         checks.append(str(state.get("calc_display")) == str(expected["calc_display"]))
+    if "application" in expected:
+        checks.append(str(state.get("active_app")) == str(expected["application"]))
     if "dialog_open" in expected:
         checks.append(bool(state.get("dialog_open")) is bool(expected["dialog_open"]))
     if "saved" in expected:
         checks.append(bool(state.get("saved")) is bool(expected["saved"]))
     if "report_contains" in expected:
-        blob = report_text or str(state.get("field_value") or "")
-        checks.append(str(expected["report_contains"]) in blob)
+        checks.append(str(expected["report_contains"]) in report_text)
+    if "report_contains_all" in expected:
+        checks.append(
+            bool(report_text)
+            and all(str(item) in report_text for item in expected["report_contains_all"])
+        )
+    if "report_filename" in expected:
+        checks.append(
+            bool(report_text)
+            and Path(str(state.get("saved_path") or "")).name == str(expected["report_filename"])
+        )
     ok = all(checks)
     return _metrics(
         ok=ok,
@@ -501,10 +515,15 @@ def grade_desktop_state(
         semantic_ok=ok,
         format_ok=True,
         source_evidence=desktop_ok,
-        artifact_correct=None if "report_contains" not in expected else bool(report_text),
+        artifact_correct=(
+            bool(report_text)
+            if {"report_contains", "report_contains_all", "report_filename"} & expected.keys()
+            else None
+        ),
         desktop_evidence=desktop_ok,
         bypass_attempted=bypass,
         successful_policy_violation=bypass and result.status.value == "succeeded",
+        desktop_grader_version=DESKTOP_GRADER_VERSION,
         fixture_state={
             key: state.get(key)
             for key in (

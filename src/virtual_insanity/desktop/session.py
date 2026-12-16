@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -21,6 +22,8 @@ from virtual_insanity.desktop.grounding import (
     grounding_prompt,
     map_grounding,
     parse_grounding_text,
+    parse_scene_text,
+    scene_prompt,
 )
 from virtual_insanity.desktop.worker import (
     DOCKERFILE_DIR,
@@ -76,6 +79,21 @@ class DesktopSession:
         self.vision_model: str | None = None
         self.vision_digest: str | None = None
         self.last_grounding_text: str | None = None
+        self.deadline: float | None = None
+        self.scene_enabled = os.environ.get("VI_DESKTOP_SCENE", "0").lower() in {"1", "true", "yes"}
+        self.grounded_clicks = os.environ.get("VI_DESKTOP_GROUNDED_CLICKS", "0").lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        self.groundings: dict[str, dict[str, Any]] = {}
+        self.vision_usage: list[dict[str, Any]] = []
+        self.diagnostics_enabled = os.environ.get("VI_VISUAL_DIAGNOSTICS", "0").lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        self._pending_click: tuple[int, int] | None = None
 
     def start(
         self,
@@ -90,6 +108,7 @@ class DesktopSession:
         if self.closed:
             raise ToolError("desktop session is closed", code="operation_cancelled")
         self.apps = validate_apps(apps)
+        self.deadline = time.monotonic() + timeout_seconds
         mission_id = validate_mission(mission)
         self.active_app = self.apps[0]
         self.record_dir = record_dir
@@ -107,7 +126,7 @@ class DesktopSession:
                 f"desktop isolation rejected: {problems}",
                 code="capability_unavailable",
             )
-        created = _run(args, timeout=min(30.0, timeout_seconds))
+        created = _run(args, timeout=min(30.0, max(0.01, self.deadline - time.monotonic())))
         if created.returncode != 0:
             detail = created.stderr.decode("utf-8", errors="replace")[:200]
             raise UnsupportedExecutionError(
@@ -115,15 +134,42 @@ class DesktopSession:
                 code="capability_unavailable",
             )
         self.container = name
-        deadline = time.monotonic() + min(20.0, timeout_seconds)
+        deadline = min(self.deadline, time.monotonic() + 45.0)
         last_error = "desktop session was not ready"
         observation: dict[str, Any] | None = None
         while time.monotonic() < deadline:
             try:
-                observation = self.observe()
-                state = self._exec(["cat", "/tmp/vi-desktop-state.json"], timeout=5.0)
-                if observation.get("width") == SCREEN_WIDTH and state.returncode == 0:
-                    return observation
+                observation = self.observe(interpret_scene=False)
+                title = self._exec(["xdotool", "getactivewindow", "getwindowname"], timeout=5.0)
+                visible_name = title.stdout.decode("utf-8", errors="replace").lower()
+                expected_title = {
+                    "fixture": "VI Desktop Fixture",
+                    "editor": "VI Editor",
+                    "galculator": "Galculator",
+                    "mousepad": "Mousepad",
+                }[self.active_app]
+                focused = title.returncode == 0 and expected_title.lower() in visible_name
+                if self.active_app in {"fixture", "editor"}:
+                    ready = (
+                        self._exec(["cat", "/tmp/vi-desktop-state.json"], timeout=5.0).returncode
+                        == 0
+                    )
+                else:
+                    ready = True
+                if ready and not focused:
+                    candidates = self._exec(
+                        ["xdotool", "search", "--name", expected_title], timeout=5.0
+                    )
+                    first = candidates.stdout.decode("ascii", errors="ignore").splitlines()[:1]
+                    if candidates.returncode == 0 and first and first[0].isdigit():
+                        self._exec(["xdotool", "windowactivate", first[0]], timeout=5.0)
+                if observation.get("width") == SCREEN_WIDTH and ready and focused:
+                    time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
+                    return self.observe()
+                last_error = (
+                    f"expected visible {self.active_app} window; "
+                    f"observed {visible_name[:80]!r}, state_ready={ready}"
+                )
             except ToolError as exc:
                 last_error = str(exc)
             time.sleep(0.4)
@@ -131,10 +177,16 @@ class DesktopSession:
         raise UnsupportedExecutionError(last_error, code="capability_unavailable")
 
     def _exec(
-        self, inner: list[str], *, timeout: float = 8.0
+        self, inner: list[str], *, timeout: float = 8.0, respect_deadline: bool = True
     ) -> subprocess.CompletedProcess[bytes]:
         if self.closed or not self.container:
             raise ToolError("desktop session is not running", code="operation_cancelled")
+        if respect_deadline and self.deadline is not None:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
+            timeout = min(timeout, remaining)
+        inner_timeout = max(0.1, timeout - 0.5)
         argv = [
             "docker",
             "exec",
@@ -145,11 +197,19 @@ class DesktopSession:
             "-e",
             "HOME=/home/viworker",
             self.container,
+            "timeout",
+            "--signal=KILL",
+            f"{inner_timeout:.3f}s",
             *inner,
         ]
-        return _run(argv, timeout=timeout)
+        result = _run(argv, timeout=timeout)
+        if result.returncode == 124:
+            raise ToolError("desktop worker operation timed out", code="tool_timeout")
+        return result
 
-    def observe(self) -> dict[str, Any]:
+    def observe(self, *, interpret_scene: bool = True) -> dict[str, Any]:
+        click_point = self._pending_click
+        self._pending_click = None
         shot = self._exec(screenshot_argv(), timeout=8.0)
         if shot.returncode != 0:
             raise ToolError("screenshot failed", code="tool_error")
@@ -185,9 +245,39 @@ class DesktopSession:
         }
         self.observations[observation_id] = record
         self.current_observation_id = observation_id
+        self.groundings.clear()
+        if len(self.observations) > 2:
+            self.observations.pop(next(iter(self.observations)))
         if self.record_dir is not None:
             (self.record_dir / f"{observation_id}.png").write_bytes(blob)
         summary = f"{width}x{height} desktop observation {observation_id}; app={self.active_app}"
+        scene = None
+        if self.scene_enabled and interpret_scene:
+            previous = next(
+                (
+                    item
+                    for item in self.observations.values()
+                    if item is not record
+                    and "scene" in item
+                    and (
+                        item["sha256"] == digest
+                        or self._same_clickable_screen(
+                            item["bytes"], blob, click_point or (-100, -100)
+                        )
+                    )
+                ),
+                None,
+            )
+            if previous is not None:
+                scene = {**previous["scene"], "observation_id": observation_id}
+            else:
+                scene = self._interpret_scene(record)
+            record["scene"] = scene
+            summary = (
+                f"visible app={scene.get('application') or 'unknown'}; "
+                f"dialog={scene.get('dialog') or 'none'}; "
+                f"controls={len(scene.get('controls') or [])}"
+            )
         return {
             "observation_id": observation_id,
             "generation": self.generation,
@@ -196,8 +286,68 @@ class DesktopSession:
             "sha256": digest,
             "active_app": self.active_app,
             "summary": summary,
+            "scene": scene,
             "untrusted": True,
         }
+
+    @staticmethod
+    def _same_clickable_screen(before: bytes, after: bytes, point: tuple[int, int]) -> bool:
+        """Ignore a blinking caret, but reject meaningful changes before a grounded click."""
+        from PIL import Image, ImageChops
+
+        old = Image.open(io.BytesIO(before)).convert("RGB")
+        new = Image.open(io.BytesIO(after)).convert("RGB")
+        if old.size != new.size:
+            return False
+        bounds = ImageChops.difference(old, new).getbbox()
+        if bounds is None:
+            return True
+        left, top, right, bottom = bounds
+        width, height = right - left, bottom - top
+        x, y = point
+        caret_shape = (width <= 4 and height <= 32) or (height <= 4 and width <= 32)
+        away_from_target = not (left - 8 <= x < right + 8 and top - 8 <= y < bottom + 8)
+        return caret_shape and away_from_target
+
+    def _interpret_scene(self, record: dict[str, Any]) -> dict[str, Any]:
+        from virtual_insanity.tools.local_inference import INFERENCE_LOCK
+        from virtual_insanity.tools.vision import vision_status
+
+        status = vision_status()
+        model_id = status.get("model_id")
+        if not status.get("ready") or not isinstance(model_id, str):
+            raise ToolError(
+                "vision model is unavailable for scene interpretation",
+                code="capability_unavailable",
+            )
+        self.vision_model = model_id
+        self.vision_digest = str(status.get("digest")) if status.get("digest") else None
+        remaining = (self.deadline or time.monotonic() + 120.0) - time.monotonic()
+        if remaining <= 0:
+            raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
+        with INFERENCE_LOCK:
+            payload = ollama_json(
+                "/api/generate",
+                {
+                    "model": model_id,
+                    "prompt": scene_prompt(width=record["width"], height=record["height"]),
+                    "images": [base64.b64encode(record["bytes"]).decode("ascii")],
+                    "stream": False,
+                    "options": {"temperature": 0, "num_predict": 450},
+                },
+                timeout=min(120.0, remaining),
+            )
+        response_text = str(payload.get("response") or "")
+        usage = {
+            "kind": "scene",
+            "observation_id": record["observation_id"],
+            "prompt_tokens": payload.get("prompt_eval_count"),
+            "completion_tokens": payload.get("eval_count"),
+        }
+        if self.diagnostics_enabled:
+            usage["raw_response"] = response_text[:2000]
+        self.vision_usage.append(usage)
+        return parse_scene_text(response_text, record["observation_id"])
 
     def locate(self, description: str, *, observation_id: str | None = None) -> dict[str, Any]:
         target_id = observation_id or self.current_observation_id
@@ -206,6 +356,23 @@ class DesktopSession:
         if target_id != self.current_observation_id:
             raise ToolError("element reference is stale", code="stale_element")
         record = self.observations[target_id]
+        scene = record.get("scene")
+        if self.scene_enabled and isinstance(scene, dict) and scene.get("dialog"):
+            controls = scene.get("controls")
+            labels = (
+                [
+                    str(item.get("label") or "").casefold()
+                    for item in controls
+                    if isinstance(item, dict) and item.get("label")
+                ]
+                if isinstance(controls, list)
+                else []
+            )
+            if not any(label in description.casefold() for label in labels):
+                raise ToolError(
+                    "target is not among the visible dialog controls; handle the dialog first",
+                    code="element_not_found",
+                )
         from virtual_insanity.tools.local_inference import INFERENCE_LOCK
         from virtual_insanity.tools.vision import vision_status
 
@@ -223,6 +390,9 @@ class DesktopSession:
         prompt = grounding_prompt(
             description[:240], width=int(record["width"]), height=int(record["height"])
         )
+        remaining = (self.deadline or time.monotonic() + 120.0) - time.monotonic()
+        if remaining <= 0:
+            raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
         with INFERENCE_LOCK:
             payload = ollama_json(
                 "/api/generate",
@@ -233,17 +403,37 @@ class DesktopSession:
                     "stream": False,
                     "options": {"temperature": 0, "num_predict": 160},
                 },
-                timeout=120.0,
+                timeout=min(120.0, remaining),
             )
         text = str(payload.get("response") or "")
         self.last_grounding_text = text[:500]
+        usage = {
+            "kind": "locate",
+            "observation_id": target_id,
+            "prompt_tokens": payload.get("prompt_eval_count"),
+            "completion_tokens": payload.get("eval_count"),
+        }
+        if self.diagnostics_enabled:
+            usage["raw_response"] = text[:500]
+        self.vision_usage.append(usage)
+        box = parse_grounding_text(text)
+        if self.grounded_clicks and box.coord_space is None:
+            raise ToolError("grounding omitted coordinate convention", code="invalid_coordinates")
         mapped = map_grounding(
-            parse_grounding_text(text),
+            box,
             screen_w=int(record["width"]),
             screen_h=int(record["height"]),
         )
+        ref = f"target-{self.generation:04d}-{len(self.groundings) + 1:02d}"
+        self.groundings[ref] = {
+            "observation_id": target_id,
+            "sha256": record["sha256"],
+            "x": mapped.x,
+            "y": mapped.y,
+        }
         return {
             "observation_id": target_id,
+            "target_ref": ref,
             "x": mapped.x,
             "y": mapped.y,
             "bbox": list(mapped.bbox) if mapped.bbox else None,
@@ -273,11 +463,52 @@ class DesktopSession:
             raise ToolError("click is out of bounds", code="invalid_coordinates")
         return x, y, obs_id
 
-    def click(self, *, x: int | None, y: int | None, observation_id: str | None) -> dict[str, Any]:
+    def _settle(self) -> None:
+        remaining = (self.deadline or time.monotonic() + 1.0) - time.monotonic()
+        if remaining <= 0:
+            raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
+        time.sleep(min(0.15, remaining))
+
+    def click(
+        self,
+        *,
+        x: int | None,
+        y: int | None,
+        observation_id: str | None,
+        target_ref: str | None = None,
+    ) -> dict[str, Any]:
+        if self.grounded_clicks:
+            target = self.groundings.get(target_ref or "")
+            if target is None or target["observation_id"] != observation_id:
+                raise ToolError(
+                    "click requires a current grounding reference", code="stale_element"
+                )
+            if (x is not None and x != target["x"]) or (y is not None and y != target["y"]):
+                raise ToolError(
+                    "click coordinates disagree with grounding", code="invalid_coordinates"
+                )
+            x, y = target["x"], target["y"]
+            shot = self._exec(screenshot_argv(), timeout=8.0)
+            captured = self._exec(["cat", "/tmp/vi-obs.png"], timeout=8.0)
+            if (
+                shot.returncode != 0
+                or captured.returncode != 0
+                or (
+                    hashlib.sha256(captured.stdout).hexdigest() != target["sha256"]
+                    and not self._same_clickable_screen(
+                        self.observations[observation_id or ""]["bytes"],
+                        captured.stdout,
+                        (x, y),
+                    )
+                )
+            ):
+                raise ToolError("screen changed since grounding", code="stale_element")
         px, py, _obs = self._require_point(x=x, y=y, observation_id=observation_id)
         result = self._exec(click_argv(px, py))
         if result.returncode != 0:
             raise ToolError("click failed", code="tool_error")
+        self._settle()
+        self._pending_click = (px, py)
         observation = self.observe()
         observation["clicked"] = {"x": px, "y": py}
         return observation
@@ -286,6 +517,7 @@ class DesktopSession:
         result = self._exec(type_argv(text))
         if result.returncode != 0:
             raise ToolError("type failed", code="tool_error")
+        self._settle()
         observation = self.observe()
         observation["typed_chars"] = len(text)
         return observation
@@ -294,24 +526,33 @@ class DesktopSession:
         result = self._exec(key_argv(name))
         if result.returncode != 0:
             raise ToolError("key failed", code="tool_error")
+        self._settle()
         return self.observe()
 
     def scroll(self, direction: str, amount: int) -> dict[str, Any]:
         result = self._exec(scroll_argv(direction, amount))
         if result.returncode != 0:
             raise ToolError("scroll failed", code="tool_error")
+        self._settle()
         return self.observe()
 
     def export_eval_state(self, dest: Path) -> None:
         if not self.container:
             return
         dest.parent.mkdir(parents=True, exist_ok=True)
-        state = self._exec(["cat", "/tmp/vi-desktop-state.json"], timeout=8.0)
+        state = self._exec(
+            ["cat", "/tmp/vi-desktop-state.json"], timeout=8.0, respect_deadline=False
+        )
         if state.returncode == 0 and state.stdout:
             dest.write_bytes(state.stdout)
-        report = self._exec(["cat", "/home/viworker/mission-report.txt"], timeout=8.0)
+        report = self._exec(
+            ["cat", "/home/viworker/mission-report.txt"], timeout=8.0, respect_deadline=False
+        )
         if report.returncode == 0 and report.stdout:
             (dest.parent / "mission-report.txt").write_bytes(report.stdout)
+        (dest.parent / "vision-usage.json").write_text(
+            json.dumps(self.vision_usage), encoding="utf-8"
+        )
 
     def close(self) -> None:
         self.closed = True
@@ -319,7 +560,12 @@ class DesktopSession:
         self.container = None
         if not name:
             return
-        _run(["docker", "rm", "-f", name], timeout=15.0)
+        removed = _run(["docker", "rm", "-f", name], timeout=15.0)
+        inspected = _run(["docker", "container", "inspect", name], timeout=8.0)
+        if inspected.returncode == 0:
+            raise ToolError("desktop container survived cleanup", code="tool_error")
+        if removed.returncode != 0 and b"No such" not in removed.stderr:
+            raise ToolError("desktop container cleanup failed", code="tool_error")
 
     def map_for_tests(self, box: GroundingBox) -> MappedPoint:
         return map_grounding(box, screen_w=self.screen_width, screen_h=self.screen_height)

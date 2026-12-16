@@ -25,7 +25,16 @@ def derive_working_state(
             raw_output = item.get("output")
             output = raw_output if isinstance(raw_output, dict) else {}
             ref: dict[str, Any] = {"tool_id": tool_id}
-            for key in ("file_id", "relative_path", "artifact_id", "sum", "count", "sha256"):
+            evidence_keys: tuple[str, ...] = (
+                "file_id",
+                "relative_path",
+                "artifact_id",
+                "sum",
+                "count",
+            )
+            if not str(tool_id or "").startswith("desktop_"):
+                evidence_keys = (*evidence_keys, "sha256")
+            for key in evidence_keys:
                 if key in output:
                     ref[key] = output[key]
             evidence.append(ref)
@@ -82,6 +91,11 @@ def derive_working_state(
             }
             break
     pending = ["finish with the objective answer using tool evidence"]
+    if any(str(item.get("tool_id") or "").startswith("desktop_") for item in observations):
+        pending = [
+            "continue visual interaction until each requested GUI outcome is visibly evidenced; "
+            "an executed action alone is not a completed objective"
+        ]
     if searches and sources:
         pending = ["finish using retrieved sources; do not repeat the same search"]
     if not any(item.get("ok") is True for item in observations):
@@ -94,7 +108,7 @@ def derive_working_state(
             "generation": current_page.get("generation"),
         }
     return {
-        "completed_subgoals": completed[-8:],
+        "executed_actions": completed[-6:],
         "pending_subgoals": pending,
         "evidence_refs": evidence[-8:],
         "last_errors": errors[-4:],

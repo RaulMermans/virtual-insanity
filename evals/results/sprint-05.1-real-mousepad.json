@@ -1,0 +1,22 @@
+{
+  "id": "desktop-real-mousepad-type",
+  "run_id": "da421901-4ed0-45a7-90ee-3ec3f3b47a04",
+  "workspace_id": "da421901-4ed0-45a7-90ee-3ec3f3b47a04",
+  "status": "failed",
+  "error": {
+    "code": "budget_exceeded",
+    "message": "token budget exhausted"
+  },
+  "steps": 11,
+  "latency_s": 66.336,
+  "primary_model": "qwen3-coder:30b",
+  "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "vision_model": "qwen2.5vl:7b",
+  "recording_ref": "visual/da421901-4ed0-45a7-90ee-3ec3f3b47a04",
+  "last_screenshot_ref": "visual/da421901-4ed0-45a7-90ee-3ec3f3b47a04/obs-0011.png",
+  "evaluation_status": "graded_external_visual_review",
+  "external_visual_verdict": {
+    "ok": false,
+    "observed": "Mousepad shows VI-REAL-17 repeated three times in the blank document; the objective required it exactly once."
+  }
+}

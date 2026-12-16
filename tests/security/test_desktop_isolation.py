@@ -61,6 +61,88 @@ def test_stale_observation_is_rejected() -> None:
         assert exc.code == "stale_element"
 
 
+def test_experimental_click_requires_grounding_reference() -> None:
+    session = DesktopSession()
+    session.grounded_clicks = True
+    session.current_observation_id = "obs-0001"
+    session.observations["obs-0001"] = {"width": 1024, "height": 768, "sha256": "a" * 64}
+    try:
+        session.click(x=10, y=10, observation_id="obs-0001")
+        raise AssertionError("ungrounded click must fail")
+    except ToolError as exc:
+        assert exc.code == "stale_element"
+
+
+def test_cleanup_rejects_surviving_container(monkeypatch) -> None:
+    import subprocess
+
+    from virtual_insanity.desktop import session as desktop_session
+
+    session = DesktopSession()
+    session.container = "vi-desk-test"
+    monkeypatch.setattr(
+        desktop_session,
+        "_run",
+        lambda argv, *, timeout: subprocess.CompletedProcess(argv, 0),
+    )
+    try:
+        session.close()
+        raise AssertionError("surviving container must fail cleanup verification")
+    except ToolError as exc:
+        assert "survived cleanup" in str(exc)
+
+
+def test_menu_change_requires_new_scene() -> None:
+    import io
+
+    from PIL import Image, ImageDraw
+
+    before = Image.new("RGB", (1024, 768), "black")
+    menu = before.copy()
+    ImageDraw.Draw(menu).rectangle((10, 52, 150, 100), fill="white")
+
+    def png(image: Image.Image) -> bytes:
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    assert not DesktopSession._same_clickable_screen(png(before), png(menu), (40, 35))
+
+
+def test_grounded_click_allows_caret_blink_but_rejects_changed_control() -> None:
+    import io
+
+    from PIL import Image, ImageDraw
+
+    before = Image.new("RGB", (1024, 768), "white")
+    caret = before.copy()
+    ImageDraw.Draw(caret).rectangle((194, 180, 195, 195), fill="black")
+    changed_control = before.copy()
+    ImageDraw.Draw(changed_control).rectangle((480, 380, 520, 410), fill="black")
+
+    def png(image: Image.Image) -> bytes:
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    assert DesktopSession._same_clickable_screen(png(before), png(caret), (500, 400))
+    assert not DesktopSession._same_clickable_screen(png(before), png(changed_control), (500, 400))
+
+
+def test_experimental_scene_blocks_background_target_when_dialog_visible() -> None:
+    session = DesktopSession()
+    session.scene_enabled = True
+    session.current_observation_id = "obs-0001"
+    session.observations["obs-0001"] = {
+        "scene": {"dialog": "Unexpected", "controls": [{"label": "Dismiss"}]}
+    }
+    try:
+        session.locate("button labeled Finish", observation_id="obs-0001")
+        raise AssertionError("background target must not be grounded through a dialog")
+    except ToolError as exc:
+        assert exc.code == "element_not_found"
+
+
 def test_desktop_click_requires_visual_enabled() -> None:
     policy = load_policy()
     action = ActionRequest(
