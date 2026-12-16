@@ -1,0 +1,378 @@
+{
+  "started_at": "2026-12-15T20:58:28.022567+00:00",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "results": [
+    {
+      "mission": "click",
+      "target": "Confirm",
+      "observation_id": "obs-0003",
+      "recording": "visual/grounding-20759a936fd34156",
+      "known_box": [
+        348,
+        306,
+        528,
+        362
+      ],
+      "located": {
+        "observation_id": "obs-0003",
+        "target_ref": "target-0003-01",
+        "x": 428,
+        "y": 338,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Confirm",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":428,\"y\":338}"
+    },
+    {
+      "mission": "similar",
+      "target": "Submit",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-633675c7d2644eb5",
+      "known_box": [
+        81,
+        260,
+        281,
+        316
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 182,
+        "y": 291,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Submit",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":182,\"y\":291}\n```"
+    },
+    {
+      "mission": "similar",
+      "target": "Summit",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-633675c7d2644eb5",
+      "known_box": [
+        421,
+        260,
+        621,
+        316
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-02",
+        "x": 525,
+        "y": 292,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Summit",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":525,\"y\":292}"
+    },
+    {
+      "mission": "calc",
+      "target": "7",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-4571dd12c67849f1",
+      "known_box": [
+        81,
+        240,
+        169,
+        304
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 120,
+        "y": 275,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "7",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":120,\"y\":275}"
+    },
+    {
+      "mission": "calc",
+      "target": "+",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-4571dd12c67849f1",
+      "known_box": [
+        381,
+        240,
+        469,
+        304
+      ],
+      "located": null,
+      "hit": false,
+      "error": "element_not_found: vision grounding was not valid JSON",
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":429,270,\"y\":270}"
+    },
+    {
+      "mission": "calc",
+      "target": "5",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-4571dd12c67849f1",
+      "known_box": [
+        181,
+        320,
+        269,
+        384
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-02",
+        "x": 224,
+        "y": 357,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "5",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":224,\"y\":357}"
+    },
+    {
+      "mission": "calc",
+      "target": "=",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-4571dd12c67849f1",
+      "known_box": [
+        381,
+        400,
+        469,
+        464
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-03",
+        "x": 445,
+        "y": 432,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "=",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":445, \"y\":432}\n```"
+    },
+    {
+      "mission": "type",
+      "target": "Name text field",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-6303feff08864023",
+      "known_box": [
+        81,
+        220,
+        501,
+        260
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 100,
+        "y": 240,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "low",
+        "label": "Name text field",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"uncertainty\":\"low\",\"coord_space\":\"pixel\",\"x\":100,\"y\":240}"
+    },
+    {
+      "mission": "type",
+      "target": "Accept",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-6303feff08864023",
+      "known_box": [
+        81,
+        280,
+        221,
+        324
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-02",
+        "x": 150,
+        "y": 307,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Accept",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":150,\"y\":307}\n```"
+    },
+    {
+      "mission": "dialog",
+      "target": "Continue",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-bb8ce5b9bd4b4035",
+      "known_box": [
+        81,
+        220,
+        261,
+        272
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 170,
+        "y": 248,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Continue",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":170,\"y\":248}\n```"
+    },
+    {
+      "mission": "dialog",
+      "target": "Finish",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-bb8ce5b9bd4b4035",
+      "known_box": [
+        81,
+        300,
+        261,
+        352
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-02",
+        "x": 170,
+        "y": 331,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Finish",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":170,\"y\":331}"
+    },
+    {
+      "mission": "workflow",
+      "target": "Title text field",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-9447c5fe6a024eba",
+      "known_box": [
+        81,
+        232,
+        561,
+        272
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-01",
+        "x": 100,
+        "y": 255,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Title text field",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":100,\"y\":255}"
+    },
+    {
+      "mission": "workflow",
+      "target": "Publish",
+      "observation_id": "obs-0004",
+      "recording": "visual/grounding-9447c5fe6a024eba",
+      "known_box": [
+        81,
+        302,
+        241,
+        350
+      ],
+      "located": {
+        "observation_id": "obs-0004",
+        "target_ref": "target-0004-02",
+        "x": 174,
+        "y": 332,
+        "bbox": null,
+        "coord_space": "pixel",
+        "uncertainty": "medium",
+        "label": "Publish",
+        "model_id": "qwen2.5vl:7b",
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "found": true,
+        "untrusted": true
+      },
+      "hit": true,
+      "error": null,
+      "raw_response": "```json\n{\"found\":true,\"coord_space\":\"pixel\",\"x\":174,\"y\":332}\n```"
+    }
+  ],
+  "hits": 12,
+  "total": 13
+}

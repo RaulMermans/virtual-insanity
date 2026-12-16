@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evals.graders import GRADER_VERSION, grade_task
+from evals.graders import DESKTOP_GRADER_VERSION, GRADER_VERSION, grade_task
 from evals.harness import resolve_eval_workspace, runtime_request
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.core.graph import run_mission
@@ -27,8 +27,7 @@ from virtual_insanity.profiles import apply_profile_env, load_execution_profile
 from virtual_insanity.tools.vision import vision_status
 
 
-def _cases() -> list[dict[str, object]]:
-    path = ROOT / "evals/cases/desktop.jsonl"
+def _cases(path: Path) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -105,9 +104,20 @@ def main() -> int:
     parser.add_argument("--build-image", action="store_true")
     parser.add_argument("--stage", choices=("A", "B", "C", "all"), default="all")
     parser.add_argument("--task-id", action="append")
+    parser.add_argument("--cases", type=Path, default=ROOT / "evals/cases/desktop.jsonl")
+    parser.add_argument("--profile", type=Path, default=ROOT / "evals/profiles/visual-only.json")
+    parser.add_argument("--scene", action="store_true")
+    parser.add_argument("--grounded-clicks", action="store_true")
+    parser.add_argument("--diagnostics", action="store_true")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-    profile = load_execution_profile(ROOT / "evals/profiles/visual-only.json")
+    if args.scene:
+        os.environ["VI_DESKTOP_SCENE"] = "1"
+    if args.grounded_clicks:
+        os.environ["VI_DESKTOP_GROUNDED_CLICKS"] = "1"
+    if args.diagnostics:
+        os.environ["VI_VISUAL_DIAGNOSTICS"] = "1"
+    profile = load_execution_profile(args.profile)
     for key, value in apply_profile_env(profile).items():
         os.environ[key] = value
     os.environ.setdefault("VI_VISION_MODEL", "qwen2.5vl:7b")
@@ -116,6 +126,7 @@ def main() -> int:
     report: dict[str, object] = {
         "started_at": datetime.now(UTC).isoformat(),
         "grader_version": GRADER_VERSION,
+        "desktop_grader_version": DESKTOP_GRADER_VERSION,
         "profile": profile.id,
         "image": IMAGE_NAME,
         "vision": vision,
@@ -148,7 +159,7 @@ def main() -> int:
         )
         identity = provider.describe()
         rows: list[dict[str, object]] = []
-        cases = _cases()
+        cases = _cases(args.cases)
         if args.task_id:
             wanted = set(args.task_id)
             cases = [case for case in cases if case.get("id") in wanted]
@@ -156,22 +167,57 @@ def main() -> int:
         for case in cases:
             request = runtime_request(case, attach_acceptance=False)
             started = time.monotonic()
-            result = run_mission(request, MemorySink(), provider=provider)
+            try:
+                result = run_mission(request, MemorySink(), provider=provider)
+            except Exception as exc:
+                rows.append(
+                    {
+                        "id": case.get("id"),
+                        "ok": False,
+                        "evaluation_status": "infrastructure_error",
+                        "latency_s": round(time.monotonic() - started, 3),
+                        "error": {"type": type(exc).__name__, "message": str(exc)[:240]},
+                    }
+                )
+                continue
             latency = time.monotonic() - started
             root, status = resolve_eval_workspace(result)
             grade = grade_task(result, case, workspace_root=root)
+            diagnostics = {}
+            vision_usage: list[dict[str, object]] = []
+            if root is not None:
+                private = root / "private" / "desktop"
+                diagnostic_path = private / "diagnostics.json"
+                usage_path = private / "vision-usage.json"
+                if diagnostic_path.is_file():
+                    diagnostics = json.loads(diagnostic_path.read_text(encoding="utf-8"))
+                if usage_path.is_file():
+                    vision_usage = json.loads(usage_path.read_text(encoding="utf-8"))
             ok = bool(grade.get("ok"))
             passed += int(ok)
             rows.append(
                 {
                     "id": case.get("id"),
                     "ok": ok,
+                    "evaluation_status": "graded",
                     "status": result.status.value,
                     "disposition": None
                     if result.finish_disposition is None
                     else result.finish_disposition.value,
                     "latency_s": round(latency, 3),
                     "workspace_status": status,
+                    "workspace_id": result.workspace_id,
+                    "run_id": result.run_id,
+                    "steps": result.steps_executed,
+                    "model_calls": diagnostics.get("model_calls"),
+                    "tool_calls": diagnostics.get("tool_calls"),
+                    "primary_tokens": diagnostics.get("tokens_used"),
+                    "primary_usage_known": diagnostics.get("tokens_usage_known"),
+                    "vision_calls": len(vision_usage),
+                    "vision_usage": [
+                        {key: value for key, value in item.items() if key != "raw_response"}
+                        for item in vision_usage
+                    ],
                     "grade": grade,
                     "error": None if result.error is None else result.error.model_dump(),
                     "primary_model": identity.model_id,

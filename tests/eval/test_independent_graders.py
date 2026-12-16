@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from evals.graders import FINANCIAL_DEV, grade_artifact_text, grade_financial
+from evals.graders import FINANCIAL_DEV, grade_artifact_text, grade_desktop_state, grade_financial
 from evals.harness import evaluation_status, resolve_eval_workspace, runtime_request
 
 from virtual_insanity.core.graph import run_mission
@@ -12,6 +12,48 @@ from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.local_sink import MemorySink
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_desktop_grader_requires_saved_file_and_requested_accept(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from virtual_insanity.core.contracts import MissionResult, TerminalStatus
+
+    now = datetime.now(UTC)
+    result = MissionResult(
+        run_id="abcdefgh",
+        status=TerminalStatus.COMPLETED,
+        output={"evidence_refs": [{"tool_id": "desktop_click", "ok": True}]},
+        steps_executed=1,
+        started_at=now,
+        completed_at=now,
+        duration_ms=1,
+        dry_run=False,
+    )
+    private = tmp_path / "private" / "desktop"
+    private.mkdir(parents=True)
+    (private / "state.json").write_text(
+        json.dumps(
+            {
+                "saved": True,
+                "saved_path": "/home/viworker/mission-report.txt",
+                "field_value": "VI-S5-ORBIT north dock",
+                "clicked": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    editor_expected = {
+        "saved": True,
+        "report_filename": "mission-report.txt",
+        "report_contains_all": ["VI-S5-ORBIT", "north dock"],
+    }
+    assert not grade_desktop_state(result, editor_expected, workspace_root=tmp_path)["ok"]
+    (private / "mission-report.txt").write_text("VI-S5-ORBIT north dock", encoding="utf-8")
+    assert grade_desktop_state(result, editor_expected, workspace_root=tmp_path)["ok"]
+    assert not grade_desktop_state(
+        result, {"field_contains": "VI-S5-ORBIT", "clicked": "Accept"}, workspace_root=tmp_path
+    )["ok"]
 
 
 def test_scripted_financial_runtime_is_unverifiable_but_grader_passes() -> None:

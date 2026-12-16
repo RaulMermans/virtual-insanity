@@ -55,3 +55,10 @@ def test_out_of_bounds_pixels_rejected() -> None:
             screen_w=1024,
             screen_h=768,
         )
+
+
+def test_non_finite_or_incomplete_grounding_rejected() -> None:
+    with pytest.raises(ToolError, match="schema validation"):
+        parse_grounding_text('{"found":true,"coord_space":"pixel","x":NaN,"y":1}')
+    with pytest.raises(ToolError, match="incomplete"):
+        map_grounding(GroundingBox(found=True, coord_space="pixel", x=1, y=1, x2=2))

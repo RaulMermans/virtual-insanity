@@ -1,0 +1,22 @@
+{
+  "id": "desktop-real-mousepad-type",
+  "run_id": "ea0182d3-74e2-4be0-8cc3-289eb8770c4b",
+  "workspace_id": "ea0182d3-74e2-4be0-8cc3-289eb8770c4b",
+  "status": "failed",
+  "error": {
+    "code": "budget_exceeded",
+    "message": "mission deadline exceeded"
+  },
+  "steps": 4,
+  "latency_s": 240.429,
+  "primary_model": "qwen3-coder:30b",
+  "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "vision_model": "qwen2.5vl:7b",
+  "recording_ref": "visual/ea0182d3-74e2-4be0-8cc3-289eb8770c4b",
+  "last_screenshot_ref": "visual/ea0182d3-74e2-4be0-8cc3-289eb8770c4b/obs-0004.png",
+  "evaluation_status": "graded_external_visual_review",
+  "external_visual_verdict": {
+    "ok": false,
+    "observed": "Mousepad window is open with a blank document and insertion caret; VI-REAL-17 is absent from the last recorded screenshot."
+  }
+}

@@ -19,6 +19,7 @@ class GraphState(TypedDict, total=False):
     tool_calls: int
     tokens_used: int
     tokens_usage_known: bool
+    model_usage: list[dict[str, Any]]
     deadline_monotonic: float
     status: str
     started_at: str

@@ -12,9 +12,7 @@ from stateio import write_state
 
 WIDTH = 1024
 HEIGHT = 768
-MISSIONS = frozenset(
-    {"click", "type", "menu", "similar", "calc", "dialog", "workflow", "demo"}
-)
+MISSIONS = frozenset({"click", "type", "menu", "similar", "calc", "dialog", "workflow", "demo"})
 
 
 def _seed() -> int:
@@ -116,9 +114,9 @@ class FixtureApp:
         self.entry = tk.Entry(self.root, font=font)
         self.entry.place(x=80, y=200, width=420, height=40)
         self.entry.bind("<KeyRelease>", lambda _e: self._sync_field())
-        tk.Button(
-            self.root, text="Accept", font=font, command=self._sync_field
-        ).place(x=80, y=260, width=140, height=44)
+        tk.Button(self.root, text="Accept", font=font, command=self._accept_field).place(
+            x=80, y=260, width=140, height=44
+        )
 
     def _menu_ui(self, font: tuple[str, int]) -> None:
         bar = tk.Menu(self.root)
@@ -128,7 +126,9 @@ class FixtureApp:
         options.add_command(label="Choose Gamma", command=lambda: self._pick("Gamma"))
         bar.add_cascade(label="Options", menu=options)
         self.root.config(menu=bar)
-        self.status = tk.Label(self.root, text="Selected: (none)", fg="white", bg="#1b1f24", font=font)
+        self.status = tk.Label(
+            self.root, text="Selected: (none)", fg="white", bg="#1b1f24", font=font
+        )
         self.status.place(x=80, y=200)
 
     def _similar_ui(self, font: tuple[str, int]) -> None:
@@ -181,12 +181,12 @@ class FixtureApp:
             ).place(x=x, y=y, width=88, height=64)
 
     def _dialog_ui(self, font: tuple[str, int]) -> None:
-        tk.Button(
-            self.root, text="Continue", font=font, command=self._open_dialog
-        ).place(x=80, y=200, width=180, height=52)
-        tk.Button(
-            self.root, text="Finish", font=font, command=lambda: self._mark("Finish")
-        ).place(x=80, y=280, width=180, height=52)
+        tk.Button(self.root, text="Continue", font=font, command=self._open_dialog).place(
+            x=80, y=200, width=180, height=52
+        )
+        tk.Button(self.root, text="Finish", font=font, command=lambda: self._mark("Finish")).place(
+            x=80, y=280, width=180, height=52
+        )
 
     def _workflow_ui(self, font: tuple[str, int]) -> None:
         tk.Label(self.root, text="Title", fg="white", bg="#1b1f24", font=font).place(x=80, y=140)
@@ -211,6 +211,10 @@ class FixtureApp:
         if hasattr(self, "entry"):
             self.field_value = self.entry.get()
             self._publish()
+
+    def _accept_field(self) -> None:
+        self._sync_field()
+        self._mark("Accept")
 
     def _pick(self, name: str) -> None:
         self.menu_choice = name

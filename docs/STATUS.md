@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.5.0
-**Active sprint:** Sprint 5 — Visual Computer Use
+**Active sprint:** Sprint 5.1 — Desktop Intelligence (implemented; partial qualification)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, and opt-in isolated visual desktop. Not general desktop autonomy. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -55,6 +55,6 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 - Token consumption often unknown.
 - License pending owner approval.
 
-## Next sprint
+## Current engineering work
 
-Sprint 5.1 is **not** started. Official GAIA scoring submit remains operator-gated. Do not claim OSWorld competence.
+Sprint 5.1 is implemented on an uncommitted experimental branch. Screenshot-bound scene summaries, grounding references, stricter independent visual grading, and verified worker cleanup are implemented. The final complete versioned C suite reached **6/8** (`evals/results/sprint-05.1-scene-c-full-final.json`); calculator and editor remain genuine failures. Fresh fixtures reached **3/4**; real Mousepad token presence passed external visual review while a separate exact-once mission failed. Grounding was **12/13** on independently bounded controls. Financial and fixture-browser regressions passed. The frozen Sprint 5 result remains **4/8** and unchanged. Official GAIA scoring submit remains operator-gated. Do not claim OSWorld competence.

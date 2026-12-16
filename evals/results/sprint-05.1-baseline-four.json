@@ -1,0 +1,173 @@
+{
+  "started_at": "2026-12-15T15:46:50.905177+00:00",
+  "grader_version": "competence-v1-r4",
+  "profile": "visual-only",
+  "image": "virtual-insanity-desktop:s5",
+  "vision": {
+    "ready": true,
+    "model_id": "qwen2.5vl:7b",
+    "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+    "reason": null,
+    "candidate": null
+  },
+  "stages": {
+    "C": {
+      "passed": 0,
+      "total": 4,
+      "tasks": [
+        {
+          "id": "desktop-calc-sum",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 300.385,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "mission deadline exceeded"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-editor-report",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 301.049,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": false,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": null,
+              "calc_display": null,
+              "saved": false,
+              "dialog_open": null
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "mission deadline exceeded"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-dialog-recover",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 90.005,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": true
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "token budget exhausted"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        },
+        {
+          "id": "desktop-workflow",
+          "ok": false,
+          "status": "failed",
+          "disposition": null,
+          "latency_s": 40.329,
+          "workspace_status": "workspace_found",
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "fixture_state": {
+              "clicked": [],
+              "field_value": "Harbor-44Harbor-44",
+              "menu_choice": "Ready",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "error": {
+            "code": "budget_exceeded",
+            "message": "token budget exhausted"
+          },
+          "primary_model": "qwen3-coder:30b",
+          "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+        }
+      ]
+    }
+  }
+}

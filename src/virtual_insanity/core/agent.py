@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import json
 import os
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -788,6 +789,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 remaining_tool_calls=remaining_tools,
                 current_page=packed.current_page,
             )
+        decision_started = time.monotonic()
         completion = provider.complete(
             ModelRequest(
                 run_id=run_id,
@@ -825,6 +827,17 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         if usage_known and used_tokens > int(state["max_tokens"]):
             raise BudgetExceededError("token budget exhausted")
         proposal = completion.model_dump()
+        model_usage = list(state.get("model_usage") or [])
+        model_usage.append(
+            {
+                "call": int(state.get("model_calls", 0)) + 1,
+                "kind": completion.kind,
+                "prompt_tokens": completion.prompt_tokens,
+                "completion_tokens": completion.completion_tokens,
+                "usage_known": completion.usage_known,
+                "latency_ms": round((time.monotonic() - decision_started) * 1000),
+            }
+        )
         _emit(
             config,
             run_id=run_id,
@@ -872,6 +885,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 "steps_executed": int(state.get("steps_executed", 0)) + 1,
                 "tokens_used": used_tokens,
                 "tokens_usage_known": usage_known,
+                "model_usage": model_usage,
                 "last_error_class": code,
                 "last_error_detail": _finish_defer_detail(code, state, config),
                 "status": code,
@@ -893,6 +907,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
             "tokens_used": used_tokens,
             "tokens_usage_known": usage_known,
+            "model_usage": model_usage,
             "authorized": False,
             "status": "reasoned",
             "continue_loop": True,
@@ -1750,6 +1765,28 @@ def run_agent_mission(
             ),
         )
         result = _result_from_state(final_state, request)
+        if (
+            desktop is not None
+            and workspace is not None
+            and os.environ.get("VI_VISUAL_DIAGNOSTICS", "0").lower() in {"1", "true", "yes"}
+        ):
+            diagnostic_path = workspace.root / "private" / "desktop" / "diagnostics.json"
+            diagnostic_path.parent.mkdir(parents=True, exist_ok=True)
+            diagnostic_path.write_text(
+                json.dumps(
+                    {
+                        "run_id": run_id,
+                        "observations": final_state.get("observations") or [],
+                        "model_usage": final_state.get("model_usage") or [],
+                        "model_calls": final_state.get("model_calls"),
+                        "tool_calls": final_state.get("tool_calls"),
+                        "tokens_used": final_state.get("tokens_used"),
+                        "tokens_usage_known": final_state.get("tokens_usage_known"),
+                    },
+                    default=str,
+                ),
+                encoding="utf-8",
+            )
         timed_out = result.error is not None and result.error.code == "budget_exceeded"
         if timed_out:
             terminate_workspace(workspace)
@@ -1880,9 +1917,10 @@ def run_agent_mission(
             with contextlib.suppress(Exception):
                 browser.close()
         if desktop is not None:
-            with contextlib.suppress(Exception):
+            try:
                 if workspace is not None:
                     desktop.export_eval_state(workspace.root / "private" / "desktop" / "state.json")
+            finally:
                 desktop.close()
             sink.emit(
                 TraceEvent(

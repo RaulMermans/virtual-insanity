@@ -20,5 +20,6 @@
 | Permission escalation | Registry permissions, not model labels | Same |
 | Host desktop takeover | Visual worker has no host X11/Wayland socket, no `/dev/input`, no Docker socket, no home bind | Same |
 | Desktop command injection | xdotool argv templates; typed text charset; key allowlist | Same |
+| Misgrounded or stale visual action | Experimental click references bind to an observation and a fresh screenshot; scene text stays untrusted | Visual ambiguity remains possible |
 
 Assume the operator's user account is the trust boundary. This process is not a secure enclave.

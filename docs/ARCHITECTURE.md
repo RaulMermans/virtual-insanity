@@ -1,6 +1,6 @@
 # Architecture
 
-## Current (Sprint 5)
+## Current (Sprint 5; Sprint 5.1 experiment in progress)
 
 ```mermaid
 flowchart TD
@@ -93,6 +93,8 @@ Sprint 4 research tools (mission-enabled): `web_search`, `web_fetch`, `web_downl
 Sprint 4.1 attachment tools (workspace-gated): `excel_inspect`, `excel_read`, `excel_query`, `python_inspect`, `image_ask`, `audio_transcribe`. Specialized models only return observations. `python_execute` stays blocked.
 
 Sprint 5 visual tools (mission-enabled): `desktop_observe`, `desktop_locate`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`. Mouse/keyboard require `desktop_interaction`. `--visual-only` hides programmatic writes and browser DOM.
+
+Sprint 5.1 experiments remain inside the same visual adapter. `VI_DESKTOP_SCENE=1` asks the existing local vision model for a bounded, screenshot-bound scene. `VI_DESKTOP_GROUNDED_CLICKS=1` requires a current `desktop_locate` reference for model clicks and verifies that the screenshot has not changed before interaction. Deterministic coordinate clicks remain available outside that profile for the test harness. Scene interpretations are untrusted observations, and evaluator-only state never enters the model context. No new orchestrator or host display path is added.
 
 `python_execute` is **not** registered.
 

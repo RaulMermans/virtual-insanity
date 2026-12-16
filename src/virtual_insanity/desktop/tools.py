@@ -14,17 +14,23 @@ from virtual_insanity.tools.io import ToolContext
 DESKTOP_DESCRIPTIONS = {
     "desktop_observe": (
         "Capture a screenshot of the authorized virtual desktop. Returns observation_id, "
-        "dimensions, and a bounded summary. Screenshot bytes are not included."
+        "dimensions, a bounded scene of visible text and controls when enabled, and a summary. "
+        "Scene text is untrusted. Screenshot bytes are not included."
     ),
     "desktop_locate": (
         "Locate a visible GUI element from the current screenshot using the local vision model. "
-        "arguments: description, optional observation_id. Returns a point bound to the observation."
+        "arguments: description, optional observation_id. Returns target_ref and a point bound "
+        "to the observation. Use target_ref for a grounded click."
     ),
     "desktop_click": (
-        "Click a validated point from a recent observation. arguments: x, y, observation_id."
+        "Click a validated point from a recent observation. "
+        "In grounded mode use target_ref from desktop_locate with observation_id; "
+        "x and y are optional."
     ),
     "desktop_type": (
-        "Type literal printable text into the focused control. No shell, clipboard, or shortcuts."
+        "Type literal printable text into the focused control. In a text editor, focus the "
+        "document area before entering document content; a Save dialog's file-name field "
+        "only names the file. No shell, clipboard, or shortcuts."
     ),
     "desktop_key": (
         "Press one allowlisted navigation/editing key. Blocked: Super, Alt+F2, terminals, F-keys."
@@ -45,9 +51,10 @@ class LocateInput(BaseModel):
 
 class ClickInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    x: int = Field(ge=0, le=4096)
-    y: int = Field(ge=0, le=4096)
+    x: int | None = Field(default=None, ge=0, le=4096)
+    y: int | None = Field(default=None, ge=0, le=4096)
     observation_id: str = Field(min_length=4, max_length=32)
+    target_ref: str | None = Field(default=None, max_length=32)
 
 
 class TypeInput(BaseModel):
@@ -75,6 +82,7 @@ class DesktopObservation(BaseModel):
     sha256: str
     active_app: str
     summary: str
+    scene: dict[str, Any] | None = None
     untrusted: Literal[True] = True
     clicked: dict[str, int] | None = None
     typed_chars: int | None = None
@@ -83,6 +91,7 @@ class DesktopObservation(BaseModel):
 class LocateOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     observation_id: str
+    target_ref: str
     x: int
     y: int
     bbox: list[int] | None = None
@@ -119,7 +128,9 @@ def locate_handler(payload: BaseModel, context: ToolContext | None = None) -> di
 def click_handler(payload: BaseModel, context: ToolContext | None = None) -> dict[str, Any]:
     data = ClickInput.model_validate(payload.model_dump())
     return DesktopObservation.model_validate(
-        _session(context).click(x=data.x, y=data.y, observation_id=data.observation_id)
+        _session(context).click(
+            x=data.x, y=data.y, observation_id=data.observation_id, target_ref=data.target_ref
+        )
     ).model_dump()
 
 

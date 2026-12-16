@@ -1,0 +1,22 @@
+{
+  "id": "desktop-real-mousepad-presence",
+  "run_id": "1fff5eed-dd4b-4fea-a03f-6fefe0ea88af",
+  "workspace_id": "1fff5eed-dd4b-4fea-a03f-6fefe0ea88af",
+  "status": "completed",
+  "error": {
+    "code": "unverifiable",
+    "message": "objective cannot be deterministically verified"
+  },
+  "steps": 5,
+  "latency_s": 23.75,
+  "primary_model": "qwen3-coder:30b",
+  "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "vision_model": "qwen2.5vl:7b",
+  "recording_ref": "visual/1fff5eed-dd4b-4fea-a03f-6fefe0ea88af",
+  "last_screenshot_ref": "visual/1fff5eed-dd4b-4fea-a03f-6fefe0ea88af/obs-0006.png",
+  "evaluation_status": "graded_external_visual_review",
+  "external_visual_verdict": {
+    "ok": true,
+    "observed": "Real Mousepad document visibly contains VI-REAL-24 once in the last recorded screenshot."
+  }
+}
