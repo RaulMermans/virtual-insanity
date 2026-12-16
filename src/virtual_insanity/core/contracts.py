@@ -116,6 +116,7 @@ class MissionRequest(BaseModel):
     objective: str = Field(min_length=1, max_length=MAX_OBJECTIVE_LENGTH)
     run_id: str | None = None
     execution_mode: ExecutionMode | None = None
+    allowed_modalities: list[ExecutionMode] | None = None
     max_steps: int = Field(default=8, ge=1, le=32)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     max_model_calls: int = Field(default=8, ge=1, le=32)
@@ -129,6 +130,7 @@ class MissionRequest(BaseModel):
     enable_browser: bool = False
     enable_research: bool = False
     enable_visual: bool = False
+    adaptive_routing: bool = False
     visual_only: bool = False
     visual_apps: list[str] = Field(default_factory=list)
     visual_mission: str | None = None
@@ -274,6 +276,26 @@ class MissionRequest(BaseModel):
             object.__setattr__(self, "enable_browser", False)
             object.__setattr__(self, "enable_research", False)
             object.__setattr__(self, "output_dir", None)
+            object.__setattr__(self, "allowed_modalities", [ExecutionMode.VISUAL])
+        if self.allowed_modalities is not None:
+            if not self.allowed_modalities or len(set(self.allowed_modalities)) != len(
+                self.allowed_modalities
+            ):
+                raise ValueError("allowed_modalities must be a nonempty set of modalities")
+            required_modes = {
+                ExecutionMode(name)
+                for name in self.required_capabilities
+                if name in {mode.value for mode in ExecutionMode}
+            }
+            if self.execution_mode is not None:
+                required_modes.add(self.execution_mode)
+            if not required_modes.issubset(set(self.allowed_modalities)):
+                raise ValueError("required modality is excluded by allowed_modalities")
+            if (
+                "research" in self.required_capabilities
+                and ExecutionMode.PROGRAMMATIC not in self.allowed_modalities
+            ):
+                raise ValueError("required research needs programmatic modality")
         return self
 
     def require_run_id(self) -> str:

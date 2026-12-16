@@ -69,6 +69,7 @@ class EventType(StrEnum):
     BROWSER_STARTED = "browser.started"
     BROWSER_COMPLETED = "browser.completed"
     BROWSER_FAILED = "browser.failed"
+    BROWSER_CLEANUP = "browser.cleanup"
     DESKTOP_STARTED = "desktop.started"
     DESKTOP_COMPLETED = "desktop.completed"
     DESKTOP_FAILED = "desktop.failed"
@@ -110,6 +111,7 @@ class TraceEvent(BaseModel):
     screenshot_ref: str | None = None
     grounding_class: str | None = None
     observation_generation: int | None = Field(default=None, ge=0)
+    route_reason: str | None = None
 
     @field_validator("error_class", "failure_class")
     @classmethod

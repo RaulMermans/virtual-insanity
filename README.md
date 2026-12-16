@@ -8,7 +8,7 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools, opt-in fixture browser execution, and opt-in isolated visual desktop.
 
-**Current milestone — Sprint 5 (14 December 2026):** Isolated virtual-desktop observation and bounded mouse/keyboard on the existing LangGraph loop. Chromium remains fixture-only. This is not general desktop autonomy or OSWorld. Historical eval JSON is unchanged.
+**Current milestone — Sprint 6 (16 December 2026):** A typed, bounded routing decision validates the modality of each tool proposal. Optional browser and desktop sessions can start on first use with `VI_LAZY_SESSIONS=1` and `adaptive_routing=true` in the mission contract. Required sessions still provide an initial observation. Qualification is partial; graphical document saving remains unqualified.
 
 [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
@@ -18,7 +18,7 @@ Agent demos often mix planning, tools, browsers, and screenshots in an unbounded
 
 ## Execution modalities
 
-| Modality | Intent | Sprint 5 status |
+| Modality | Intent | Current status |
 | --- | --- | --- |
 | `programmatic` | Allowlisted tools | Workspace file/CSV/JSON/PDF/artifact tools with trusted verification |
 | `browser` | Playwright-structured interaction | Opt-in fixture Chromium; no user profile; no open internet |
@@ -42,6 +42,7 @@ Implemented:
 - Opt-in browser tools (`--enable-browser --browser-fixture`); default missions stay programmatic
 - Opt-in Research Gateway (`--enable-research`); Wikipedia search by default
 - Opt-in visual tools (`--enable-visual`, `--visual-only`); Docker worker, not the host GUI
+- Typed routing decisions and a three-switch ceiling; `allowed_modalities` limits execution, while `adaptive_routing` keeps enabled modalities optional unless listed in `required_capabilities`
 
 Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
 
@@ -53,14 +54,16 @@ See [docs/STATUS.md](docs/STATUS.md).
 flowchart LR
     A["Mission + explicit workspace"] --> B["LangGraph runtime"]
     B --> C["Model proposal"]
-    C --> D{"Validation / policy / budget"}
-    D -->|admitted| E["Allowlisted programmatic or browser tool"]
+    C --> D{"Routing / policy / budget"}
+    D -->|admitted| E["Allowlisted programmatic, browser, or visual tool"]
     E --> B
     D -->|blocked or complete| F["Bounded outcome"]
     B -.-> G["Local JSONL trace"]
 ```
 
-The model proposes actions; deterministic controls decide whether they can run. Browser tools require `--enable-browser` and a synthetic fixture root. Visual control remains unimplemented.
+The model proposes actions; deterministic controls decide whether they can run. Browser tools require `--enable-browser` and a synthetic fixture root. Visual tools use an isolated worker. The new routing decision is derived from the trusted tool registry; the model cannot grant itself access. See the [Sprint 6 report](docs/sprints/sprint-06-implementation-report.md) for selective live evidence and limitations.
+
+For adaptive missions, `--adaptive-routing` makes enabled modalities optional; `--require-capability browser` or `--require-capability visual` makes a modality mandatory. Repeat `--allow-modality programmatic|browser|visual` to limit the tool set. `--lazy-sessions` defers optional browser and desktop startup until a tool is selected. Visual-only missions remain visual-only.
 
 ## Installation
 

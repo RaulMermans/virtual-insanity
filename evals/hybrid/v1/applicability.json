@@ -1,0 +1,105 @@
+{
+  "version": "hybrid-v1",
+  "cases": [
+    {
+      "id": "hybrid-v1-arith-product",
+      "applicable": [
+        "programmatic_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-csv-sum-2024",
+      "applicable": [
+        "programmatic_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-json-company",
+      "applicable": [
+        "programmatic_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-browser-extract-code",
+      "applicable": [
+        "browser_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-browser-compare-regions",
+      "applicable": [
+        "browser_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-browser-hybrid-ir-a",
+      "applicable": [
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-browser-hybrid-ir-b",
+      "applicable": [
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-desktop-click-confirm",
+      "applicable": [
+        "visual_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-desktop-type-name",
+      "applicable": [
+        "visual_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-desktop-editor-report",
+      "applicable": [
+        "visual_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-desktop-type-name-fresh",
+      "applicable": [
+        "visual_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-desktop-workflow-fresh",
+      "applicable": [
+        "visual_only",
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-data-to-gui",
+      "applicable": [
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-gui-to-data",
+      "applicable": [
+        "adaptive"
+      ]
+    },
+    {
+      "id": "hybrid-v1-gui-to-data-simple",
+      "applicable": [
+        "adaptive"
+      ]
+    }
+  ]
+}

@@ -35,6 +35,22 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         if event.event_type is EventType.RECOVERY and event.error_class == "stalled_actions"
     )
     executed = completed + failed
+    transitions = [event for event in events if event.event_type is EventType.MODALITY]
+    executed_modalities = [
+        event.modality
+        for event in events
+        if event.event_type is EventType.TOOL_COMPLETED and event.modality
+    ]
+    session_starts = {
+        "browser": sum(1 for event in events if event.event_type is EventType.BROWSER_STARTED),
+        "visual": sum(1 for event in events if event.event_type is EventType.DESKTOP_STARTED),
+    }
+    desktop_cleanup = [
+        event.status for event in events if event.event_type is EventType.DESKTOP_CLEANUP
+    ]
+    browser_cleanup = [
+        event.status for event in events if event.event_type is EventType.BROWSER_CLEANUP
+    ]
     return {
         "tool_proposals": proposed,
         "authorized_actions": authorized,
@@ -54,6 +70,12 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
             else (1.0 if recovery_attempts and completed else (0.0 if recovery_attempts else None))
         ),
         "recovery_exhausted": result_error == "recovery_exhausted",
+        "executed_modalities": sorted(set(executed_modalities)),
+        "modality_transitions": len(transitions),
+        "transition_reasons": [event.route_reason for event in transitions],
+        "session_starts": session_starts,
+        "desktop_cleanup": desktop_cleanup,
+        "browser_cleanup": browser_cleanup,
         "plan_calls": sum(
             1
             for event in events
