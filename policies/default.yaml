@@ -7,6 +7,7 @@ allow_browser: true
 allow_research: true
 allow_visual: true
 allow_desktop_interaction: true
+allow_desktop_transfer: true
 supported_modalities:
   - programmatic
   - browser
@@ -44,3 +45,5 @@ supported_tools:
   - desktop_type
   - desktop_key
   - desktop_scroll
+  - desktop_import_file
+  - desktop_export_file

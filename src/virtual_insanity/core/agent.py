@@ -58,9 +58,9 @@ from virtual_insanity.core.plan import (
     validate_plan_capabilities,
 )
 from virtual_insanity.core.progress import MAX_REPLANS, detect_no_progress
-from virtual_insanity.core.routing import decide_route
+from virtual_insanity.core.routing import decide_route, recommend_initial_modality
 from virtual_insanity.core.state import GraphState
-from virtual_insanity.core.verification import verify_finish
+from virtual_insanity.core.verification import evaluate_runtime_finish, verify_finish
 from virtual_insanity.core.working_state import derive_working_state, mission_working_state
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
 from virtual_insanity.models.base import ModelCompletion, ModelProvider, ModelRequest
@@ -96,6 +96,7 @@ VERIFY_NODE = "verify"
 RECOVER_NODE = "recover"
 FINALIZE_NODE = "finalize"
 MAX_RECOVERY_ATTEMPTS = 2
+MAX_RUNTIME_INTERVENTIONS = 2
 BROWSER_RECOVERY_ATTEMPTS = 6
 AGENT_RECURSION_CEILING = 256
 _BROWSER_RECOVERY = frozenset(
@@ -107,6 +108,10 @@ _BROWSER_RECOVERY = frozenset(
         "false_unavailable",
         "invalid_coordinates",
         "desktop_error",
+        "wrong_field_context",
+        "duplicate_desktop_action",
+        "uncertain_desktop_action",
+        "runtime_eval_discrepancy",
     }
 )
 Route = Literal[
@@ -295,6 +300,7 @@ def _start_lazy_session(
 
         browser = BrowserSession()
         workspace.browser_session = browser  # type: ignore[attr-defined]
+        start_t = time.monotonic()
         browser.start(request.fixture_root, timeout_seconds=ensure_deadline(deadline))
         _emit(
             config,
@@ -303,6 +309,7 @@ def _start_lazy_session(
             status="started",
             modality=ExecutionMode.BROWSER.value,
             workspace_id=workspace.mission_id,
+            duration_ms=round((time.monotonic() - start_t) * 1000, 3),
         )
     elif modality is ExecutionMode.VISUAL and getattr(workspace, "desktop_session", None) is None:
         from virtual_insanity.desktop.session import DesktopSession
@@ -313,6 +320,7 @@ def _start_lazy_session(
             record = root / "visual" / request.require_run_id()
         desktop = DesktopSession()
         workspace.desktop_session = desktop  # type: ignore[attr-defined]
+        start_t = time.monotonic()
         started = desktop.start(
             apps=list(request.visual_apps or ["fixture"]),
             mission=request.visual_mission or "click",
@@ -331,6 +339,7 @@ def _start_lazy_session(
             screenshot_ref=str(started.get("observation_id")),
             observation_generation=int(started.get("generation") or 0),
             model_id=desktop.vision_model,
+            duration_ms=round((time.monotonic() - start_t) * 1000, 3),
         )
 
 
@@ -352,6 +361,18 @@ def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
     return budget if isinstance(budget, ResearchBudget) else None
 
 
+def _runtime_evaluator_enabled(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    if "runtime_evaluator" in configurable:
+        return bool(configurable["runtime_evaluator"])
+    return os.environ.get("VI_RUNTIME_EVALUATOR", "0").lower() in {"1", "true", "yes"}
+
+
+def _desktop_transfer_enabled(config: RunnableConfig) -> bool:
+    configurable = config.get("configurable") or {}
+    return bool(configurable.get("desktop_transfer"))
+
+
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     policy = _policy(config)
     workspace = _workspace(config)
@@ -366,6 +387,7 @@ def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         allow_workspace_write=policy.allow_workspace_write,
         enabled_modalities=_enabled_modalities(config),
         research_enabled=_research_enabled(config),
+        desktop_transfer_enabled=_desktop_transfer_enabled(config),
         workspace_suffixes=suffixes,
     )
 
@@ -552,6 +574,28 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
     if _research_enabled(config):
         capabilities.append("research")
     schema = _output_schema(config)
+    has_inputs = bool(
+        workspace and any(item.kind in {"input", "download"} for item in workspace.files.values())
+    )
+    manifest = _manifest(config)
+    recommendation = None
+    if manifest is not None:
+        recommendation = recommend_initial_modality(
+            manifest=manifest,
+            required_capabilities=tuple(
+                (config.get("configurable") or {}).get("required_capabilities") or ()
+            ),
+            has_workspace_inputs=has_inputs,
+        )
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.ROUTING_RECOMMENDED,
+            status="recommended",
+            modality=recommendation.recommended_modality.value,
+            recommended_modality=recommendation.recommended_modality.value,
+            route_reason=recommendation.reason,
+        )
     _emit(
         config,
         run_id=run_id,
@@ -588,16 +632,21 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "workspace_write": _write_allowed(config),
         "execution_complete": False,
         "answer_generated": False,
-        "workspace_has_inputs": bool(
-            workspace
-            and any(item.kind in {"input", "download"} for item in workspace.files.values())
-        ),
+        "workspace_has_inputs": has_inputs,
         "browser_enabled": ExecutionMode.BROWSER in _enabled_modalities(config),
         "visual_enabled": ExecutionMode.VISUAL in _enabled_modalities(config),
         "research_enabled": _research_enabled(config),
         "last_modality": None,
+        "recommended_modality": (
+            recommendation.recommended_modality.value if recommendation is not None else None
+        ),
+        "routing_recommendation": (
+            recommendation.model_dump(mode="json") if recommendation is not None else None
+        ),
         "routing_decision": None,
         "modality_transitions": [],
+        "attempted_modality_transitions": [],
+        "runtime_interventions": 0,
         "finish_disposition": None,
         "observations": _initial_observations(config),
         "execution_strategy": _execution_strategy(config),
@@ -854,6 +903,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 remaining_steps=remaining_steps,
                 remaining_tool_calls=remaining_tools,
                 current_page=packed.current_page,
+                recommended_modality=state.get("recommended_modality"),
             )
         decision_started = time.monotonic()
         completion = provider.complete(
@@ -993,6 +1043,9 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             "model_calls": int(state.get("model_calls", 0)) + 1,
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
             "last_error_class": exc.code,
+            "last_error_detail": (
+                f"{exc}; call an authorized tool or call finish with answer and disposition"
+            ),
             "status": "invalid_model_response",
             "continue_loop": True,
         }
@@ -1079,6 +1132,7 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             enabled_modalities=_enabled_modalities(config),
             research_enabled=_research_enabled(config),
             desktop_interaction_enabled=ExecutionMode.VISUAL in _enabled_modalities(config),
+            desktop_transfer_enabled=_desktop_transfer_enabled(config),
         )
         manifest = _manifest(config)
         if manifest is None:
@@ -1092,6 +1146,8 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
             for item in (state.get("observations") or [])[-3:]
             if item.get("ok") is True and item.get("action_id")
         )
+        recommended_raw = state.get("recommended_modality")
+        recommended = ExecutionMode(recommended_raw) if recommended_raw else None
         decision = decide_route(
             spec,
             manifest=manifest,
@@ -1118,6 +1174,11 @@ def authorize(state: GraphState, config: RunnableConfig) -> GraphState:
                     is not None
                 )
             ),
+            recommended_modality=recommended,
+            attempted_transitions=tuple(
+                ExecutionMode(item) for item in state.get("attempted_modality_transitions") or []
+            ),
+            last_error_class=state.get("last_error_class"),
         )
     except (AuthorizationError, UnsupportedExecutionError) as exc:
         _emit(
@@ -1207,18 +1268,23 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
         desktop = _desktop(config) or getattr(workspace, "desktop_session", None)
         previous = state.get("last_modality")
         transitions = list(state.get("modality_transitions") or [])
-        if previous and previous != spec.modality.value:
-            transitions.append(spec.modality.value)
-            route = state.get("routing_decision") or {}
+        attempted_transitions = list(state.get("attempted_modality_transitions") or [])
+        is_transition = bool(previous and previous != spec.modality.value)
+        route = state.get("routing_decision") or {}
+        route_reason = str(route.get("reason_code") or "model_preferred_tool")
+        if is_transition:
+            attempted_transitions.append(spec.modality.value)
             _emit(
                 config,
                 run_id=run_id,
                 event_type=EventType.MODALITY,
-                status="transitioned",
+                status="attempted",
                 modality=spec.modality.value,
                 tool_id=tool_id,
-                route_reason=str(route.get("reason_code") or "model_preferred_tool"),
+                route_reason=route_reason,
+                recommended_modality=state.get("recommended_modality"),
             )
+        tool_started_t = time.monotonic()
         output = execute_tool(
             spec,
             arguments,
@@ -1231,6 +1297,18 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
                 desktop=desktop,
             ),
         )
+        if is_transition:
+            transitions.append(spec.modality.value)
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.MODALITY,
+                status="transitioned",
+                modality=spec.modality.value,
+                tool_id=tool_id,
+                route_reason=route_reason,
+                recommended_modality=state.get("recommended_modality"),
+            )
         _emit(
             config,
             run_id=run_id,
@@ -1238,7 +1316,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             status="completed",
             tool_id=tool_id,
             action_id=action_id,
-            duration_ms=None,
+            duration_ms=round((time.monotonic() - tool_started_t) * 1000, 3),
             modality=spec.modality.value,
         )
         observation = {
@@ -1249,7 +1327,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             "arguments": arguments,
         }
         artifacts = list(state.get("artifacts") or [])
-        if tool_id == "artifact_write":
+        if tool_id in {"artifact_write", "desktop_export_file"}:
             artifacts.append(
                 {
                     "artifact_id": output.get("artifact_id"),
@@ -1275,9 +1353,31 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             "error": None,
             "last_modality": spec.modality.value,
             "modality_transitions": transitions,
+            "attempted_modality_transitions": attempted_transitions,
         }
     except ToolError as exc:
         tool_id = str((state.get("proposal") or {}).get("tool_id") or "")
+        spec_failed = get_registry().get(tool_id)
+        previous_failed = state.get("last_modality")
+        attempted_failed = list(state.get("attempted_modality_transitions") or [])
+        if (
+            spec_failed is not None
+            and previous_failed
+            and previous_failed != spec_failed.modality.value
+        ):
+            attempted_failed.append(spec_failed.modality.value)
+            route_failed = state.get("routing_decision") or {}
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.MODALITY,
+                status="failed",
+                modality=spec_failed.modality.value,
+                tool_id=_trace_tool_id(tool_id),
+                route_reason=str(route_failed.get("reason_code") or "model_preferred_tool"),
+                error_class=exc.code,
+                recommended_modality=state.get("recommended_modality"),
+            )
         _emit(
             config,
             run_id=run_id,
@@ -1301,6 +1401,7 @@ def execute(state: GraphState, config: RunnableConfig) -> GraphState:
             "last_error_detail": str(exc),
             "status": "tool_failed",
             "continue_loop": True,
+            "attempted_modality_transitions": attempted_failed,
         }
     except BudgetExceededError as exc:
         return _fail(state, exc.code, str(exc))
@@ -1387,6 +1488,41 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
                 status="verified" if artifacts_ok else "failed",
             )
         required = set((config.get("configurable") or {}).get("required_capabilities") or ())
+        interventions = int(state.get("runtime_interventions") or 0)
+        if _runtime_evaluator_enabled(config) and interventions < MAX_RUNTIME_INTERVENTIONS:
+            discrepancy = evaluate_runtime_finish(
+                disposition=disposition if isinstance(disposition, str) else None,
+                unsupported=unsupported,
+                observations=list(state.get("observations") or []),
+                artifacts=artifacts,
+                workspace=workspace,
+                required_capabilities=required,
+                required_artifact_fields=list(state.get("required_artifact_fields") or []),
+                desktop_transfer_enabled=_desktop_transfer_enabled(config),
+                workspace_write=_write_allowed(config),
+            )
+            if discrepancy is not None:
+                disc_code, disc_msg = discrepancy
+                _emit(
+                    config,
+                    run_id=run_id,
+                    event_type=EventType.RUNTIME_INTERVENTION,
+                    status="intervened",
+                    node_id=VERIFY_NODE,
+                    error_class="runtime_eval_discrepancy",
+                    failure_class=disc_code,
+                    recovery_attempt=interventions + 1,
+                )
+                return {
+                    "verify_outcome": "recover",
+                    "continue_loop": True,
+                    "status": "runtime_intervention",
+                    "runtime_interventions": interventions + 1,
+                    "last_error_class": "runtime_eval_discrepancy",
+                    "last_error_detail": disc_msg,
+                    "proposal": {"kind": "invalid"},
+                    "authorized": False,
+                }
         status, vstatus, code, output, evidence = verify_finish(
             answer=answer if isinstance(answer, str) else None,
             unsupported=unsupported,
@@ -1452,6 +1588,8 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
 def after_verify(state: GraphState) -> Route:
     if not state.get("continue_loop"):
         return "finalize"
+    if state.get("verify_outcome") == "recover":
+        return "recover"
     if _should_replan(state):
         return "plan"
     return "reason"
@@ -1572,7 +1710,12 @@ def build_agent_graph() -> StateGraph[GraphState]:
     graph.add_conditional_edges(
         VERIFY_NODE,
         after_verify,
-        {"plan": PLAN_NODE, "reason": REASON_NODE, "finalize": FINALIZE_NODE},
+        {
+            "plan": PLAN_NODE,
+            "reason": REASON_NODE,
+            "recover": RECOVER_NODE,
+            "finalize": FINALIZE_NODE,
+        },
     )
     graph.add_conditional_edges(
         RECOVER_NODE,
@@ -1792,7 +1935,9 @@ def run_agent_mission(
 
             remaining = ensure_deadline(deadline)
             browser = BrowserSession()
+            start_t = time.monotonic()
             browser_started = browser.start(request.fixture_root, timeout_seconds=remaining)
+            browser_start_ms = round((time.monotonic() - start_t) * 1000, 3)
             workspace.browser_session = browser  # type: ignore[attr-defined]
             snapshot = (
                 browser_started.get("snapshot") if isinstance(browser_started, dict) else None
@@ -1813,6 +1958,7 @@ def run_agent_mission(
                     status="started",
                     modality=ExecutionMode.BROWSER.value,
                     workspace_id=workspace.mission_id,
+                    duration_ms=browser_start_ms,
                 )
             )
         if manifest.visual.ready() and not lazy_visual:
@@ -1824,6 +1970,7 @@ def run_agent_mission(
                 record = root / "visual" / run_id
             staging = workspace.root / "private" / "desktop"
             desktop = DesktopSession()
+            start_t = time.monotonic()
             started_obs = desktop.start(
                 apps=list(request.visual_apps or ["fixture"]),
                 mission=request.visual_mission or "click",
@@ -1832,6 +1979,7 @@ def run_agent_mission(
                 record_dir=record,
                 staging_dir=staging,
             )
+            desktop_start_ms = round((time.monotonic() - start_t) * 1000, 3)
             workspace.desktop_session = desktop  # type: ignore[attr-defined]
             desktop_initial = {
                 "tool_id": "desktop_observe",
@@ -1851,6 +1999,7 @@ def run_agent_mission(
                     screenshot_ref=str(started_obs.get("observation_id")),
                     observation_generation=int(started_obs.get("generation") or 0),
                     model_id=desktop.vision_model,
+                    duration_ms=desktop_start_ms,
                 )
             )
     except BudgetExceededError as exc:
@@ -1937,6 +2086,7 @@ def run_agent_mission(
                         "policy": resolved_policy,
                         "workspace": workspace,
                         "workspace_write": request.workspace_write,
+                        "desktop_transfer": request.desktop_transfer,
                         "acceptance": request.acceptance,
                         "grader_id": request.grader_id,
                         "working_state": settings.experimental_working_state,

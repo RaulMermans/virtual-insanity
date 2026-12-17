@@ -20,15 +20,33 @@ class EditorApp:
         self.saved = False
         bar = tk.Menu(self.root)
         file_menu = tk.Menu(bar, tearoff=0)
+        file_menu.add_command(label="Open", command=self.open_file)
         file_menu.add_command(label="Save As", command=self.save_as)
         bar.add_cascade(label="File", menu=file_menu)
         self.root.config(menu=bar)
         self.text = tk.Text(self.root, font=("DejaVu Sans Mono", 14), wrap="word")
         self.text.place(x=16, y=16, width=992, height=700)
+        tk.Button(self.root, text="Open", command=self.open_file).place(
+            x=16, y=724, width=100, height=32
+        )
         tk.Button(self.root, text="Save As", command=self.save_as).place(
-            x=16, y=724, width=120, height=32
+            x=128, y=724, width=120, height=32
         )
         self.root.after(200, self._publish)
+
+    def open_file(self) -> None:
+        path = filedialog.askopenfilename(
+            initialdir=os.path.expanduser("~"),
+            filetypes=[("Text", "*.txt *.csv *.json *.md")],
+        )
+        if not path:
+            self._publish()
+            return
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            content = handle.read(100_000)
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", content)
+        self._publish()
 
     def save_as(self) -> None:
         path = filedialog.asksaveasfilename(

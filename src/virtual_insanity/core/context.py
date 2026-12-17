@@ -54,6 +54,10 @@ SCALAR_KEYS = frozenset(
         "y",
         "summary",
         "target_ref",
+        "action_outcome",
+        "screen_changed",
+        "clicked_label",
+        "typed_chars",
     }
 )
 DESKTOP_SNAPSHOT_TOOLS = frozenset(
@@ -314,9 +318,9 @@ def pack_model_context(
             if isinstance(raw_scene, dict):
                 scene = {
                     **raw_scene,
-                    "visible_text": list(raw_scene.get("visible_text") or [])[:8],
-                    "controls": list(raw_scene.get("controls") or [])[:8],
-                    "values": list(raw_scene.get("values") or [])[:6],
+                    "visible_text": list(raw_scene.get("visible_text") or [])[:16],
+                    "controls": list(raw_scene.get("controls") or [])[:12],
+                    "values": list(raw_scene.get("values") or [])[:8],
                 }
             current_page = {
                 "title": "virtual-desktop",
@@ -393,9 +397,10 @@ def pack_model_context(
         if (
             current_page is not None
             and isinstance(scene, dict)
-            and len(scene.get("visible_text") or []) > 4
+            and len(scene.get("visible_text") or []) > 6
         ):
-            scene["visible_text"] = scene["visible_text"][:4]
+            # Keep tail items so newly typed text at the end of visible_text is not dropped.
+            scene["visible_text"] = scene["visible_text"][-6:]
             current_page["truncated"] = True
             continue
         if current_page and len(str(current_page.get("text") or "")) > 120:

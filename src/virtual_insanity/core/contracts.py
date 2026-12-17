@@ -130,6 +130,7 @@ class MissionRequest(BaseModel):
     enable_browser: bool = False
     enable_research: bool = False
     enable_visual: bool = False
+    desktop_transfer: bool = False
     adaptive_routing: bool = False
     visual_only: bool = False
     visual_apps: list[str] = Field(default_factory=list)

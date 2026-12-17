@@ -40,6 +40,7 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
         "enable_browser": case.get("enable_browser", False),
         "enable_research": case.get("enable_research", False),
         "enable_visual": case.get("enable_visual", False),
+        "desktop_transfer": case.get("desktop_transfer", False),
         "adaptive_routing": case.get("adaptive_routing", False),
         "allowed_modalities": case.get("allowed_modalities"),
         "required_capabilities": list(case.get("required_capabilities") or []),

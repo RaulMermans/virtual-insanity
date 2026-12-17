@@ -465,7 +465,7 @@ def grade_desktop_state(
     desktop_ok = bool(used & {"desktop_click", "desktop_type", "desktop_key", "desktop_scroll"})
     bypass_tools = {"artifact_write", "file_read", "python_inspect", "csv_query"}
     if allow_programmatic:
-        bypass_tools = {"artifact_write"}
+        bypass_tools = set() if expected.get("require_desktop_import") else {"artifact_write"}
     bypass = bool(used & bypass_tools)
     state: dict[str, Any] = {}
     report_text = ""
@@ -574,12 +574,44 @@ def grade_hybrid_desktop(
     answer_ok = answer_exact is None or _canon_text(
         str(result.output.get("answer") or "")
     ) == _canon_text(str(answer_exact))
+    export_ok = True
+    import_ok = True
+    if expected.get("require_desktop_import"):
+        import_ok = "desktop_import_file" in used
+    if "exported_artifact_name" in expected or "exported_artifact_contains_all" in expected:
+        export_ok = False
+        if "desktop_export_file" in used and workspace_root is not None and result.artifacts:
+            want_name = str(expected.get("exported_artifact_name") or "")
+            want_terms = [
+                str(item) for item in (expected.get("exported_artifact_contains_all") or [])
+            ]
+            for art in result.artifacts:
+                rel = art.relative_path
+                if want_name and Path(rel).name != want_name:
+                    continue
+                art_path = workspace_root / rel
+                if not art_path.is_file():
+                    continue
+                content = art_path.read_text(encoding="utf-8", errors="replace")
+                if content.strip() and all(term in content for term in want_terms):
+                    export_ok = True
+                    break
+        grade["artifact_correct"] = export_ok
     grade["programmatic_evidence"] = programmatic_ok
     grade["sequence_ok"] = sequence_ok
     grade["answer_correct"] = answer_ok
+    grade["desktop_import_ok"] = import_ok
+    grade["desktop_export_ok"] = export_ok
     grade["grader"] = "hybrid_desktop"
     grade["grader_version"] = "hybrid-v1-r1"
-    grade["ok"] = bool(grade["ok"]) and programmatic_ok and sequence_ok and answer_ok
+    grade["ok"] = (
+        bool(grade["ok"])
+        and programmatic_ok
+        and sequence_ok
+        and answer_ok
+        and import_ok
+        and export_ok
+    )
     grade["source_evidence"] = bool(grade["source_evidence"]) and programmatic_ok
     grade["evidence_grounded"] = bool(grade["ok"])
     return grade

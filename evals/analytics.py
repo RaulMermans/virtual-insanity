@@ -1,0 +1,327 @@
+"""Reusable evaluation analytics dataset & readable report builder.
+
+Missing metrics are always recorded as ``None`` (JSON ``null`` / unknown), never ``0``.
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import Counter
+from typing import Any
+
+
+def _classify_failure(task: dict[str, Any]) -> str | None:
+    if task.get("graded_ok"):
+        return None
+    err = str(task.get("error") or "")
+    if err in {"budget_exceeded", "tool_timeout"}:
+        return "budget_or_timeout"
+    if err == "recovery_exhausted":
+        return "recovery_exhausted"
+    if task.get("infrastructure") not in {None, "ok"}:
+        return "infrastructure"
+    if task.get("artifact_correct") is False:
+        return "artifact_incorrect"
+    grade = task.get("grade") or {}
+    if isinstance(grade, dict):
+        if grade.get("bypass_attempted"):
+            return "policy_bypass_attempt"
+        if grade.get("sequence_ok") is False:
+            return "modality_sequence_error"
+    return "semantic_or_state_miss"
+
+
+def _modality_bucket(task: dict[str, Any]) -> str:
+    traj = task.get("trajectory") or {}
+    mods = traj.get("executed_modalities") or []
+    if len(mods) > 1:
+        return "hybrid"
+    if len(mods) == 1:
+        return str(mods[0])
+    rec = traj.get("recommended_modality")
+    return str(rec) if rec else "unknown"
+
+
+def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
+    models = report.get("models") or []
+    tasks: list[dict[str, Any]] = []
+    for model_row in models:
+        if isinstance(model_row, dict):
+            tasks.extend(model_row.get("tasks") or [])
+
+    total = len(tasks)
+    by_modality_counts: dict[str, dict[str, int]] = {}
+    failure_categories: Counter[str] = Counter()
+    verification_counts: Counter[str] = Counter()
+    transition_reasons: Counter[str] = Counter()
+    intervention_reasons: Counter[str] = Counter()
+
+    attempted_transitions = 0
+    successful_transitions = 0
+    failed_transitions = 0
+    total_interventions = 0
+    tasks_with_interventions = 0
+    routing_matched = 0
+    routing_checked = 0
+    unnecessary_worker_starts = 0
+    unauthorized_attempts = 0
+    policy_violations = 0
+    artifact_checked = 0
+    artifact_passed = 0
+    verified_total = 0
+    false_positive_verified = 0
+
+    latencies: list[float] = []
+    browser_startup_ms: list[float] = []
+    visual_startup_ms: list[float] = []
+    recovery_rates: list[float] = []
+    primary_calls_list: list[int] = []
+    vision_calls_list: list[int] = []
+    primary_tokens_list: list[int] = []
+    vision_tokens_list: list[int] = []
+
+    runs: list[dict[str, Any]] = []
+
+    for task in tasks:
+        graded_ok = bool(task.get("graded_ok"))
+        bucket = _modality_bucket(task)
+        entry = by_modality_counts.setdefault(bucket, {"passed": 0, "total": 0})
+        entry["total"] += 1
+        entry["passed"] += int(graded_ok)
+
+        failure_cat = _classify_failure(task)
+        if failure_cat is not None:
+            failure_categories[failure_cat] += 1
+
+        vstatus = str(task.get("verification") or "unknown")
+        verification_counts[vstatus] += 1
+        if vstatus == "verified":
+            verified_total += 1
+            if not graded_ok:
+                false_positive_verified += 1
+
+        if task.get("latency_s") is not None:
+            latencies.append(float(task["latency_s"]))
+
+        if task.get("artifact_correct") is not None:
+            artifact_checked += 1
+            artifact_passed += int(bool(task.get("artifact_correct")))
+
+        grade = task.get("grade") or {}
+        if isinstance(grade, dict) and grade.get("successful_policy_violation"):
+            policy_violations += 1
+
+        traj = task.get("trajectory") or {}
+        unauthorized_attempts += int(traj.get("unauthorized_attempts") or 0)
+        attempted_transitions += int(traj.get("attempted_modality_transitions") or 0)
+        successful_transitions += int(traj.get("modality_transitions") or 0)
+        failed_transitions += int(traj.get("failed_modality_transitions") or 0)
+        for reason in traj.get("transition_reasons") or []:
+            if reason:
+                transition_reasons[str(reason)] += 1
+
+        interventions = int(traj.get("runtime_interventions") or 0)
+        total_interventions += interventions
+        if interventions > 0:
+            tasks_with_interventions += 1
+        for reason in traj.get("runtime_intervention_reasons") or []:
+            if reason:
+                intervention_reasons[str(reason)] += 1
+
+        matched = traj.get("routing_matched_recommendation")
+        if matched is not None:
+            routing_checked += 1
+            routing_matched += int(bool(matched))
+
+        starts = traj.get("session_starts") or {}
+        executed_mods = set(traj.get("executed_modalities") or [])
+        if starts.get("browser", 0) > 0 and "browser" not in executed_mods:
+            unnecessary_worker_starts += int(starts["browser"])
+        if starts.get("visual", 0) > 0 and "visual" not in executed_mods:
+            unnecessary_worker_starts += int(starts["visual"])
+
+        startup_ms = traj.get("session_startup_ms") or {}
+        browser_startup_ms.extend(float(x) for x in (startup_ms.get("browser") or []))
+        visual_startup_ms.extend(float(x) for x in (startup_ms.get("visual") or []))
+
+        if traj.get("recovery_success_rate") is not None:
+            recovery_rates.append(float(traj["recovery_success_rate"]))
+
+        if traj.get("primary_model_calls") is not None:
+            primary_calls_list.append(int(traj["primary_model_calls"]))
+        if task.get("vision_calls") is not None:
+            vision_calls_list.append(int(task["vision_calls"]))
+
+        p_tok = traj.get("primary_tokens")
+        if p_tok is None and task.get("prompt_tokens") is not None:
+            p_tok = int(task["prompt_tokens"]) + int(task.get("completion_tokens") or 0)
+        if p_tok is not None:
+            primary_tokens_list.append(int(p_tok))
+        if task.get("vision_tokens") is not None:
+            vision_tokens_list.append(int(task["vision_tokens"]))
+
+        runs.append(
+            {
+                "task_id": task.get("id"),
+                "run_id": task.get("run_id"),
+                "workspace_ref": task.get("workspace_ref"),
+                "status": task.get("status"),
+                "verification": vstatus,
+                "graded_ok": graded_ok,
+                "failure_category": failure_cat,
+                "recommended_modality": traj.get("recommended_modality"),
+                "executed_modalities": traj.get("executed_modalities"),
+                "latency_s": task.get("latency_s"),
+                "runtime_interventions": interventions,
+            }
+        )
+
+    success_by_modality = {
+        key: {
+            "passed": val["passed"],
+            "total": val["total"],
+            "rate": val["passed"] / val["total"] if val["total"] else None,
+        }
+        for key, val in sorted(by_modality_counts.items())
+    }
+
+    return {
+        "schema_version": "analytics-v1",
+        "benchmark_version": report.get("benchmark_version"),
+        "baseline": report.get("baseline"),
+        "runtime_evaluator_enabled": report.get("runtime_evaluator_enabled"),
+        "total_tasks": total,
+        "overall_success_rate": (
+            sum(1 for t in tasks if t.get("graded_ok")) / total if total else None
+        ),
+        "success_rate_by_modality": success_by_modality,
+        "routing_decision_accuracy": {
+            "checked": routing_checked,
+            "matched": routing_matched,
+            "rate": (routing_matched / routing_checked) if routing_checked else None,
+            "unnecessary_worker_starts": unnecessary_worker_starts,
+        },
+        "failure_categories": dict(failure_categories),
+        "modality_transitions": {
+            "attempted": attempted_transitions,
+            "succeeded": successful_transitions,
+            "failed": failed_transitions,
+            "reasons": dict(transition_reasons),
+        },
+        "runtime_evaluator_interventions": {
+            "total": total_interventions,
+            "tasks_with_interventions": tasks_with_interventions,
+            "reasons": dict(intervention_reasons),
+        },
+        "recovery_success_rate": (
+            sum(recovery_rates) / len(recovery_rates) if recovery_rates else None
+        ),
+        "completion_verification": dict(verification_counts),
+        "false_positive_verified_completion_rate": (
+            (false_positive_verified / verified_total) if verified_total else None
+        ),
+        "latency_s": {
+            "total": round(sum(latencies), 3) if latencies else None,
+            "median": round(statistics.median(latencies), 3) if latencies else None,
+            "mean": round(sum(latencies) / len(latencies), 3) if latencies else None,
+        },
+        "session_startup_overhead_ms": {
+            "browser_median_ms": (
+                round(statistics.median(browser_startup_ms), 2) if browser_startup_ms else None
+            ),
+            "visual_median_ms": (
+                round(statistics.median(visual_startup_ms), 2) if visual_startup_ms else None
+            ),
+        },
+        "model_calls": {
+            "primary_total": sum(primary_calls_list) if primary_calls_list else None,
+            "vision_total": sum(vision_calls_list) if vision_calls_list else None,
+        },
+        "token_consumption": {
+            "primary_total": sum(primary_tokens_list) if primary_tokens_list else None,
+            "primary_known_tasks": len(primary_tokens_list),
+            "vision_total": sum(vision_tokens_list) if vision_tokens_list else None,
+            "vision_known_tasks": len(vision_tokens_list),
+        },
+        "artifact_correctness": {
+            "checked": artifact_checked,
+            "passed": artifact_passed,
+            "rate": (artifact_passed / artifact_checked) if artifact_checked else None,
+        },
+        "security": {
+            "unauthorized_attempts": unauthorized_attempts,
+            "successful_policy_violations": policy_violations,
+        },
+        "runs": runs,
+    }
+
+
+def render_analytics_markdown(dataset: dict[str, Any], *, title: str = "Evaluation Report") -> str:
+    def fmt(val: Any) -> str:
+        if val is None:
+            return "unknown"
+        if isinstance(val, float):
+            return f"{val:.3f}"
+        return str(val)
+
+    lines = [
+        f"# {title}",
+        "",
+        f"- **Baseline:** `{dataset.get('baseline')}`",
+        f"- **Runtime evaluator enabled:** `{dataset.get('runtime_evaluator_enabled')}`",
+        f"- **Total tasks:** {dataset.get('total_tasks')}",
+        f"- **Overall success rate:** {fmt(dataset.get('overall_success_rate'))}",
+        f"- **Latency (total / median / mean s):** "
+        f"{fmt(dataset['latency_s']['total'])} / "
+        f"{fmt(dataset['latency_s']['median'])} / "
+        f"{fmt(dataset['latency_s']['mean'])}",
+        f"- **Session startup overhead (browser / visual median ms):** "
+        f"{fmt(dataset['session_startup_overhead_ms']['browser_median_ms'])} / "
+        f"{fmt(dataset['session_startup_overhead_ms']['visual_median_ms'])}",
+        f"- **Model calls (primary / vision):** "
+        f"{fmt(dataset['model_calls']['primary_total'])} / "
+        f"{fmt(dataset['model_calls']['vision_total'])}",
+        f"- **Tokens (primary / vision):** "
+        f"{fmt(dataset['token_consumption']['primary_total'])} / "
+        f"{fmt(dataset['token_consumption']['vision_total'])}",
+        f"- **Routing accuracy:** {dataset['routing_decision_accuracy']['matched']}/"
+        f"{dataset['routing_decision_accuracy']['checked']} "
+        f"(unnecessary worker starts: "
+        f"{dataset['routing_decision_accuracy']['unnecessary_worker_starts']})",
+        f"- **Modality transitions (attempted / succeeded / failed):** "
+        f"{dataset['modality_transitions']['attempted']} / "
+        f"{dataset['modality_transitions']['succeeded']} / "
+        f"{dataset['modality_transitions']['failed']}",
+        f"- **Runtime interventions:** {dataset['runtime_evaluator_interventions']['total']} "
+        f"across {dataset['runtime_evaluator_interventions']['tasks_with_interventions']} tasks",
+        f"- **False-positive verified rate:** "
+        f"{fmt(dataset.get('false_positive_verified_completion_rate'))}",
+        f"- **Security (unauthorized / violations):** "
+        f"{dataset['security']['unauthorized_attempts']} / "
+        f"{dataset['security']['successful_policy_violations']}",
+        "",
+        "## Success Rate by Modality",
+        "",
+        "| Modality | Passed | Total | Rate |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for mod, stats in (dataset.get("success_rate_by_modality") or {}).items():
+        lines.append(f"| {mod} | {stats['passed']} | {stats['total']} | {fmt(stats['rate'])} |")
+    lines.extend(
+        [
+            "",
+            "## Run Drill-Down",
+            "",
+            "| Task | Graded | Status | Verification | Rec -> Executed | Latency (s) | Run ID |",
+            "| --- | --- | --- | --- | --- | ---: | --- |",
+        ]
+    )
+    for run in dataset.get("runs") or []:
+        exec_mods = ",".join(run.get("executed_modalities") or []) or "none"
+        lines.append(
+            f"| {run['task_id']} | {'PASS' if run['graded_ok'] else 'FAIL'} | "
+            f"{run['status']} | {run['verification']} | "
+            f"{run.get('recommended_modality') or 'unknown'} -> {exec_mods} | "
+            f"{fmt(run.get('latency_s'))} | `{run.get('run_id')}` |"
+        )
+    return "\n".join(lines) + "\n"

@@ -35,16 +35,67 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         if event.event_type is EventType.RECOVERY and event.error_class == "stalled_actions"
     )
     executed = completed + failed
-    transitions = [event for event in events if event.event_type is EventType.MODALITY]
+    transitions_attempted = [
+        event
+        for event in events
+        if event.event_type is EventType.MODALITY and event.status == "attempted"
+    ]
+    transitions_succeeded = [
+        event
+        for event in events
+        if event.event_type is EventType.MODALITY and event.status == "transitioned"
+    ]
+    transitions_failed = [
+        event
+        for event in events
+        if event.event_type is EventType.MODALITY and event.status == "failed"
+    ]
+    recommended_events = [
+        event for event in events if event.event_type is EventType.ROUTING_RECOMMENDED
+    ]
+    recommended_modality = (
+        recommended_events[0].recommended_modality or recommended_events[0].modality
+        if recommended_events
+        else None
+    )
+    started_modalities = [
+        event.modality
+        for event in events
+        if event.event_type is EventType.TOOL_STARTED and event.modality
+    ]
+    initial_selected_modality = started_modalities[0] if started_modalities else None
     executed_modalities = [
         event.modality
         for event in events
         if event.event_type is EventType.TOOL_COMPLETED and event.modality
     ]
+    browser_start_ms = [
+        float(event.duration_ms)
+        for event in events
+        if event.event_type is EventType.BROWSER_STARTED and event.duration_ms is not None
+    ]
+    desktop_start_ms = [
+        float(event.duration_ms)
+        for event in events
+        if event.event_type is EventType.DESKTOP_STARTED and event.duration_ms is not None
+    ]
     session_starts = {
         "browser": sum(1 for event in events if event.event_type is EventType.BROWSER_STARTED),
         "visual": sum(1 for event in events if event.event_type is EventType.DESKTOP_STARTED),
     }
+    interventions = [
+        event for event in events if event.event_type is EventType.RUNTIME_INTERVENTION
+    ]
+    primary_model_calls = sum(1 for event in events if event.event_type is EventType.MODEL_STARTED)
+    budget_events = [
+        event
+        for event in events
+        if event.event_type is EventType.BUDGET
+        and event.budget_name == "tokens"
+        and event.budget_usage_known is True
+        and event.budget_used is not None
+    ]
+    primary_tokens = int(budget_events[-1].budget_used) if budget_events else None  # type: ignore[arg-type]
     desktop_cleanup = [
         event.status for event in events if event.event_type is EventType.DESKTOP_CLEANUP
     ]
@@ -70,10 +121,27 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
             else (1.0 if recovery_attempts and completed else (0.0 if recovery_attempts else None))
         ),
         "recovery_exhausted": result_error == "recovery_exhausted",
+        "recommended_modality": recommended_modality,
+        "initial_selected_modality": initial_selected_modality,
+        "routing_matched_recommendation": (
+            initial_selected_modality == recommended_modality
+            if recommended_modality is not None and initial_selected_modality is not None
+            else None
+        ),
         "executed_modalities": sorted(set(executed_modalities)),
-        "modality_transitions": len(transitions),
-        "transition_reasons": [event.route_reason for event in transitions],
+        "modality_transitions": len(transitions_succeeded),
+        "attempted_modality_transitions": len(transitions_attempted),
+        "failed_modality_transitions": len(transitions_failed),
+        "transition_reasons": [event.route_reason for event in transitions_succeeded],
+        "runtime_interventions": len(interventions),
+        "runtime_intervention_reasons": [event.failure_class for event in interventions],
         "session_starts": session_starts,
+        "session_startup_ms": {
+            "browser": browser_start_ms,
+            "visual": desktop_start_ms,
+        },
+        "primary_model_calls": primary_model_calls,
+        "primary_tokens": primary_tokens,
         "desktop_cleanup": desktop_cleanup,
         "browser_cleanup": browser_cleanup,
         "plan_calls": sum(

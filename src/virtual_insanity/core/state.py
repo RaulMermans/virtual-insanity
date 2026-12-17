@@ -56,8 +56,12 @@ class GraphState(TypedDict, total=False):
     workspace_has_inputs: bool
     finish_disposition: str | None
     last_modality: str | None
+    recommended_modality: str | None
+    routing_recommendation: dict[str, Any] | None
     routing_decision: dict[str, Any] | None
     modality_transitions: list[str]
+    attempted_modality_transitions: list[str]
+    runtime_interventions: int
     browser_enabled: bool
     visual_enabled: bool
     research_enabled: bool

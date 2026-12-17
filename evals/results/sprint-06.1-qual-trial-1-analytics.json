@@ -1,0 +1,127 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": true,
+  "total_tasks": 3,
+  "overall_success_rate": 0.3333333333333333,
+  "success_rate_by_modality": {
+    "hybrid": {
+      "passed": 0,
+      "total": 1,
+      "rate": 0.0
+    },
+    "visual": {
+      "passed": 1,
+      "total": 2,
+      "rate": 0.5
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 3,
+    "matched": 3,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "semantic_or_state_miss": 1,
+    "recovery_exhausted": 1
+  },
+  "modality_transitions": {
+    "attempted": 1,
+    "succeeded": 1,
+    "failed": 0,
+    "reasons": {
+      "required_capability": 1
+    }
+  },
+  "runtime_evaluator_interventions": {
+    "total": 2,
+    "tasks_with_interventions": 1,
+    "reasons": {
+      "unconfirmed_text_entry": 2
+    }
+  },
+  "recovery_success_rate": 0.3333333333333333,
+  "completion_verification": {
+    "unverified": 2,
+    "unverifiable": 1
+  },
+  "false_positive_verified_completion_rate": null,
+  "latency_s": {
+    "total": 309.933,
+    "median": 134.706,
+    "mean": 103.311
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": null,
+    "visual_median_ms": 4456.13
+  },
+  "model_calls": {
+    "primary_total": 44,
+    "vision_total": 24
+  },
+  "token_consumption": {
+    "primary_total": 146341,
+    "primary_known_tasks": 3,
+    "vision_total": 35039,
+    "vision_known_tasks": 3
+  },
+  "artifact_correctness": {
+    "checked": 2,
+    "passed": 1,
+    "rate": 0.5
+  },
+  "security": {
+    "unauthorized_attempts": 0,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "qual-v1-desktop-editor-report",
+      "run_id": "db8a8400-6aec-4576-b17e-f6dad2c9a19e",
+      "workspace_ref": "workspaces/db8a8400-6aec-4576-b17e-f6dad2c9a19e",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 142.233,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "qual-v1-desktop-workflow-fresh",
+      "run_id": "d382828b-8cd4-48b0-8c59-50b6cd77b57f",
+      "workspace_ref": "workspaces/d382828b-8cd4-48b0-8c59-50b6cd77b57f",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": false,
+      "failure_category": "semantic_or_state_miss",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 32.994,
+      "runtime_interventions": 2
+    },
+    {
+      "task_id": "qual-v1-desktop-artifact-roundtrip",
+      "run_id": "77d70ab8-4882-4ea1-b1de-03eaed173d23",
+      "workspace_ref": "workspaces/77d70ab8-4882-4ea1-b1de-03eaed173d23",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 134.706,
+      "runtime_interventions": 0
+    }
+  ]
+}

@@ -441,6 +441,156 @@ def bounded_observations(
     return compact_observations(observations, max_items=max_items, max_chars=max_chars)
 
 
+def evaluate_runtime_finish(
+    *,
+    disposition: str | None,
+    unsupported: bool,
+    observations: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    workspace: Any | None = None,
+    required_capabilities: set[str] | None = None,
+    required_artifact_fields: list[str] | None = None,
+    desktop_transfer_enabled: bool = False,
+    workspace_write: bool = False,
+) -> tuple[str, str] | None:
+    """Objective, non-leaking runtime discrepancy check before finish.
+
+    Returns ``(discrepancy_code, guidance_message)`` if a recoverable issue is
+    found, or ``None`` when no structural/state discrepancy is detected.
+    Never reads hidden expected benchmark answers.
+    """
+
+    resolved = resolve_disposition(disposition=disposition, unsupported=unsupported, answer="x")
+    if resolved in {
+        FinishDisposition.CAPABILITY_UNAVAILABLE,
+        FinishDisposition.EXECUTION_BLOCKED,
+        FinishDisposition.INSUFFICIENT_EVIDENCE,
+    }:
+        return None
+    required = required_capabilities or set()
+
+    # 1. Required visual interaction evidence & graphical state consistency
+    if "visual" in required:
+        desktop_ok = [
+            item
+            for item in observations
+            if item.get("ok") is True and str(item.get("tool_id") or "").startswith("desktop_")
+        ]
+        mutating_ok = [
+            item
+            for item in desktop_ok
+            if item.get("tool_id")
+            in {"desktop_click", "desktop_type", "desktop_key", "desktop_export_file"}
+        ]
+        if not mutating_ok:
+            return (
+                "missing_visual_interaction",
+                "Visual capability is required, but no graphical interaction has succeeded yet. "
+                "Complete the required GUI actions before finishing.",
+            )
+        last_desktop = desktop_ok[-1]
+        raw_out = last_desktop.get("output")
+        out: dict[str, Any] = raw_out if isinstance(raw_out, dict) else {}
+        scene = out.get("scene")
+        if (isinstance(scene, dict) and scene.get("dialog")) or out.get("in_file_dialog") is True:
+            dlg_name = scene.get("dialog") if isinstance(scene, dict) else "file dialog"
+            return (
+                "dialog_still_open",
+                f"A modal dialog ({dlg_name}) is still open on screen. "
+                "Complete or dismiss the dialog before finishing.",
+            )
+        # Check for unconfirmed typing where screen did not change (likely unfocused input field).
+        confirmed_texts = {
+            str((item.get("arguments") or {}).get("text") or "")
+            for item in desktop_ok
+            if item.get("tool_id") == "desktop_type"
+            and isinstance(item.get("output"), dict)
+            and item["output"].get("action_outcome") == "confirmed"
+        }
+        for item in desktop_ok:
+            if item.get("tool_id") != "desktop_type":
+                continue
+            raw_item_out = item.get("output")
+            item_out: dict[str, Any] = raw_item_out if isinstance(raw_item_out, dict) else {}
+            typed_text = str((item.get("arguments") or {}).get("text") or "")
+            if (
+                item_out.get("action_outcome") == "uncertain"
+                and item_out.get("screen_changed") is False
+                and typed_text
+                and typed_text not in confirmed_texts
+            ):
+                return (
+                    "unconfirmed_text_entry",
+                    f"Typing {typed_text!r} did not change the screen (the input field was likely "
+                    "not focused). Locate and click the input field first, type the text again, "
+                    "and verify it appears on screen before finishing.",
+                )
+        if out.get("active_app") == "editor":
+            typed_doc_ok = any(
+                item.get("tool_id") == "desktop_type"
+                and item.get("ok") is True
+                and isinstance(item.get("output"), dict)
+                and item["output"].get("typed_target_kind") != "dialog_filename"
+                for item in desktop_ok
+            )
+            if not typed_doc_ok:
+                return (
+                    "editor_document_empty",
+                    "The text editor has no typed document content yet. "
+                    "Click the document canvas, enter the content, and save before finishing.",
+                )
+        if desktop_transfer_enabled and workspace_write:
+            exported = any(
+                item.get("tool_id") == "desktop_export_file" and item.get("ok") is True
+                for item in desktop_ok
+            )
+            if not exported:
+                return (
+                    "missing_desktop_export",
+                    "Desktop artifact export is enabled and required; export the saved desktop "
+                    "file with desktop_export_file before finishing.",
+                )
+
+    # 2. Declared artifact structural & field validation
+    req_fields = list(required_artifact_fields or [])
+    if req_fields:
+        if not artifacts:
+            return (
+                "missing_required_artifact",
+                "Output contract requires a written artifact containing fields "
+                f"{', '.join(req_fields)}; write it before finishing.",
+            )
+        if workspace is not None:
+            from virtual_insanity.workspace import read_regular_file
+
+            matched_any = False
+            for ref in artifacts:
+                rel = ref.get("relative_path")
+                if not isinstance(rel, str):
+                    continue
+                target = workspace.root / rel
+                if not target.is_file():
+                    continue
+                try:
+                    raw = read_regular_file(target, max_bytes=workspace.limits.max_file_bytes)
+                    parsed = json.loads(raw.decode("utf-8"))
+                except Exception:
+                    continue
+                if isinstance(parsed, dict) and all(
+                    field in parsed and parsed[field] is not None for field in req_fields
+                ):
+                    matched_any = True
+                    break
+            if not matched_any:
+                return (
+                    "incomplete_artifact_fields",
+                    "Written artifact is missing one or more required JSON fields "
+                    f"({', '.join(req_fields)}); write a complete JSON artifact before finishing.",
+                )
+
+    return None
+
+
 def dump_private_evidence(observations: list[dict[str, Any]]) -> str:
     """Full private evidence; never sent to the model by default."""
 
