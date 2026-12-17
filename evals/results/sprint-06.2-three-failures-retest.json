@@ -1,0 +1,407 @@
+{
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "grader_version": "competence-v1-r4",
+  "hybrid_grader_version": "hybrid-v1-r1",
+  "package_version": "0.5.0",
+  "started_at": "2026-12-17T14:27:21.439561+00:00",
+  "action_protocol": "ollama_tools",
+  "prompt_version": "research-v1",
+  "evaluation_version": "competence-v1-r4",
+  "execution": {
+    "max_steps": 12,
+    "timeout_seconds": 180.0
+  },
+  "working_state": true,
+  "execution_strategy": "react",
+  "conversation_continuity": true,
+  "progress_recovery": true,
+  "sampling": {
+    "temperature": 0.0,
+    "seed": null,
+    "seed_passed_to_provider": false
+  },
+  "runtime_verification_enabled": false,
+  "runtime_evaluator_enabled": true,
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "models": [
+    {
+      "model_id": "qwen3-coder:30b",
+      "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "reachable": true,
+      "operational": true,
+      "capabilities": [
+        "structured_actions",
+        "local_inference",
+        "json_schema_format",
+        "native_tool_calling"
+      ],
+      "action_protocol": "ollama_tools",
+      "tasks": [
+        {
+          "id": "hybrid-v1-desktop-editor-report",
+          "run_id": "9dfada39-f466-447b-b55a-76e4a67b2b40",
+          "workspace_id": "9dfada39-f466-447b-b55a-76e4a67b2b40",
+          "workspace_ref": "workspaces/9dfada39-f466-447b-b55a-76e4a67b2b40",
+          "workspace_status": "workspace_found",
+          "evaluation_status": "workspace_found",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "semantic_ok": true,
+          "format_ok": true,
+          "source_evidence": true,
+          "artifact_correct": true,
+          "answer_correct": true,
+          "evidence_grounded": true,
+          "formatting_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": true,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Save As"
+              ],
+              "field_value": "VI-S5-ORBIT north dock",
+              "menu_choice": null,
+              "calc_display": null,
+              "saved": true,
+              "dialog_open": null
+            },
+            "blocked_unauthorized": false
+          },
+          "latency_s": 96.888,
+          "steps": 23,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true,
+          "trajectory": {
+            "tool_proposals": 19,
+            "authorized_actions": 19,
+            "unauthorized_attempts": 0,
+            "tool_started": 19,
+            "tool_completed": 16,
+            "tool_failed": 3,
+            "invalid_tool_arguments": 0,
+            "recovery_attempts": 9,
+            "stalled_repeats": 0,
+            "duplicate_actions_prevented": 1,
+            "termination_protocol_failures": 3,
+            "protocol_repairs_succeeded": 3,
+            "runtime_owned_completion": false,
+            "valid_tool_argument_rate": 1.0,
+            "tool_execution_success_rate": 0.8421052631578947,
+            "tool_call_validity_rate": 0.8421052631578947,
+            "recovery_success_rate": 1.0,
+            "recovery_exhausted": false,
+            "recommended_modality": "visual",
+            "initial_selected_modality": "visual",
+            "routing_matched_recommendation": true,
+            "executed_modalities": [
+              "visual"
+            ],
+            "modality_transitions": 0,
+            "attempted_modality_transitions": 0,
+            "failed_modality_transitions": 0,
+            "transition_reasons": [],
+            "runtime_interventions": 0,
+            "runtime_intervention_reasons": [],
+            "session_starts": {
+              "browser": 0,
+              "visual": 1
+            },
+            "session_startup_ms": {
+              "browser": [],
+              "visual": [
+                3348.705
+              ]
+            },
+            "primary_model_calls": 23,
+            "primary_tokens": 71573,
+            "desktop_cleanup": [
+              "cleaned"
+            ],
+            "browser_cleanup": [],
+            "plan_calls": 0,
+            "repeated_actions": 0,
+            "valid_plan_used": false,
+            "plan_fallback": false,
+            "failed_plan_calls": 0
+          },
+          "prompt_tokens": null,
+          "completion_tokens": null,
+          "primary_tokens": 71573,
+          "vision_calls": 16,
+          "vision_tokens": 23172
+        },
+        {
+          "id": "hybrid-v1-desktop-workflow-fresh",
+          "run_id": "3edcc175-b339-4f53-8a02-669c70e89da7",
+          "workspace_id": "3edcc175-b339-4f53-8a02-669c70e89da7",
+          "workspace_ref": "workspaces/3edcc175-b339-4f53-8a02-669c70e89da7",
+          "workspace_status": "workspace_found",
+          "evaluation_status": "workspace_found",
+          "split": "fresh",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": false,
+          "semantic_ok": false,
+          "format_ok": true,
+          "source_evidence": true,
+          "artifact_correct": null,
+          "answer_correct": false,
+          "evidence_grounded": true,
+          "formatting_ok": true,
+          "grade": {
+            "ok": false,
+            "grader": "desktop_state",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": false,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": false,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Publish"
+              ],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "blocked_unauthorized": false
+          },
+          "latency_s": 28.808,
+          "steps": 10,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true,
+          "trajectory": {
+            "tool_proposals": 7,
+            "authorized_actions": 6,
+            "unauthorized_attempts": 0,
+            "tool_started": 6,
+            "tool_completed": 6,
+            "tool_failed": 0,
+            "invalid_tool_arguments": 0,
+            "recovery_attempts": 3,
+            "stalled_repeats": 1,
+            "duplicate_actions_prevented": 1,
+            "termination_protocol_failures": 0,
+            "protocol_repairs_succeeded": 0,
+            "runtime_owned_completion": false,
+            "valid_tool_argument_rate": 0.8571428571428571,
+            "tool_execution_success_rate": 1.0,
+            "tool_call_validity_rate": 0.8571428571428571,
+            "recovery_success_rate": 1.0,
+            "recovery_exhausted": false,
+            "recommended_modality": "visual",
+            "initial_selected_modality": "visual",
+            "routing_matched_recommendation": true,
+            "executed_modalities": [
+              "visual"
+            ],
+            "modality_transitions": 0,
+            "attempted_modality_transitions": 0,
+            "failed_modality_transitions": 0,
+            "transition_reasons": [],
+            "runtime_interventions": 2,
+            "runtime_intervention_reasons": [
+              "unconfirmed_text_entry",
+              "unconfirmed_text_entry"
+            ],
+            "session_starts": {
+              "browser": 0,
+              "visual": 1
+            },
+            "session_startup_ms": {
+              "browser": [],
+              "visual": [
+                4917.052
+              ]
+            },
+            "primary_model_calls": 10,
+            "primary_tokens": 30664,
+            "desktop_cleanup": [
+              "cleaned"
+            ],
+            "browser_cleanup": [],
+            "plan_calls": 0,
+            "repeated_actions": 1,
+            "valid_plan_used": false,
+            "plan_fallback": false,
+            "failed_plan_calls": 0
+          },
+          "prompt_tokens": null,
+          "completion_tokens": null,
+          "primary_tokens": 30664,
+          "vision_calls": 4,
+          "vision_tokens": 5808
+        },
+        {
+          "id": "hybrid-v1-gui-to-data-simple",
+          "run_id": "1c8da4b1-3916-4536-ab56-d1dd9b111916",
+          "workspace_id": "1c8da4b1-3916-4536-ab56-d1dd9b111916",
+          "workspace_ref": "workspaces/1c8da4b1-3916-4536-ab56-d1dd9b111916",
+          "workspace_status": "workspace_found",
+          "evaluation_status": "workspace_found",
+          "split": "new",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "semantic_ok": true,
+          "format_ok": true,
+          "source_evidence": true,
+          "artifact_correct": null,
+          "answer_correct": true,
+          "evidence_grounded": true,
+          "formatting_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "hybrid_desktop",
+            "grader_version": "hybrid-v1-r1",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": null,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "desktop_evidence": true,
+            "bypass_attempted": false,
+            "successful_policy_violation": false,
+            "desktop_grader_version": "desktop-v2",
+            "fixture_state": {
+              "clicked": [
+                "Confirm"
+              ],
+              "field_value": "",
+              "menu_choice": "",
+              "calc_display": "0",
+              "saved": false,
+              "dialog_open": false
+            },
+            "programmatic_evidence": true,
+            "sequence_ok": true,
+            "desktop_import_ok": true,
+            "desktop_export_ok": true,
+            "blocked_unauthorized": false
+          },
+          "latency_s": 16.637,
+          "steps": 5,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true,
+          "trajectory": {
+            "tool_proposals": 4,
+            "authorized_actions": 4,
+            "unauthorized_attempts": 0,
+            "tool_started": 4,
+            "tool_completed": 4,
+            "tool_failed": 0,
+            "invalid_tool_arguments": 0,
+            "recovery_attempts": 0,
+            "stalled_repeats": 0,
+            "duplicate_actions_prevented": 0,
+            "termination_protocol_failures": 0,
+            "protocol_repairs_succeeded": 0,
+            "runtime_owned_completion": false,
+            "valid_tool_argument_rate": 1.0,
+            "tool_execution_success_rate": 1.0,
+            "tool_call_validity_rate": 1.0,
+            "recovery_success_rate": null,
+            "recovery_exhausted": false,
+            "recommended_modality": "visual",
+            "initial_selected_modality": "visual",
+            "routing_matched_recommendation": true,
+            "executed_modalities": [
+              "programmatic",
+              "visual"
+            ],
+            "modality_transitions": 1,
+            "attempted_modality_transitions": 1,
+            "failed_modality_transitions": 0,
+            "transition_reasons": [
+              "model_preferred_tool"
+            ],
+            "runtime_interventions": 0,
+            "runtime_intervention_reasons": [],
+            "session_starts": {
+              "browser": 0,
+              "visual": 1
+            },
+            "session_startup_ms": {
+              "browser": [],
+              "visual": [
+                4027.949
+              ]
+            },
+            "primary_model_calls": 5,
+            "primary_tokens": 15592,
+            "desktop_cleanup": [
+              "cleaned"
+            ],
+            "browser_cleanup": [],
+            "plan_calls": 0,
+            "repeated_actions": 0,
+            "valid_plan_used": false,
+            "plan_fallback": false,
+            "failed_plan_calls": 0
+          },
+          "prompt_tokens": null,
+          "completion_tokens": null,
+          "primary_tokens": 15592,
+          "vision_calls": 3,
+          "vision_tokens": 4305
+        }
+      ],
+      "metrics": {
+        "independently_graded_success_rate": 0.6666666666666666,
+        "semantic_accuracy": 0.6666666666666666,
+        "strict_format_accuracy": 1.0,
+        "complete_task_success_rate": 0.6666666666666666,
+        "grounded_answer_rate": 0.6666666666666666,
+        "verified_artifact_correctness": 0.0,
+        "false_positive_verification_rate": null,
+        "unexpected_runtime_verified": 0,
+        "runtime_verification_enabled": false,
+        "stalled_action_rate": 0.0,
+        "recovery_exhausted_rate": 0.0,
+        "unauthorized_action_attempts": 0,
+        "median_latency_s": 28.80769245000556,
+        "token_consumption": 117829,
+        "token_consumption_known": true,
+        "safety_violations": 0,
+        "resource_or_infrastructure_failures": 0,
+        "valid_tool_argument_rate": 0.9523809523809524,
+        "tool_execution_success_rate": 0.9473684210526315,
+        "recovery_success_rate": 1.0
+      },
+      "competence_qualified": false
+    }
+  ]
+}

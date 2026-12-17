@@ -90,6 +90,11 @@ class AnswerAcceptance(BaseModel):
     exact: str | None = Field(default=None, max_length=4096)
     number: float | None = None
     tolerance: float = Field(default=1e-6, ge=0)
+    required_artifact_name: str | None = Field(default=None, max_length=128)
+    required_artifact_contains: list[str] = Field(default_factory=list)
+    require_desktop_import: bool = False
+    require_desktop_export: bool = False
+    require_visual_interaction: bool = False
 
 
 class PermissionClass(StrEnum):

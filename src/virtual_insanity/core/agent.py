@@ -60,7 +60,11 @@ from virtual_insanity.core.plan import (
 from virtual_insanity.core.progress import MAX_REPLANS, detect_no_progress
 from virtual_insanity.core.routing import decide_route, recommend_initial_modality
 from virtual_insanity.core.state import GraphState
-from virtual_insanity.core.verification import evaluate_runtime_finish, verify_finish
+from virtual_insanity.core.verification import (
+    evaluate_runtime_finish,
+    try_runtime_owned_completion,
+    verify_finish,
+)
 from virtual_insanity.core.working_state import derive_working_state, mission_working_state
 from virtual_insanity.execution.policy import ExecutionPolicy, authorize_action, load_policy
 from virtual_insanity.models.base import ModelCompletion, ModelProvider, ModelRequest
@@ -97,6 +101,7 @@ RECOVER_NODE = "recover"
 FINALIZE_NODE = "finalize"
 MAX_RECOVERY_ATTEMPTS = 2
 MAX_RUNTIME_INTERVENTIONS = 2
+MAX_PROTOCOL_REPAIRS = 4
 BROWSER_RECOVERY_ATTEMPTS = 6
 AGENT_RECURSION_CEILING = 256
 _BROWSER_RECOVERY = frozenset(
@@ -647,6 +652,9 @@ def initialize(state: GraphState, config: RunnableConfig) -> GraphState:
         "modality_transitions": [],
         "attempted_modality_transitions": [],
         "runtime_interventions": 0,
+        "protocol_repairs": 0,
+        "consecutive_invalid_responses": 0,
+        "completion_authority": None,
         "finish_disposition": None,
         "observations": _initial_observations(config),
         "execution_strategy": _execution_strategy(config),
@@ -829,8 +837,39 @@ def _initial_observations(config: RunnableConfig) -> list[dict[str, Any]]:
     return collected
 
 
+def _attempt_runtime_owned_completion(
+    state: GraphState, config: RunnableConfig
+) -> (
+    tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]], str]
+    | None
+):
+    artifacts = list(state.get("artifacts") or [])
+    workspace = _workspace(config)
+    artifacts_ok: bool | None = None
+    if artifacts:
+        artifacts_ok = workspace is not None and verify_artifacts(workspace, artifacts)
+    required = set((config.get("configurable") or {}).get("required_capabilities") or ())
+    return try_runtime_owned_completion(
+        observations=list(state.get("observations") or []),
+        artifacts=artifacts,
+        artifacts_ok=artifacts_ok,
+        workspace=workspace,
+        acceptance=_acceptance(config),
+        grader_id=_grader_id(config),
+        required_capabilities=required,
+        required_artifact_fields=list(state.get("required_artifact_fields") or []),
+        desktop_transfer_enabled=_desktop_transfer_enabled(config),
+        workspace_write=_write_allowed(config),
+        last_error_class=state.get("last_error_class"),
+    )
+
+
 def reason(state: GraphState, config: RunnableConfig) -> GraphState:
     run_id = state["run_id"]
+    use_repair = (
+        state.get("last_error_class") == "invalid_model_response"
+        and int(state.get("protocol_repairs") or 0) < MAX_PROTOCOL_REPAIRS
+    )
     try:
         remaining = ensure_deadline(float(state["deadline_monotonic"]))
         if int(state.get("model_calls", 0)) >= int(state["max_model_calls"]):
@@ -925,6 +964,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 capabilities=_capability_payload(config),
                 current_page=packed.current_page,
                 retained_facts=packed.facts,
+                prompt_role="repair" if use_repair else "act",
                 mission_plan=plan_obj.model_dump() if plan_obj is not None else None,
                 active_subgoal=(
                     {
@@ -1017,6 +1057,18 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 status="proposed",
                 tool_id=_trace_tool_id(str(completion.tool_id or "")),
             )
+        repairs = int(state.get("protocol_repairs") or 0)
+        if use_repair:
+            repairs += 1
+            _emit(
+                config,
+                run_id=run_id,
+                event_type=EventType.RECOVERY,
+                status="repaired",
+                recovery_attempt=repairs,
+                error_class="invalid_model_response",
+                failure_class="protocol_repair",
+            )
         return {
             "proposal": proposal,
             "model_calls": int(state.get("model_calls", 0)) + 1,
@@ -1024,6 +1076,10 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             "tokens_used": used_tokens,
             "tokens_usage_known": usage_known,
             "model_usage": model_usage,
+            "protocol_repairs": repairs,
+            "consecutive_invalid_responses": 0,
+            "last_error_class": None if use_repair else state.get("last_error_class"),
+            "last_error_detail": None if use_repair else state.get("last_error_detail"),
             "authorized": False,
             "status": "reasoned",
             "continue_loop": True,
@@ -1038,14 +1094,30 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             node_id=REASON_NODE,
             error_class=type(exc).__name__,
         )
+        if _attempt_runtime_owned_completion(state, config) is not None:
+            return {
+                "proposal": {"kind": "runtime_complete"},
+                "model_calls": int(state.get("model_calls", 0)) + 1,
+                "steps_executed": int(state.get("steps_executed", 0)) + 1,
+                "authorized": False,
+                "status": "runtime_complete_pending",
+                "continue_loop": True,
+                "error": None,
+            }
+        excerpt = getattr(exc, "raw_excerpt", None)
+        detail = f"{exc}; do not repeat completed mutating actions; return valid finish or tool"
+        if isinstance(excerpt, str) and excerpt:
+            detail += f" (previous plain-text reply excerpt: {excerpt!r})"
+        repairs = int(state.get("protocol_repairs") or 0) + (1 if use_repair else 0)
+        consec = int(state.get("consecutive_invalid_responses") or 0) + 1
         return {
             "proposal": {"kind": "invalid"},
             "model_calls": int(state.get("model_calls", 0)) + 1,
             "steps_executed": int(state.get("steps_executed", 0)) + 1,
+            "protocol_repairs": repairs,
+            "consecutive_invalid_responses": consec,
             "last_error_class": exc.code,
-            "last_error_detail": (
-                f"{exc}; call an authorized tool or call finish with answer and disposition"
-            ),
+            "last_error_detail": detail,
             "status": "invalid_model_response",
             "continue_loop": True,
         }
@@ -1074,7 +1146,7 @@ def after_reason(state: GraphState) -> Route:
     if state.get("error"):
         return "finalize"
     kind = (state.get("proposal") or {}).get("kind")
-    if kind == "finish":
+    if kind in {"finish", "runtime_complete"}:
         return "verify"
     if kind == "tool":
         return "authorize"
@@ -1462,9 +1534,69 @@ def after_observe(state: GraphState) -> Route:
     return "verify"
 
 
+def _complete_runtime_owned_state(
+    state: GraphState,
+    config: RunnableConfig,
+    verified: tuple[
+        TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]], str
+    ],
+) -> GraphState:
+    run_id = state["run_id"]
+    status, vstatus, _code, output, evidence, answer = verified
+    artifacts = list(state.get("artifacts") or [])
+    if artifacts:
+        _emit(
+            config,
+            run_id=run_id,
+            event_type=EventType.ARTIFACT_VERIFIED,
+            status="verified",
+        )
+    _emit(
+        config,
+        run_id=run_id,
+        event_type=EventType.VERIFY,
+        status=vstatus.value,
+        verify_outcome="runtime_owned_verified",
+        verification_status=vstatus.value,
+    )
+    return {
+        "verify_outcome": "runtime_owned_verified",
+        "verification_status": vstatus.value,
+        "verification_evidence": evidence,
+        "finish_answer": answer,
+        "unsupported": False,
+        "continue_loop": False,
+        "status": status.value,
+        "output": output,
+        "error": None,
+        "answer_generated": True,
+        "execution_complete": True,
+        "evidence_grounded": True,
+        "artifact_integrity": _evidence_value(evidence, "artifact_integrity"),
+        "objective_correct": True,
+        "finish_disposition": output.get("disposition"),
+        "completion_authority": "runtime_owned",
+    }
+
+
 def verify(state: GraphState, config: RunnableConfig) -> GraphState:
     run_id = state["run_id"]
     proposal = state.get("proposal") or {}
+    if proposal.get("kind") == "runtime_complete":
+        verified = _attempt_runtime_owned_completion(state, config)
+        if verified is not None:
+            return _complete_runtime_owned_state(state, config, verified)
+        return {
+            "verify_outcome": "recover",
+            "continue_loop": True,
+            "status": "invalid_model_response",
+            "last_error_class": "invalid_model_response",
+            "last_error_detail": (
+                "runtime completion preconditions not satisfied; return a valid tool or finish call"
+            ),
+            "proposal": {"kind": "invalid"},
+            "authorized": False,
+        }
     if proposal.get("kind") == "finish":
         unsupported = bool(proposal.get("unsupported"))
         disposition = proposal.get("disposition")
@@ -1556,6 +1688,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             output["format_corrected"] = format_corrected
             if format_corrected:
                 output["raw_answer"] = raw_answer
+        output["completion_authority"] = "model_proposed"
         return {
             "verify_outcome": vstatus.value,
             "verification_status": vstatus.value,
@@ -1572,8 +1705,12 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             "artifact_integrity": _evidence_value(evidence, "artifact_integrity"),
             "objective_correct": _evidence_value(evidence, "objective_correct"),
             "finish_disposition": output.get("disposition"),
+            "completion_authority": "model_proposed",
         }
     if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
+        verified = _attempt_runtime_owned_completion(state, config)
+        if verified is not None:
+            return _complete_runtime_owned_state(state, config, verified)
         return _fail(state, "budget_exceeded", "step budget exhausted")
     _emit(
         config,
@@ -1611,6 +1748,12 @@ def recover(state: GraphState, config: RunnableConfig) -> GraphState:
         failure_class=canonical_error_class(code),
     )
     limit = BROWSER_RECOVERY_ATTEMPTS if code in _BROWSER_RECOVERY else MAX_RECOVERY_ATTEMPTS
+    if code == "invalid_model_response":
+        consec = int(state.get("consecutive_invalid_responses") or 0)
+        if consec <= MAX_RECOVERY_ATTEMPTS and attempt <= MAX_PROTOCOL_REPAIRS:
+            limit = MAX_PROTOCOL_REPAIRS
+        else:
+            limit = 0
     if code == "invalid_plan" and attempt > limit:
         # Planning is optional; execute with the existing ReAct path.
         return {

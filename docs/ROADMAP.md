@@ -81,6 +81,16 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Objective:** Select and switch modalities using reliability, permission, latency, and cost.
 **Status:** Partial qualification on `sprint/06-adaptive-hybrid-routing`. The final adaptive suite reached 12/15, but applicable single-modality baselines were stronger on comparable tasks (9/10 versus 8/10); graphical saving and desktop artifact transfer remain open. See `docs/sprints/sprint-06-implementation-report.md`.
 
+## Sprint 6.1 — Hybrid Execution Reliability & Qualification
+
+**Objective:** Single-modality-first routing, schema-enforced visual grounding, byte-stream desktop artifact transfer, opt-in runtime evaluator, and reusable evaluation analytics.
+**Status:** Partial qualification (`SPRINT_06_1_PARTIALLY_QUALIFIED`) on `sprint/06.1-hybrid-reliability` (`ca5b2f0`). Real Mousepad exact-once typing reached 3/3; frozen adaptive suite remained 12/15. See `docs/sprints/sprint-06.1-implementation-report.md`.
+
+## Sprint 6.2 — Verified Completion & Execution Reliability
+
+**Objective:** Runtime-owned verified completion, bounded protocol repair, graphical execution reliability, structured evaluator interventions, and artifact-transfer qualification.
+**Status:** Partial qualification (`SPRINT_06_2_PARTIALLY_QUALIFIED`) on `sprint/06.2-verified-completion`. Frozen adaptive v1 suite reached **13/15 (86.7%)** with **9/10** single-modality, **7/7 (100%)** malformed-response protocol repairs, **3/3** Mousepad exact-once typing, and **3/3** semantic save on desktop round-trip; `qual-v1` editor creation (`0/3`) and full 3/3 round-trip export remain open before Sprint 7. See `docs/sprints/sprint-06.2-implementation-report.md`.
+
 ## Sprint 7 — Integration and SDK
 
 **Objective:** Stable library/CLI/SDK; optional private Reeprov; no IRIS coupling in this repo.

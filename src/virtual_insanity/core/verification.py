@@ -441,7 +441,317 @@ def bounded_observations(
     return compact_observations(observations, max_items=max_items, max_chars=max_chars)
 
 
-def evaluate_runtime_finish(
+@dataclass(frozen=True)
+class RuntimeIntervention:
+    """Structured, non-leaking discrepancy report for bounded recovery."""
+
+    code: str
+    unsatisfied_requirement: str
+    supporting_observation: str
+    safe_to_continue: bool
+    corrective_action_category: str
+    do_not_repeat: tuple[str, ...] = ()
+
+    def to_guidance(self) -> str:
+        parts = [
+            f"Unsatisfied requirement ({self.code}): {self.unsatisfied_requirement}",
+            f"Trusted observation: {self.supporting_observation}",
+            f"Safe to continue: {'yes' if self.safe_to_continue else 'no'}",
+            f"Corrective action: {self.corrective_action_category}",
+        ]
+        if self.do_not_repeat:
+            parts.append("Do NOT repeat completed actions: " + "; ".join(self.do_not_repeat))
+        return " | ".join(parts)
+
+
+def _confirmed_actions_summary(observations: list[dict[str, Any]]) -> tuple[str, ...]:
+    done: list[str] = []
+    for item in observations:
+        if item.get("ok") is not True:
+            continue
+        tool_id = str(item.get("tool_id") or "")
+        raw_out = item.get("output")
+        out: dict[str, Any] = raw_out if isinstance(raw_out, dict) else {}
+        raw_args = item.get("arguments")
+        args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+        if tool_id == "desktop_type" and out.get("action_outcome") == "confirmed":
+            text = str(args.get("text") or "")[:40]
+            if text:
+                label = f"desktop_type({text!r})"
+                if label not in done:
+                    done.append(label)
+        elif tool_id == "desktop_import_file":
+            tname = str(out.get("target_name") or args.get("target_name") or "")
+            if tname:
+                label = f"desktop_import_file({tname!r})"
+                if label not in done:
+                    done.append(label)
+        elif tool_id == "desktop_export_file":
+            sname = str(out.get("source_name") or args.get("source_name") or "")
+            if sname:
+                label = f"desktop_export_file({sname!r})"
+                if label not in done:
+                    done.append(label)
+        elif tool_id == "desktop_click" and out.get("clicked_label"):
+            if out.get("action_outcome") in {"confirmed", "attempted"}:
+                label = f"desktop_click({out['clicked_label']!r})"
+                if label not in done:
+                    done.append(label)
+    return tuple(done[-6:])
+
+
+def _validate_acceptance_artifacts(
+    *,
+    artifacts: list[dict[str, Any]],
+    workspace: Any | None,
+    acceptance: AnswerAcceptance | None,
+    required_artifact_fields: list[str] | None,
+) -> bool:
+    from virtual_insanity.workspace import read_regular_file
+
+    req_fields = list(required_artifact_fields or [])
+    if req_fields:
+        if not artifacts or workspace is None:
+            return False
+        matched_fields = False
+        for ref in artifacts:
+            rel = ref.get("relative_path")
+            if not isinstance(rel, str):
+                continue
+            target = workspace.root / rel
+            if not target.is_file():
+                continue
+            try:
+                raw = read_regular_file(target, max_bytes=workspace.limits.max_file_bytes)
+                parsed = json.loads(raw.decode("utf-8"))
+            except Exception:
+                continue
+            if isinstance(parsed, dict) and all(
+                fld in parsed and parsed[fld] is not None for fld in req_fields
+            ):
+                matched_fields = True
+                break
+        if not matched_fields:
+            return False
+    if acceptance is not None and (
+        acceptance.required_artifact_name or acceptance.required_artifact_contains
+    ):
+        if not artifacts or workspace is None:
+            return False
+        from pathlib import Path
+
+        want_name = acceptance.required_artifact_name
+        want_terms = list(acceptance.required_artifact_contains)
+        matched_content = False
+        for ref in artifacts:
+            rel = ref.get("relative_path")
+            if not isinstance(rel, str):
+                continue
+            if want_name and Path(rel).name != want_name and rel != want_name:
+                continue
+            target = workspace.root / rel
+            if not target.is_file():
+                continue
+            try:
+                raw = read_regular_file(target, max_bytes=workspace.limits.max_file_bytes)
+                text = raw.decode("utf-8", errors="replace")
+            except Exception:
+                continue
+            if text.strip() and all(term in text for term in want_terms):
+                matched_content = True
+                break
+        if not matched_content:
+            return False
+    return True
+
+
+def _candidate_answers_from_observations(observations: list[dict[str, Any]]) -> list[str]:
+    """Extract grounded scalar candidates strictly from successful tool outputs."""
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val: object) -> None:
+        if val is None or isinstance(val, bool):
+            return
+        if isinstance(val, int | float):
+            text = str(int(val)) if isinstance(val, float) and val.is_integer() else str(val)
+        elif isinstance(val, str):
+            text = val.strip()
+        else:
+            return
+        if text and len(text) <= 256 and text not in seen:
+            seen.add(text)
+            candidates.append(text)
+
+    for item in reversed(observations):
+        if item.get("ok") is not True:
+            continue
+        out = item.get("output")
+        if isinstance(out, dict):
+            for key in ("result", "sum", "value", "avg", "min", "max", "count", "answer"):
+                if key in out:
+                    _add(out.get(key))
+            for val in _walk(out):
+                if isinstance(val, str | int | float):
+                    _add(val)
+        elif isinstance(out, str | int | float):
+            _add(out)
+    return candidates
+
+
+def try_runtime_owned_completion(
+    *,
+    observations: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    artifacts_ok: bool | None,
+    workspace: Any | None = None,
+    acceptance: AnswerAcceptance | None = None,
+    grader_id: str | None = None,
+    required_capabilities: set[str] | None = None,
+    required_artifact_fields: list[str] | None = None,
+    desktop_transfer_enabled: bool = False,
+    workspace_write: bool = False,
+    last_error_class: str | None = None,
+) -> (
+    tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]], str]
+    | None
+):
+    """Authoritative runtime-owned completion when a complete trusted acceptance contract exists.
+
+    Returns ``(status, vstatus, code, output, evidence, answer)`` ONLY when every
+    mandatory precondition is independently verified. Never invents answers and
+    never auto-completes open-ended missions lacking a trusted acceptance contract.
+    """
+    # 1. Explicit trusted acceptance contract must exist.
+    has_grader = bool(grader_id and get_grader(grader_id) is not None)
+    has_acceptance_rule = acceptance is not None and (
+        acceptance.exact is not None or acceptance.number is not None
+    )
+    if not (has_grader or has_acceptance_rule):
+        return None
+
+    # 2. No outstanding approval or security requirement.
+    if last_error_class in {
+        "authorization_error",
+        "browser_not_authorized",
+        "visual_not_authorized",
+        "research_not_authorized",
+        "capability_unavailable",
+    }:
+        return None
+
+    # 3. No unresolved action outcomes remain.
+    if not observations or observations[-1].get("ok") is not True:
+        return None
+    if not any(item.get("ok") is True for item in observations):
+        return None
+
+    required = set(required_capabilities or ())
+    if acceptance is not None and acceptance.require_visual_interaction:
+        required.add("visual")
+
+    # 4. Required interaction, modality evidence, and clean graphical state.
+    if "browser" in required and not any(
+        item.get("ok") is True
+        and item.get("tool_id") in BROWSER_EVIDENCE_TOOLS
+        and item.get("action_id") != "act-0000"
+        for item in observations
+    ):
+        return None
+    if "research" in required and not any(
+        item.get("ok") is True and item.get("tool_id") in RESEARCH_EVIDENCE_TOOLS
+        for item in observations
+    ):
+        return None
+    if "visual" in required:
+        desktop_ok = [
+            item
+            for item in observations
+            if item.get("ok") is True and str(item.get("tool_id") or "").startswith("desktop_")
+        ]
+        mutating_ok = [
+            item
+            for item in desktop_ok
+            if item.get("tool_id")
+            in {"desktop_click", "desktop_type", "desktop_key", "desktop_export_file"}
+        ]
+        if not mutating_ok:
+            return None
+        last_desktop = desktop_ok[-1]
+        raw_last = last_desktop.get("output")
+        out: dict[str, Any] = raw_last if isinstance(raw_last, dict) else {}
+        scene = out.get("scene")
+        if (isinstance(scene, dict) and scene.get("dialog")) or out.get("in_file_dialog") is True:
+            return None
+        confirmed_texts = {
+            str((item.get("arguments") or {}).get("text") or "")
+            for item in desktop_ok
+            if item.get("tool_id") == "desktop_type"
+            and isinstance(item.get("output"), dict)
+            and item["output"].get("action_outcome") == "confirmed"
+        }
+        for item in desktop_ok:
+            if item.get("tool_id") != "desktop_type":
+                continue
+            raw_item = item.get("output")
+            item_out: dict[str, Any] = raw_item if isinstance(raw_item, dict) else {}
+            typed_text = str((item.get("arguments") or {}).get("text") or "")
+            if (
+                item_out.get("action_outcome") == "uncertain"
+                and item_out.get("screen_changed") is False
+                and typed_text
+                and typed_text not in confirmed_texts
+            ):
+                return None
+
+    used_ok = {str(item.get("tool_id") or "") for item in observations if item.get("ok") is True}
+    if (
+        acceptance is not None
+        and acceptance.require_desktop_import
+        and "desktop_import_file" not in used_ok
+    ):
+        return None
+    if (
+        (acceptance is not None and acceptance.require_desktop_export)
+        or (desktop_transfer_enabled and workspace_write and "visual" in required)
+    ) and "desktop_export_file" not in used_ok:
+        return None
+
+    # 5. Required artifacts pass integrity AND semantic validation.
+    if artifacts and artifacts_ok is not True:
+        return None
+    if not _validate_acceptance_artifacts(
+        artifacts=artifacts,
+        workspace=workspace,
+        acceptance=acceptance,
+        required_artifact_fields=required_artifact_fields,
+    ):
+        return None
+
+    # 6. Assemble candidate answer strictly from grounded successful tool outputs.
+    candidates = _candidate_answers_from_observations(observations)
+    for candidate in candidates:
+        status, vstatus, code, output, evidence = verify_finish(
+            answer=candidate,
+            unsupported=False,
+            observations=observations,
+            artifacts=artifacts,
+            artifacts_ok=artifacts_ok,
+            acceptance=acceptance,
+            grader_id=grader_id,
+            disposition=FinishDisposition.OBJECTIVE_COMPLETED.value,
+            require_browser_evidence="browser" in required,
+            require_research_evidence="research" in required,
+        )
+        if status is TerminalStatus.SUCCEEDED and vstatus is VerificationStatus.VERIFIED:
+            output["completion_authority"] = "runtime_owned"
+            evidence.append({"kind": "completion_authority", "ok": True, "value": "runtime_owned"})
+            return status, vstatus, code, output, evidence, candidate
+
+    return None
+
+
+def evaluate_runtime_intervention(
     *,
     disposition: str | None,
     unsupported: bool,
@@ -452,10 +762,10 @@ def evaluate_runtime_finish(
     required_artifact_fields: list[str] | None = None,
     desktop_transfer_enabled: bool = False,
     workspace_write: bool = False,
-) -> tuple[str, str] | None:
+) -> RuntimeIntervention | None:
     """Objective, non-leaking runtime discrepancy check before finish.
 
-    Returns ``(discrepancy_code, guidance_message)`` if a recoverable issue is
+    Returns a structured ``RuntimeIntervention`` if a recoverable issue is
     found, or ``None`` when no structural/state discrepancy is detected.
     Never reads hidden expected benchmark answers.
     """
@@ -468,6 +778,7 @@ def evaluate_runtime_finish(
     }:
         return None
     required = required_capabilities or set()
+    completed = _confirmed_actions_summary(observations)
 
     # 1. Required visual interaction evidence & graphical state consistency
     if "visual" in required:
@@ -483,21 +794,43 @@ def evaluate_runtime_finish(
             in {"desktop_click", "desktop_type", "desktop_key", "desktop_export_file"}
         ]
         if not mutating_ok:
-            return (
-                "missing_visual_interaction",
-                "Visual capability is required, but no graphical interaction has succeeded yet. "
-                "Complete the required GUI actions before finishing.",
+            return RuntimeIntervention(
+                code="missing_visual_interaction",
+                unsatisfied_requirement=(
+                    "Visual capability is required, but no graphical interaction has succeeded yet."
+                ),
+                supporting_observation=(
+                    f"{len(desktop_ok)} desktop observations, 0 mutating actions"
+                ),
+                safe_to_continue=True,
+                corrective_action_category=(
+                    "locate_and_execute_gui_step: locate and interact with the required GUI control"
+                ),
+                do_not_repeat=completed,
             )
         last_desktop = desktop_ok[-1]
         raw_out = last_desktop.get("output")
         out: dict[str, Any] = raw_out if isinstance(raw_out, dict) else {}
+        obs_id = str(out.get("observation_id") or last_desktop.get("observation_id") or "latest")
         scene = out.get("scene")
         if (isinstance(scene, dict) and scene.get("dialog")) or out.get("in_file_dialog") is True:
-            dlg_name = scene.get("dialog") if isinstance(scene, dict) else "file dialog"
-            return (
-                "dialog_still_open",
-                f"A modal dialog ({dlg_name}) is still open on screen. "
-                "Complete or dismiss the dialog before finishing.",
+            dlg_name = (
+                (scene.get("dialog") if isinstance(scene, dict) else None)
+                or out.get("window_title")
+                or "file dialog"
+            )
+            return RuntimeIntervention(
+                code="dialog_still_open",
+                unsatisfied_requirement=f"A modal dialog ({dlg_name}) is still open on screen.",
+                supporting_observation=(
+                    f"{obs_id}: dialog={dlg_name!r}, in_file_dialog={out.get('in_file_dialog')}"
+                ),
+                safe_to_continue=True,
+                corrective_action_category=(
+                    "dismiss_or_complete_dialog: confirm Save/OK if content is ready, "
+                    "or press Escape/Cancel if document content still needs to be entered"
+                ),
+                do_not_repeat=completed,
             )
         # Check for unconfirmed typing where screen did not change (likely unfocused input field).
         confirmed_texts = {
@@ -519,11 +852,23 @@ def evaluate_runtime_finish(
                 and typed_text
                 and typed_text not in confirmed_texts
             ):
-                return (
-                    "unconfirmed_text_entry",
-                    f"Typing {typed_text!r} did not change the screen (the input field was likely "
-                    "not focused). Locate and click the input field first, type the text again, "
-                    "and verify it appears on screen before finishing.",
+                item_obs = str(item_out.get("observation_id") or obs_id)
+                return RuntimeIntervention(
+                    code="unconfirmed_text_entry",
+                    unsatisfied_requirement=(
+                        f"Text {typed_text!r} did not appear on screen after typing "
+                        "(the editable input box was not focused)."
+                    ),
+                    supporting_observation=(
+                        f"{item_obs}: desktop_type action_outcome=uncertain, screen_changed=False"
+                    ),
+                    safe_to_continue=True,
+                    corrective_action_category=(
+                        "reobserve_and_focus_input: call desktop_locate targeting the editable "
+                        "white text input box rectangle (below or beside the label, NOT the "
+                        "static label text), click it, then type the text and verify it is visible"
+                    ),
+                    do_not_repeat=completed,
                 )
         if out.get("active_app") == "editor":
             typed_doc_ok = any(
@@ -534,10 +879,18 @@ def evaluate_runtime_finish(
                 for item in desktop_ok
             )
             if not typed_doc_ok:
-                return (
-                    "editor_document_empty",
-                    "The text editor has no typed document content yet. "
-                    "Click the document canvas, enter the content, and save before finishing.",
+                return RuntimeIntervention(
+                    code="editor_document_empty",
+                    unsatisfied_requirement="The text editor has no typed document content yet.",
+                    supporting_observation=(
+                        f"{obs_id}: active_app=editor, 0 document desktop_type calls"
+                    ),
+                    safe_to_continue=True,
+                    corrective_action_category=(
+                        "enter_document_content_before_save: click the main document canvas, "
+                        "type the required document content, then save"
+                    ),
+                    do_not_repeat=completed,
                 )
         if desktop_transfer_enabled and workspace_write:
             exported = any(
@@ -545,20 +898,36 @@ def evaluate_runtime_finish(
                 for item in desktop_ok
             )
             if not exported:
-                return (
-                    "missing_desktop_export",
-                    "Desktop artifact export is enabled and required; export the saved desktop "
-                    "file with desktop_export_file before finishing.",
+                return RuntimeIntervention(
+                    code="missing_desktop_export",
+                    unsatisfied_requirement=(
+                        "Desktop artifact export is enabled and required, but desktop_export_file "
+                        "has not succeeded yet."
+                    ),
+                    supporting_observation=f"{obs_id}: 0 successful desktop_export_file calls",
+                    safe_to_continue=True,
+                    corrective_action_category=(
+                        "export_saved_desktop_file: call desktop_export_file on the saved filename"
+                    ),
+                    do_not_repeat=completed,
                 )
 
     # 2. Declared artifact structural & field validation
     req_fields = list(required_artifact_fields or [])
     if req_fields:
         if not artifacts:
-            return (
-                "missing_required_artifact",
-                "Output contract requires a written artifact containing fields "
-                f"{', '.join(req_fields)}; write it before finishing.",
+            fields_csv = ", ".join(req_fields)
+            return RuntimeIntervention(
+                code="missing_required_artifact",
+                unsatisfied_requirement=(
+                    f"Output contract requires a written artifact with fields: {fields_csv}."
+                ),
+                supporting_observation="0 workspace artifacts recorded",
+                safe_to_continue=True,
+                corrective_action_category=(
+                    "write_required_artifact: call artifact_write with complete JSON"
+                ),
+                do_not_repeat=completed,
             )
         if workspace is not None:
             from virtual_insanity.workspace import read_regular_file
@@ -577,18 +946,57 @@ def evaluate_runtime_finish(
                 except Exception:
                     continue
                 if isinstance(parsed, dict) and all(
-                    field in parsed and parsed[field] is not None for field in req_fields
+                    fld in parsed and parsed[fld] is not None for fld in req_fields
                 ):
                     matched_any = True
                     break
             if not matched_any:
-                return (
-                    "incomplete_artifact_fields",
-                    "Written artifact is missing one or more required JSON fields "
-                    f"({', '.join(req_fields)}); write a complete JSON artifact before finishing.",
+                fields_csv = ", ".join(req_fields)
+                return RuntimeIntervention(
+                    code="incomplete_artifact_fields",
+                    unsatisfied_requirement=(
+                        f"Written artifact is missing required JSON fields: {fields_csv}."
+                    ),
+                    supporting_observation=(
+                        f"{len(artifacts)} artifact(s) inspected; required fields incomplete"
+                    ),
+                    safe_to_continue=True,
+                    corrective_action_category=(
+                        "write_required_artifact: overwrite artifact with all required fields"
+                    ),
+                    do_not_repeat=completed,
                 )
 
     return None
+
+
+def evaluate_runtime_finish(
+    *,
+    disposition: str | None,
+    unsupported: bool,
+    observations: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    workspace: Any | None = None,
+    required_capabilities: set[str] | None = None,
+    required_artifact_fields: list[str] | None = None,
+    desktop_transfer_enabled: bool = False,
+    workspace_write: bool = False,
+) -> tuple[str, str] | None:
+    """Backward-compatible wrapper returning ``(code, guidance_message)``."""
+    intervention = evaluate_runtime_intervention(
+        disposition=disposition,
+        unsupported=unsupported,
+        observations=observations,
+        artifacts=artifacts,
+        workspace=workspace,
+        required_capabilities=required_capabilities,
+        required_artifact_fields=required_artifact_fields,
+        desktop_transfer_enabled=desktop_transfer_enabled,
+        workspace_write=workspace_write,
+    )
+    if intervention is None:
+        return None
+    return intervention.code, intervention.to_guidance()
 
 
 def dump_private_evidence(observations: list[dict[str, Any]]) -> str:

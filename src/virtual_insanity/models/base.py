@@ -42,7 +42,7 @@ class ModelRequest(BaseModel):
     capabilities: dict[str, Any] = Field(default_factory=dict)
     current_page: dict[str, Any] | None = None
     retained_facts: list[dict[str, Any]] = Field(default_factory=list)
-    prompt_role: Literal["act", "plan", "replan"] = "act"
+    prompt_role: Literal["act", "plan", "replan", "repair"] = "act"
     mission_plan: dict[str, Any] | None = None
     active_subgoal: dict[str, Any] | None = None
 

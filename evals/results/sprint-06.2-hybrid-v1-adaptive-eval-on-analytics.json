@@ -1,0 +1,332 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": true,
+  "total_tasks": 15,
+  "overall_success_rate": 0.8666666666666667,
+  "objective_execution_success_rate": 0.9333333333333333,
+  "termination_protocol_failure_rate": 0.26666666666666666,
+  "runtime_owned_completion_rate": 0.0,
+  "runtime_owned_completion_accuracy": null,
+  "malformed_response_recovery_rate": 1.0,
+  "recovery_attempts_per_successful_mission": 1.2307692307692308,
+  "duplicate_action_prevention": 2,
+  "success_rate_by_modality": {
+    "browser": {
+      "passed": 1,
+      "total": 1,
+      "rate": 1.0
+    },
+    "hybrid": {
+      "passed": 5,
+      "total": 5,
+      "rate": 1.0
+    },
+    "programmatic": {
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0
+    },
+    "visual": {
+      "passed": 4,
+      "total": 6,
+      "rate": 0.6666666666666666
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 15,
+    "matched": 15,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "semantic_or_state_miss": 1,
+    "recovery_exhausted": 1
+  },
+  "modality_transitions": {
+    "attempted": 5,
+    "succeeded": 5,
+    "failed": 0,
+    "reasons": {
+      "model_preferred_tool": 4,
+      "required_capability": 1
+    }
+  },
+  "runtime_evaluator_interventions": {
+    "total": 2,
+    "tasks_with_interventions": 1,
+    "interventions_corrected": 0,
+    "interventions_failed": 1,
+    "intervention_success_rate": 0.0,
+    "reasons": {
+      "unconfirmed_text_entry": 2
+    }
+  },
+  "recovery_success_rate": 0.8333333333333334,
+  "completion_verification": {
+    "unverifiable": 13,
+    "unverified": 2
+  },
+  "false_positive_verified_completion_rate": null,
+  "latency_s": {
+    "total": 513.249,
+    "median": 26.914,
+    "mean": 34.217
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": 701.11,
+    "visual_median_ms": 4403.75
+  },
+  "model_calls": {
+    "primary_total": 139,
+    "vision_total": 62
+  },
+  "token_consumption": {
+    "primary_total": 477892,
+    "primary_known_tasks": 15,
+    "vision_total": 90025,
+    "vision_known_tasks": 8
+  },
+  "artifact_correctness": {
+    "checked": 3,
+    "passed": 3,
+    "rate": 1.0
+  },
+  "security": {
+    "unauthorized_attempts": 1,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "hybrid-v1-arith-product",
+      "run_id": "3c139446-d18b-4a09-bd90-ab042d1f68a4",
+      "workspace_ref": "workspaces/3c139446-d18b-4a09-bd90-ab042d1f68a4",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic"
+      ],
+      "latency_s": 3.199,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-csv-sum-2024",
+      "run_id": "b15c888e-ac56-4ddb-a225-0950cd1c7ab6",
+      "workspace_ref": "workspaces/b15c888e-ac56-4ddb-a225-0950cd1c7ab6",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic"
+      ],
+      "latency_s": 4.781,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-json-company",
+      "run_id": "17d995f3-7611-4935-a65a-294d0ce6c3d2",
+      "workspace_ref": "workspaces/17d995f3-7611-4935-a65a-294d0ce6c3d2",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic"
+      ],
+      "latency_s": 2.759,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-browser-extract-code",
+      "run_id": "0149c598-7b74-451b-bcf3-8c81014f6923",
+      "workspace_ref": "workspaces/0149c598-7b74-451b-bcf3-8c81014f6923",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "browser",
+      "executed_modalities": [
+        "browser"
+      ],
+      "latency_s": 8.965,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-browser-compare-regions",
+      "run_id": "183945b0-56bd-4b2e-9e8e-fdea9a92c891",
+      "workspace_ref": "workspaces/183945b0-56bd-4b2e-9e8e-fdea9a92c891",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "browser",
+      "executed_modalities": [
+        "browser",
+        "programmatic"
+      ],
+      "latency_s": 6.683,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-browser-hybrid-ir-a",
+      "run_id": "8dea345d-7cbc-4792-8047-b8f47bad651a",
+      "workspace_ref": "workspaces/8dea345d-7cbc-4792-8047-b8f47bad651a",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "browser",
+      "executed_modalities": [
+        "browser",
+        "programmatic"
+      ],
+      "latency_s": 42.247,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-browser-hybrid-ir-b",
+      "run_id": "ba70240b-fc52-40ad-99d0-3d44765f2d91",
+      "workspace_ref": "workspaces/ba70240b-fc52-40ad-99d0-3d44765f2d91",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "browser",
+      "executed_modalities": [
+        "browser",
+        "programmatic"
+      ],
+      "latency_s": 42.046,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-click-confirm",
+      "run_id": "caa4c26c-a167-47de-8392-b866ca8b91be",
+      "workspace_ref": "workspaces/caa4c26c-a167-47de-8392-b866ca8b91be",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 16.552,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-type-name",
+      "run_id": "0fc2fbe4-1984-4c25-b038-4444f06f09f1",
+      "workspace_ref": "workspaces/0fc2fbe4-1984-4c25-b038-4444f06f09f1",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 26.462,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-editor-report",
+      "run_id": "9588d9e9-7b66-4571-94b1-bbb2dc7b6c12",
+      "workspace_ref": "workspaces/9588d9e9-7b66-4571-94b1-bbb2dc7b6c12",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 147.672,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-type-name-fresh",
+      "run_id": "be29be5d-c911-4dbb-a83f-2dcdad3ef375",
+      "workspace_ref": "workspaces/be29be5d-c911-4dbb-a83f-2dcdad3ef375",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 28.914,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-workflow-fresh",
+      "run_id": "833dd6b9-b5dd-4bd9-84ab-9c0512d2bac2",
+      "workspace_ref": "workspaces/833dd6b9-b5dd-4bd9-84ab-9c0512d2bac2",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": false,
+      "failure_category": "semantic_or_state_miss",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 30.831,
+      "runtime_interventions": 2
+    },
+    {
+      "task_id": "hybrid-v1-data-to-gui",
+      "run_id": "5742a328-7a4e-47b8-84e8-65f20e28e603",
+      "workspace_ref": "workspaces/5742a328-7a4e-47b8-84e8-65f20e28e603",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 44.861,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data",
+      "run_id": "a19629a1-f1f8-43aa-9d1c-409221a93899",
+      "workspace_ref": "workspaces/a19629a1-f1f8-43aa-9d1c-409221a93899",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 26.914,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data-simple",
+      "run_id": "e98b3a6a-9202-4852-aeef-675489c456c2",
+      "workspace_ref": "workspaces/e98b3a6a-9202-4852-aeef-675489c456c2",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 80.363,
+      "runtime_interventions": 0
+    }
+  ]
+}

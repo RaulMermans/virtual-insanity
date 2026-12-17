@@ -34,6 +34,29 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         for event in events
         if event.event_type is EventType.RECOVERY and event.error_class == "stalled_actions"
     )
+    duplicate_desktop = sum(
+        1
+        for event in events
+        if event.event_type is EventType.TOOL_FAILED
+        and event.error_class == "duplicate_desktop_action"
+    )
+    termination_failures = sum(
+        1
+        for event in events
+        if event.event_type is EventType.MODEL_FAILED
+        and event.error_class == "InvalidModelResponseError"
+    )
+    protocol_repairs_succeeded = sum(
+        1
+        for event in events
+        if event.event_type is EventType.RECOVERY
+        and event.status == "repaired"
+        and event.failure_class == "protocol_repair"
+    )
+    runtime_owned_completion = any(
+        event.event_type is EventType.VERIFY and event.verify_outcome == "runtime_owned_verified"
+        for event in events
+    )
     executed = completed + failed
     transitions_attempted = [
         event
@@ -112,6 +135,10 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         "invalid_tool_arguments": invalid_args,
         "recovery_attempts": recovery_attempts,
         "stalled_repeats": stalled,
+        "duplicate_actions_prevented": stalled + duplicate_desktop,
+        "termination_protocol_failures": termination_failures,
+        "protocol_repairs_succeeded": protocol_repairs_succeeded,
+        "runtime_owned_completion": runtime_owned_completion,
         "valid_tool_argument_rate": ((executed - invalid_args) / proposed) if proposed else None,
         "tool_execution_success_rate": (completed / executed) if executed else None,
         "tool_call_validity_rate": (completed / proposed) if proposed else None,

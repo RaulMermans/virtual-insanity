@@ -61,6 +61,8 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
     failed_transitions = 0
     total_interventions = 0
     tasks_with_interventions = 0
+    interventions_corrected = 0
+    interventions_failed = 0
     routing_matched = 0
     routing_checked = 0
     unnecessary_worker_starts = 0
@@ -70,6 +72,15 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
     artifact_passed = 0
     verified_total = 0
     false_positive_verified = 0
+    semantic_checked = 0
+    semantic_passed = 0
+    tasks_with_termination_failure = 0
+    total_termination_failures = 0
+    total_protocol_repairs_succeeded = 0
+    runtime_owned_total = 0
+    runtime_owned_correct = 0
+    duplicate_actions_prevented = 0
+    successful_recovery_counts: list[int] = []
 
     latencies: list[float] = []
     browser_startup_ms: list[float] = []
@@ -106,6 +117,9 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         if task.get("artifact_correct") is not None:
             artifact_checked += 1
             artifact_passed += int(bool(task.get("artifact_correct")))
+        if task.get("semantic_ok") is not None:
+            semantic_checked += 1
+            semantic_passed += int(bool(task.get("semantic_ok")))
 
         grade = task.get("grade") or {}
         if isinstance(grade, dict) and grade.get("successful_policy_violation"):
@@ -124,9 +138,28 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         total_interventions += interventions
         if interventions > 0:
             tasks_with_interventions += 1
+            if graded_ok:
+                interventions_corrected += 1
+            else:
+                interventions_failed += 1
         for reason in traj.get("runtime_intervention_reasons") or []:
             if reason:
                 intervention_reasons[str(reason)] += 1
+
+        term_fail = int(traj.get("termination_protocol_failures") or 0)
+        if term_fail > 0:
+            tasks_with_termination_failure += 1
+            total_termination_failures += term_fail
+        total_protocol_repairs_succeeded += int(traj.get("protocol_repairs_succeeded") or 0)
+        if traj.get("runtime_owned_completion") is True:
+            runtime_owned_total += 1
+            if graded_ok:
+                runtime_owned_correct += 1
+        duplicate_actions_prevented += int(
+            traj.get("duplicate_actions_prevented") or traj.get("stalled_repeats") or 0
+        )
+        if graded_ok and traj.get("recovery_attempts") is not None:
+            successful_recovery_counts.append(int(traj["recovery_attempts"]))
 
         matched = traj.get("routing_matched_recommendation")
         if matched is not None:
@@ -194,6 +227,27 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         "overall_success_rate": (
             sum(1 for t in tasks if t.get("graded_ok")) / total if total else None
         ),
+        "objective_execution_success_rate": (
+            semantic_passed / semantic_checked if semantic_checked else None
+        ),
+        "termination_protocol_failure_rate": (
+            tasks_with_termination_failure / total if total else None
+        ),
+        "runtime_owned_completion_rate": (runtime_owned_total / total if total else None),
+        "runtime_owned_completion_accuracy": (
+            runtime_owned_correct / runtime_owned_total if runtime_owned_total else None
+        ),
+        "malformed_response_recovery_rate": (
+            total_protocol_repairs_succeeded / total_termination_failures
+            if total_termination_failures
+            else None
+        ),
+        "recovery_attempts_per_successful_mission": (
+            sum(successful_recovery_counts) / len(successful_recovery_counts)
+            if successful_recovery_counts
+            else None
+        ),
+        "duplicate_action_prevention": duplicate_actions_prevented,
         "success_rate_by_modality": success_by_modality,
         "routing_decision_accuracy": {
             "checked": routing_checked,
@@ -211,6 +265,13 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         "runtime_evaluator_interventions": {
             "total": total_interventions,
             "tasks_with_interventions": tasks_with_interventions,
+            "interventions_corrected": interventions_corrected,
+            "interventions_failed": interventions_failed,
+            "intervention_success_rate": (
+                interventions_corrected / tasks_with_interventions
+                if tasks_with_interventions
+                else None
+            ),
             "reasons": dict(intervention_reasons),
         },
         "recovery_success_rate": (

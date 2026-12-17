@@ -63,6 +63,8 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "missing_desktop_export",
         "empty_artifact",
         "file_not_found",
+        "protocol_repair",
+        "runtime_owned_completion",
         "modality_switch_exhausted",
         "modality_oscillation",
         "research_budget_exceeded",

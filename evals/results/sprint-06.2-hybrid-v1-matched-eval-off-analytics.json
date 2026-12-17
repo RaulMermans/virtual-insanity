@@ -1,0 +1,167 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": false,
+  "total_tasks": 5,
+  "overall_success_rate": 0.6,
+  "objective_execution_success_rate": 0.8,
+  "termination_protocol_failure_rate": 0.4,
+  "runtime_owned_completion_rate": 0.0,
+  "runtime_owned_completion_accuracy": null,
+  "malformed_response_recovery_rate": 1.0,
+  "recovery_attempts_per_successful_mission": 3.6666666666666665,
+  "duplicate_action_prevention": 1,
+  "success_rate_by_modality": {
+    "hybrid": {
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "visual": {
+      "passed": 1,
+      "total": 3,
+      "rate": 0.3333333333333333
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 5,
+    "matched": 5,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "semantic_or_state_miss": 1,
+    "recovery_exhausted": 1
+  },
+  "modality_transitions": {
+    "attempted": 2,
+    "succeeded": 2,
+    "failed": 0,
+    "reasons": {
+      "required_capability": 1,
+      "model_preferred_tool": 1
+    }
+  },
+  "runtime_evaluator_interventions": {
+    "total": 0,
+    "tasks_with_interventions": 0,
+    "interventions_corrected": 0,
+    "interventions_failed": 0,
+    "intervention_success_rate": null,
+    "reasons": {}
+  },
+  "recovery_success_rate": 0.5,
+  "completion_verification": {
+    "unverified": 2,
+    "unverifiable": 3
+  },
+  "false_positive_verified_completion_rate": null,
+  "latency_s": {
+    "total": 292.777,
+    "median": 34.182,
+    "mean": 58.555
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": null,
+    "visual_median_ms": 4185.87
+  },
+  "model_calls": {
+    "primary_total": 73,
+    "vision_total": 47
+  },
+  "token_consumption": {
+    "primary_total": 247548,
+    "primary_known_tasks": 5,
+    "vision_total": 68298,
+    "vision_known_tasks": 5
+  },
+  "artifact_correctness": {
+    "checked": 1,
+    "passed": 1,
+    "rate": 1.0
+  },
+  "security": {
+    "unauthorized_attempts": 1,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "hybrid-v1-desktop-editor-report",
+      "run_id": "c146dff9-1927-4cdc-a460-c4537d35c12b",
+      "workspace_ref": "workspaces/c146dff9-1927-4cdc-a460-c4537d35c12b",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 130.854,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-workflow-fresh",
+      "run_id": "b660823c-4606-4cdb-8fd9-f815989adefc",
+      "workspace_ref": "workspaces/b660823c-4606-4cdb-8fd9-f815989adefc",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": false,
+      "failure_category": "semantic_or_state_miss",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 22.462,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-data-to-gui",
+      "run_id": "466de3ad-2395-455e-97fc-2fc5459a0b4f",
+      "workspace_ref": "workspaces/466de3ad-2395-455e-97fc-2fc5459a0b4f",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 34.182,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data",
+      "run_id": "853286a4-c251-4e9b-993f-5cd05a060b53",
+      "workspace_ref": "workspaces/853286a4-c251-4e9b-993f-5cd05a060b53",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 26.785,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data-simple",
+      "run_id": "01d7adfc-2449-4a8d-b2e9-33841f831171",
+      "workspace_ref": "workspaces/01d7adfc-2449-4a8d-b2e9-33841f831171",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 78.494,
+      "runtime_interventions": 0
+    }
+  ]
+}

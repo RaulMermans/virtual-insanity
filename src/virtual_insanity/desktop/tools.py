@@ -126,6 +126,7 @@ class DesktopObservation(BaseModel):
     height: int
     sha256: str
     active_app: str
+    window_title: str | None = None
     summary: str
     scene: dict[str, Any] | None = None
     untrusted: Literal[True] = True

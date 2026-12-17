@@ -259,6 +259,13 @@ class DesktopSession:
         digest = hashlib.sha256(blob).hexdigest()
         self.generation += 1
         observation_id = f"obs-{self.generation:04d}"
+        window_title: str | None = None
+        if self.container:
+            title_res = self._exec(["xdotool", "getactivewindow", "getwindowname"], timeout=3.0)
+            if title_res.returncode == 0:
+                raw_title = title_res.stdout.decode("utf-8", errors="replace").strip()
+                if raw_title:
+                    window_title = raw_title[:128]
         record = {
             "observation_id": observation_id,
             "generation": self.generation,
@@ -266,6 +273,7 @@ class DesktopSession:
             "height": height,
             "sha256": digest,
             "active_app": self.active_app,
+            "window_title": window_title,
             "bytes": blob,
         }
         self.observations[observation_id] = record
@@ -303,9 +311,23 @@ class DesktopSession:
                 f"dialog={scene.get('dialog') or 'none'}; "
                 f"controls={len(scene.get('controls') or [])}"
             )
-        in_dialog = self._is_save_or_file_dialog(scene)
+        in_dialog = self._is_save_or_file_dialog(scene, window_title=window_title)
+        modal_title = self._modal_dialog_title(window_title)
+        if isinstance(scene, dict) and not scene.get("dialog") and (in_dialog or modal_title):
+            scene = {**scene, "dialog": modal_title or window_title or "File Dialog"}
+            record["scene"] = scene
+            summary = (
+                f"visible app={scene.get('application') or 'unknown'}; "
+                f"dialog={scene.get('dialog') or 'none'}; "
+                f"controls={len(scene.get('controls') or [])}"
+            )
         if self.active_app in {"editor", "mousepad"} and not in_dialog:
             summary = f"{summary}; document canvas ready for click/type before Save As"
+        elif in_dialog and any(r["target_kind"] == "document" for r in self._typed_records):
+            summary = (
+                f"{summary}; file dialog open with document already typed; "
+                "click Save or press Return to confirm filename"
+            )
         return {
             "observation_id": observation_id,
             "generation": self.generation,
@@ -313,6 +335,7 @@ class DesktopSession:
             "height": height,
             "sha256": digest,
             "active_app": self.active_app,
+            "window_title": window_title,
             "summary": summary,
             "scene": scene,
             "in_file_dialog": in_dialog,
@@ -524,8 +547,28 @@ class DesktopSession:
             raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
         time.sleep(min(0.15, remaining))
 
+    def _modal_dialog_title(self, window_title: str | None) -> str | None:
+        if not window_title:
+            return None
+        lowered = window_title.casefold()
+        main_titles = {
+            "fixture": "vi desktop fixture",
+            "editor": "vi editor",
+            "galculator": "galculator",
+            "mousepad": "mousepad",
+        }
+        expected = main_titles.get(self.active_app, "")
+        if expected and expected in lowered:
+            return None
+        return window_title
+
     @staticmethod
-    def _is_save_or_file_dialog(scene: object) -> bool:
+    def _is_save_or_file_dialog(scene: object, *, window_title: str | None = None) -> bool:
+        if isinstance(window_title, str) and any(
+            token in window_title.casefold()
+            for token in ("save as", "save file", "open file", "choose file", "select file")
+        ):
+            return True
         if not isinstance(scene, dict):
             return False
         dialog = scene.get("dialog")
@@ -632,7 +675,12 @@ class DesktopSession:
         self._pending_click = (px, py)
         observation = self.observe()
         screen_changed = observation["sha256"] != before_sha
-        outcome = "confirmed" if screen_changed else "uncertain"
+        if screen_changed:
+            outcome = "confirmed"
+        elif clicked_label:
+            outcome = "attempted"
+        else:
+            outcome = "uncertain"
         observation["clicked"] = {"x": px, "y": py}
         observation["clicked_label"] = clicked_label
         observation["action_outcome"] = outcome
@@ -657,7 +705,8 @@ class DesktopSession:
         )
         before_sha = current.get("sha256") if isinstance(current, dict) else None
         current_scene = current.get("scene") if isinstance(current, dict) else None
-        in_file_dialog = self._is_save_or_file_dialog(current_scene)
+        current_title = current.get("window_title") if isinstance(current, dict) else None
+        in_file_dialog = self._is_save_or_file_dialog(current_scene, window_title=current_title)
         target_kind = "dialog_filename" if in_file_dialog else "document"
         if self.groundings and not in_file_dialog:
             self.action_history.append(
@@ -929,6 +978,17 @@ class DesktopSession:
             )
         raw = res.stdout
         digest = validate_transfer_bytes(raw, max_bytes=max_bytes)
+        if any(
+            item.get("direction") == "export"
+            and item.get("source_ref") == f"{ALLOWED_TRANSFER_ROOT}/{safe_name}"
+            and item.get("sha256") == digest
+            for item in self.transfers
+        ):
+            raise ToolError(
+                f"desktop file {safe_name!r} with identical content was already exported; "
+                "do not repeat identical exports",
+                code="duplicate_desktop_action",
+            )
         provenance = TransferProvenance(
             direction="export",
             mission_id=mission_id,

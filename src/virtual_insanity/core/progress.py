@@ -73,7 +73,13 @@ def detect_no_progress(
                 if output.get(key) is not None:
                     fact_markers.append(f"{key}:{output.get(key)}")
         scene = output.get("scene")
-        if is_desktop and isinstance(scene, dict):
+        mutating_desktop = str(item.get("tool_id") or "") in {
+            "desktop_click",
+            "desktop_type",
+            "desktop_key",
+            "desktop_scroll",
+        }
+        if mutating_desktop and isinstance(scene, dict):
             semantic = {key: value for key, value in scene.items() if key != "observation_id"}
             desktop_scenes.append(json.dumps(semantic, sort_keys=True, default=str))
         values = output.get("values")

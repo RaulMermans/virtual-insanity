@@ -62,6 +62,9 @@ class GraphState(TypedDict, total=False):
     modality_transitions: list[str]
     attempted_modality_transitions: list[str]
     runtime_interventions: int
+    protocol_repairs: int
+    consecutive_invalid_responses: int
+    completion_authority: str | None
     browser_enabled: bool
     visual_enabled: bool
     research_enabled: bool

@@ -79,11 +79,27 @@ def derive_working_state(
     desktop = None
     desktop_actions: list[dict[str, Any]] = []
     confirmed_typed: list[str] = []
+    unconfirmed_typed: list[str] = []
+    clicked_labels: list[str] = []
+    imported_files: list[str] = []
+    exported_files: list[str] = []
     for item in observations:
         tool_id = str(item.get("tool_id") or "")
+        if tool_id == "desktop_import_file" and item.get("ok") is True:
+            raw_out = item.get("output")
+            out_dict = raw_out if isinstance(raw_out, dict) else {}
+            tname = str(out_dict.get("target_name") or "")
+            if tname and tname not in imported_files:
+                imported_files.append(tname)
+        if tool_id == "desktop_export_file" and item.get("ok") is True:
+            raw_out = item.get("output")
+            out_dict = raw_out if isinstance(raw_out, dict) else {}
+            sname = str(out_dict.get("source_name") or "")
+            if sname and sname not in exported_files:
+                exported_files.append(sname)
         if tool_id in {"desktop_click", "desktop_type", "desktop_key"} and item.get("ok") is True:
             raw_out = item.get("output")
-            out_dict: dict[str, Any] = raw_out if isinstance(raw_out, dict) else {}
+            out_dict = raw_out if isinstance(raw_out, dict) else {}
             raw_args = item.get("arguments")
             args_dict: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
             entry: dict[str, Any] = {
@@ -92,38 +108,62 @@ def derive_working_state(
                 "screen_changed": out_dict.get("screen_changed"),
             }
             if tool_id == "desktop_click" and out_dict.get("clicked_label"):
-                entry["label"] = out_dict.get("clicked_label")
+                lbl = str(out_dict["clicked_label"])
+                entry["label"] = lbl
+                if lbl not in clicked_labels:
+                    clicked_labels.append(lbl)
             if tool_id == "desktop_type" and isinstance(args_dict.get("text"), str):
                 typed = str(args_dict["text"])
                 entry["text"] = typed[:64]
-                if out_dict.get("action_outcome") == "confirmed" and typed not in confirmed_typed:
-                    confirmed_typed.append(typed[:64])
+                if out_dict.get("action_outcome") == "confirmed":
+                    if typed[:64] not in confirmed_typed:
+                        confirmed_typed.append(typed[:64])
+                    if typed[:64] in unconfirmed_typed:
+                        unconfirmed_typed.remove(typed[:64])
+                elif out_dict.get("action_outcome") == "uncertain" and (
+                    typed[:64] not in confirmed_typed and typed[:64] not in unconfirmed_typed
+                ):
+                    unconfirmed_typed.append(typed[:64])
             if tool_id == "desktop_key" and args_dict.get("key"):
                 entry["key"] = args_dict.get("key")
             desktop_actions.append(entry)
+    snapshot_tools = {
+        "desktop_observe",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+        "desktop_scroll",
+    }
     for item in reversed(observations):
         tool_id = str(item.get("tool_id") or "")
-        if tool_id.startswith("desktop_") and item.get("ok") is True:
+        if tool_id in snapshot_tools and item.get("ok") is True:
             raw_desktop = item.get("output")
             desk_out = raw_desktop if isinstance(raw_desktop, dict) else {}
             scene = desk_out.get("scene") if isinstance(desk_out.get("scene"), dict) else {}
             desktop = {
                 "observation_id": desk_out.get("observation_id") or item.get("observation_id"),
                 "active_app": desk_out.get("active_app"),
+                "window_title": desk_out.get("window_title"),
                 "generation": desk_out.get("generation"),
                 "summary": desk_out.get("summary"),
                 "dialog": scene.get("dialog") if isinstance(scene, dict) else None,
+                "in_file_dialog": desk_out.get("in_file_dialog"),
                 "x": desk_out.get("x"),
                 "y": desk_out.get("y"),
                 "recent_actions": desktop_actions[-6:],
+                "clicked_labels": clicked_labels[-6:],
                 "confirmed_typed_texts": confirmed_typed[-4:],
+                "unconfirmed_typed_texts": unconfirmed_typed[-4:],
+                "imported_files": imported_files[-4:],
+                "exported_files": exported_files[-4:],
             }
             break
     pending = ["finish with the objective answer using tool evidence"]
     if any(str(item.get("tool_id") or "").startswith("desktop_") for item in observations):
         pending = [
             "verify each requested GUI step is complete in the visible scene before finishing; "
-            "do not repeat already confirmed text entry"
+            "do not repeat already-clicked buttons or confirmed text entry; "
+            "proceed to the next required step or tool once a click/type has executed"
         ]
     if searches and sources:
         pending = ["finish using retrieved sources; do not repeat the same search"]

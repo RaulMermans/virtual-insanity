@@ -58,6 +58,8 @@ SCALAR_KEYS = frozenset(
         "screen_changed",
         "clicked_label",
         "typed_chars",
+        "window_title",
+        "in_file_dialog",
     }
 )
 DESKTOP_SNAPSHOT_TOOLS = frozenset(
