@@ -51,6 +51,7 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "invalid_coordinates",
         "desktop_error",
         "wrong_field_context",
+        "empty_document_save_blocked",
         "duplicate_desktop_action",
         "uncertain_desktop_action",
         "runtime_eval_discrepancy",

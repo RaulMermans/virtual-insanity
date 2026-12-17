@@ -137,6 +137,7 @@ class DesktopObservation(BaseModel):
     screen_changed: bool | None = None
     in_file_dialog: bool | None = None
     typed_target_kind: Literal["document", "dialog_filename"] | None = None
+    file_saved: bool | None = None
 
 
 class LocateOutput(BaseModel):

@@ -126,6 +126,8 @@ class TraceEvent(BaseModel):
     observation_generation: int | None = Field(default=None, ge=0)
     route_reason: str | None = None
     recommended_modality: str | None = None
+    tool_schema_tokens: int | None = Field(default=None, ge=0)
+    visible_tool_count: int | None = Field(default=None, ge=0)
 
     @field_validator("error_class", "failure_class")
     @classmethod

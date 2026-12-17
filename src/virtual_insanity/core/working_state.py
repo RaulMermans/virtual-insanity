@@ -14,6 +14,8 @@ def derive_working_state(
     remaining_tool_calls: int,
     current_page: dict[str, Any] | None = None,
     recommended_modality: str | None = None,
+    completion_reserve_active: bool = False,
+    pending_finalization: list[str] | None = None,
 ) -> dict[str, Any]:
     completed: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -83,8 +85,13 @@ def derive_working_state(
     clicked_labels: list[str] = []
     imported_files: list[str] = []
     exported_files: list[str] = []
+    file_saved = False
     for item in observations:
         tool_id = str(item.get("tool_id") or "")
+        if tool_id.startswith("desktop_") and item.get("ok") is True:
+            raw_o = item.get("output")
+            if isinstance(raw_o, dict) and raw_o.get("file_saved") is True:
+                file_saved = True
         if tool_id == "desktop_import_file" and item.get("ok") is True:
             raw_out = item.get("output")
             out_dict = raw_out if isinstance(raw_out, dict) else {}
@@ -145,18 +152,18 @@ def derive_working_state(
                 "active_app": desk_out.get("active_app"),
                 "window_title": desk_out.get("window_title"),
                 "generation": desk_out.get("generation"),
-                "summary": desk_out.get("summary"),
                 "dialog": scene.get("dialog") if isinstance(scene, dict) else None,
                 "in_file_dialog": desk_out.get("in_file_dialog"),
-                "x": desk_out.get("x"),
-                "y": desk_out.get("y"),
-                "recent_actions": desktop_actions[-6:],
+                "recent_actions": desktop_actions[-4:],
                 "clicked_labels": clicked_labels[-6:],
                 "confirmed_typed_texts": confirmed_typed[-4:],
                 "unconfirmed_typed_texts": unconfirmed_typed[-4:],
                 "imported_files": imported_files[-4:],
                 "exported_files": exported_files[-4:],
+                "file_saved": file_saved,
             }
+            if current_page is None or not current_page.get("summary"):
+                desktop["summary"] = desk_out.get("summary")
             break
     pending = ["finish with the objective answer using tool evidence"]
     if any(str(item.get("tool_id") or "").startswith("desktop_") for item in observations):
@@ -176,21 +183,32 @@ def derive_working_state(
             "location": current_page.get("location"),
             "generation": current_page.get("generation"),
         }
-    return {
+    state_out: dict[str, Any] = {
         "executed_actions": completed[-6:],
         "pending_subgoals": pending,
-        "evidence_refs": evidence[-8:],
-        "last_errors": errors[-4:],
-        "current_page": page,
-        "downloaded_files": downloads[-8:],
-        "search_queries": searches[-8:],
-        "candidate_sources": sources[-8:],
+        "evidence_refs": evidence[-6:],
         "remaining_steps": remaining_steps,
         "remaining_tool_calls": remaining_tool_calls,
         "recommended_modality": recommended_modality,
-        "desktop": desktop,
         "note": "working state is a runtime proposal, not verified completion",
     }
+    if errors:
+        state_out["last_errors"] = errors[-3:]
+    if page is not None:
+        state_out["current_page"] = page
+    if downloads:
+        state_out["downloaded_files"] = downloads[-6:]
+    if searches:
+        state_out["search_queries"] = searches[-6:]
+    if sources:
+        state_out["candidate_sources"] = sources[-6:]
+    if desktop is not None:
+        state_out["desktop"] = desktop
+    if completion_reserve_active:
+        state_out["completion_reserve_active"] = True
+        if pending_finalization:
+            state_out["pending_finalization"] = list(pending_finalization)
+    return state_out
 
 
 def mission_working_state(

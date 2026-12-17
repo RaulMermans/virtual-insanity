@@ -119,6 +119,17 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         and event.budget_used is not None
     ]
     primary_tokens = int(budget_events[-1].budget_used) if budget_events else None  # type: ignore[arg-type]
+    context_events = [event for event in events if event.event_type is EventType.CONTEXT_SELECTED]
+    schema_tokens_list = [
+        int(event.tool_schema_tokens)
+        for event in context_events
+        if event.tool_schema_tokens is not None
+    ]
+    visible_tools_list = [
+        int(event.visible_tool_count)
+        for event in context_events
+        if event.visible_tool_count is not None
+    ]
     desktop_cleanup = [
         event.status for event in events if event.event_type is EventType.DESKTOP_CLEANUP
     ]
@@ -169,6 +180,17 @@ def trajectory_metrics(events: list[TraceEvent], *, result_error: str | None) ->
         },
         "primary_model_calls": primary_model_calls,
         "primary_tokens": primary_tokens,
+        "tool_schema_tokens_total": sum(schema_tokens_list) if schema_tokens_list else None,
+        "tool_schema_tokens_per_call": (
+            round(sum(schema_tokens_list) / len(schema_tokens_list), 1)
+            if schema_tokens_list
+            else None
+        ),
+        "avg_visible_tools": (
+            round(sum(visible_tools_list) / len(visible_tools_list), 2)
+            if visible_tools_list
+            else None
+        ),
         "desktop_cleanup": desktop_cleanup,
         "browser_cleanup": browser_cleanup,
         "plan_calls": sum(

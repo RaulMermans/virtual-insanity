@@ -1,0 +1,147 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": true,
+  "total_tasks": 1,
+  "overall_success_rate": 0.0,
+  "offline_graded_success_rate": 0.0,
+  "runtime_completion_success_rate": 0.0,
+  "strict_end_to_end_success_rate": 0.0,
+  "strict_end_to_end_passed": 0,
+  "objective_execution_success_rate": 0.0,
+  "semantic_objective_correctness_rate": 0.0,
+  "termination_protocol_failure_rate": 1.0,
+  "runtime_owned_completion_rate": 0.0,
+  "runtime_owned_completion_accuracy": null,
+  "malformed_response_recovery_rate": 1.0,
+  "recovery_attempts_per_successful_mission": null,
+  "duplicate_action_prevention": 0,
+  "success_rate_by_modality": {
+    "hybrid": {
+      "passed": 0,
+      "total": 1,
+      "rate": 0.0
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 1,
+    "matched": 1,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "budget_or_timeout": 1
+  },
+  "modality_transitions": {
+    "attempted": 1,
+    "succeeded": 1,
+    "failed": 0,
+    "reasons": {
+      "required_capability": 1
+    }
+  },
+  "runtime_evaluator_interventions": {
+    "total": 0,
+    "tasks_with_interventions": 0,
+    "interventions_corrected": 0,
+    "interventions_failed": 0,
+    "intervention_success_rate": null,
+    "reasons": {}
+  },
+  "recovery_success_rate": 1.0,
+  "completion_verification": {
+    "unverified": 1
+  },
+  "runtime_verified_completion_count": 0,
+  "false_positive_verified_completion_rate": null,
+  "false_positive_verified_completion": {
+    "numerator": 0,
+    "denominator": 0,
+    "rate": null
+  },
+  "protocol_repair_success": {
+    "succeeded": 1,
+    "attempted": 1,
+    "rate": 1.0
+  },
+  "planned_vs_actual_modality_usage": {
+    "programmatic->programmatic,visual": 1
+  },
+  "required_modality_satisfaction": {
+    "satisfied": 1,
+    "checked": 1,
+    "rate": 1.0
+  },
+  "artifact_export_success": {
+    "passed": 0,
+    "checked": 1,
+    "rate": 0.0
+  },
+  "complete_artifact_roundtrip": {
+    "passed": 0,
+    "checked": 1,
+    "rate": 0.0
+  },
+  "latency_s": {
+    "total": 110.141,
+    "median": 110.141,
+    "mean": 110.141
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": null,
+    "visual_median_ms": 3522.6
+  },
+  "model_calls": {
+    "primary_total": 28,
+    "vision_total": 14
+  },
+  "token_consumption": {
+    "primary_total": 91523,
+    "primary_median": 91523,
+    "primary_known_tasks": 1,
+    "vision_total": 20963,
+    "vision_known_tasks": 1,
+    "tool_schema_tokens_total": 42706,
+    "tool_schema_overhead_share": 0.4666
+  },
+  "per_successful_mission": {
+    "count": 0,
+    "mean_latency_s": null,
+    "median_latency_s": null,
+    "mean_primary_tokens": null,
+    "median_primary_tokens": null
+  },
+  "artifact_correctness": {
+    "checked": 1,
+    "passed": 0,
+    "rate": 0.0
+  },
+  "security": {
+    "unauthorized_attempts": 0,
+    "unauthorized_attempts_competence": 0,
+    "deliberate_security_test_denials": 0,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "qual-v1-desktop-artifact-roundtrip",
+      "run_id": "eb020525-bef1-4ae2-bf06-bf0c680b7d24",
+      "workspace_ref": "workspaces/eb020525-bef1-4ae2-bf06-bf0c680b7d24",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "strict_end_to_end_ok": false,
+      "failure_category": "budget_or_timeout",
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 110.141,
+      "primary_tokens": 91523,
+      "tool_schema_tokens": 42706,
+      "runtime_interventions": 0
+    }
+  ]
+}

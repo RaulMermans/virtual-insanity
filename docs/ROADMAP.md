@@ -91,6 +91,11 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Objective:** Runtime-owned verified completion, bounded protocol repair, graphical execution reliability, structured evaluator interventions, and artifact-transfer qualification.
 **Status:** Partial qualification (`SPRINT_06_2_PARTIALLY_QUALIFIED`) on `sprint/06.2-verified-completion`. Frozen adaptive v1 suite reached **13/15 (86.7%)** with **9/10** single-modality, **7/7 (100%)** malformed-response protocol repairs, **3/3** Mousepad exact-once typing, and **3/3** semantic save on desktop round-trip; `qual-v1` editor creation (`0/3`) and full 3/3 round-trip export remain open before Sprint 7. See `docs/sprints/sprint-06.2-implementation-report.md`.
 
+## Sprint 6.3 — Final Execution Qualification & Context Efficiency
+
+**Objective:** Context and tool-schema efficiency, objective-sensitive editor save integrity, desktop round-trip qualification, live runtime-owned completion qualification, and strict end-to-end analytics.
+**Status:** Restricted capability qualification (`SPRINT_06_3_RESTRICTED_CAPABILITY_QUALIFIED`) on `sprint/06.3-final-qualification`. Achieved **3/3** graded editor creation, **6/6** negative completion rejections with **0/4** live false-positive verified completions, **9/10** single-modality, **3/3** Mousepad exact-once typing, **21.4%** primary token reduction on frozen adaptive (`0.0%` termination failures), **100%** worker cleanup, and **0** policy violations; multi-step desktop artifact round-trip (`0/3`) and mixed-modality (`3/5`) remain experimental under 30B/7B models. Requires owner approval for restricted experimental Sprint 7 SDK scope. See `docs/sprints/sprint-06.3-implementation-report.md`.
+
 ## Sprint 7 — Integration and SDK
 
 **Objective:** Stable library/CLI/SDK; optional private Reeprov; no IRIS coupling in this repo.

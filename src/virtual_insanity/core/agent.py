@@ -102,8 +102,24 @@ FINALIZE_NODE = "finalize"
 MAX_RECOVERY_ATTEMPTS = 2
 MAX_RUNTIME_INTERVENTIONS = 2
 MAX_PROTOCOL_REPAIRS = 4
+COMPLETION_RESERVE_TOKENS = 8_000
+COMPLETION_RESERVE_STEPS = 2
 BROWSER_RECOVERY_ATTEMPTS = 6
 AGENT_RECURSION_CEILING = 256
+_VISUAL_ENTRY_TOOLS = frozenset({"desktop_observe", "desktop_import_file"})
+_DESKTOP_SCOPED_ERRORS = frozenset(
+    {
+        "stale_element",
+        "element_not_found",
+        "invalid_coordinates",
+        "desktop_error",
+        "wrong_field_context",
+        "empty_document_save_blocked",
+        "duplicate_desktop_action",
+        "uncertain_desktop_action",
+        "invalid_model_response",
+    }
+)
 _BROWSER_RECOVERY = frozenset(
     {
         "stale_element",
@@ -114,6 +130,7 @@ _BROWSER_RECOVERY = frozenset(
         "invalid_coordinates",
         "desktop_error",
         "wrong_field_context",
+        "empty_document_save_blocked",
         "duplicate_desktop_action",
         "uncertain_desktop_action",
         "runtime_eval_discrepancy",
@@ -324,6 +341,17 @@ def _start_lazy_session(
         if os.environ.get("VI_VISUAL_RECORD", "").lower() in {"1", "true", "yes"}:
             record = root / "visual" / request.require_run_id()
         desktop = DesktopSession()
+        desktop.configure_mission_guard(
+            objective=request.objective,
+            require_nonempty_document=(
+                True
+                if (
+                    request.acceptance is not None
+                    and bool(request.acceptance.required_artifact_contains)
+                )
+                else None
+            ),
+        )
         workspace.desktop_session = desktop  # type: ignore[attr-defined]
         start_t = time.monotonic()
         started = desktop.start(
@@ -376,6 +404,109 @@ def _runtime_evaluator_enabled(config: RunnableConfig) -> bool:
 def _desktop_transfer_enabled(config: RunnableConfig) -> bool:
     configurable = config.get("configurable") or {}
     return bool(configurable.get("desktop_transfer"))
+
+
+def _pending_finalization_tools(
+    visible: dict[str, Any], state: GraphState, config: RunnableConfig
+) -> list[str]:
+    observations = list(state.get("observations") or [])
+    ok_tools = {str(item.get("tool_id") or "") for item in observations if item.get("ok") is True}
+    pending: list[str] = []
+    if (
+        _desktop_transfer_enabled(config)
+        and _write_allowed(config)
+        and "desktop_export_file" in visible
+        and "desktop_export_file" not in ok_tools
+        and any(t.startswith("desktop_") for t in ok_tools)
+    ):
+        pending.append("desktop_export_file")
+    schema = _output_schema(config)
+    needs_artifact = (schema is not None and bool(schema.artifact_fields)) or bool(
+        state.get("required_artifact_fields")
+    )
+    if needs_artifact and not list(state.get("artifacts") or []) and "artifact_write" in visible:
+        pending.append("artifact_write")
+    pending.append("finish")
+    return pending
+
+
+def _completion_reserve_active(
+    state: GraphState, remaining_tokens: int, remaining_steps: int
+) -> bool:
+    max_tokens = int(state.get("max_tokens") or 0)
+    token_reserve = (
+        bool(state.get("tokens_usage_known", True))
+        and max_tokens >= 20_000
+        and remaining_tokens <= COMPLETION_RESERVE_TOKENS
+    )
+    step_reserve = int(state.get("max_steps") or 0) >= 6 and remaining_steps <= (
+        COMPLETION_RESERVE_STEPS
+    )
+    return token_reserve or step_reserve
+
+
+def _phase_scoped_tools(
+    visible: dict[str, Any],
+    state: GraphState,
+    config: RunnableConfig,
+    *,
+    reserve_active: bool = False,
+    pending_finalization: list[str] | None = None,
+) -> dict[str, Any]:
+    """Return an execution-phase subset of already-authorized visible tools.
+
+    Never expands authority beyond ``visible``. Always expands back to full
+    ``visible`` when recovering from any error so recovery is never blocked.
+    """
+    last_err = state.get("last_error_class")
+    if last_err and last_err not in _DESKTOP_SCOPED_ERRORS:
+        return visible
+
+    observations = list(state.get("observations") or [])
+    ok_tools = [str(item.get("tool_id") or "") for item in observations if item.get("ok") is True]
+    has_desktop_ok = any(t.startswith("desktop_") for t in ok_tools)
+    has_prog_ok = any(
+        not t.startswith("desktop_") and not t.startswith("browser_") and not t.startswith("web_")
+        for t in ok_tools
+    )
+
+    if reserve_active and pending_finalization:
+        keep_ids = {t for t in pending_finalization if t in visible}
+        if has_desktop_ok and "desktop_observe" in visible:
+            keep_ids.add("desktop_observe")
+        if keep_ids:
+            return {tid: visible[tid] for tid in visible if tid in keep_ids}
+
+    enabled = _enabled_modalities(config)
+    if ExecutionMode.VISUAL not in enabled or ExecutionMode.PROGRAMMATIC not in enabled:
+        return visible
+
+    # Programmatic-before-visual: expose programmatic tools + visual entry tools only.
+    if not has_desktop_ok and state.get("recommended_modality") == "programmatic":
+        scoped = {
+            tid: spec
+            for tid, spec in visible.items()
+            if not tid.startswith("desktop_") or tid in _VISUAL_ENTRY_TOOLS
+        }
+        return scoped or visible
+
+    # Visual phase after programmatic phase already produced evidence:
+    # keep all visual/desktop tools (including import/export); hide unrelated programmatic schemas.
+    if has_desktop_ok and has_prog_ok and ok_tools and ok_tools[-1].startswith("desktop_"):
+        scoped = {tid: spec for tid, spec in visible.items() if tid.startswith("desktop_")}
+        return scoped or visible
+
+    return visible
+
+
+def _estimate_tool_schema_tokens(cards: list[dict[str, Any]], *, protocol: str) -> int:
+    if protocol == ActionProtocol.OLLAMA_TOOLS.value:
+        from virtual_insanity.models.protocol import native_tool_definitions
+
+        serialized = json.dumps(native_tool_definitions(cards), default=str)
+    else:
+        serialized = json.dumps(cards, default=str)
+    return max(1, round(len(serialized) / 3.5))
 
 
 def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
@@ -882,7 +1013,20 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         if int(state.get("steps_executed", 0)) >= int(state["max_steps"]):
             raise BudgetExceededError("step budget exhausted")
         remaining_tokens = int(state["max_tokens"]) - int(state.get("tokens_used", 0))
-        visible = _visible_tools(state, config)
+        remaining_steps = int(state["max_steps"]) - int(state.get("steps_executed", 0))
+        remaining_tools = int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
+        full_visible = _visible_tools(state, config)
+        reserve_active = _completion_reserve_active(state, remaining_tokens, remaining_steps)
+        pending_final = (
+            _pending_finalization_tools(full_visible, state, config) if reserve_active else []
+        )
+        visible = _phase_scoped_tools(
+            full_visible,
+            state,
+            config,
+            reserve_active=reserve_active,
+            pending_finalization=pending_final,
+        )
         packed = pack_model_context(
             list(state.get("observations") or []),
             trajectory_pairs=_conversation_continuity(config),
@@ -892,6 +1036,10 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
         active = _active_subgoal(state)
         ordered_ids = prioritize_tool_ids(sorted(visible), active)
         visible = {tool_id: visible[tool_id] for tool_id in ordered_ids if tool_id in visible}
+        provider = _provider(config)
+        protocol = _provider_protocol(provider)
+        cards = tool_cards(visible, protocol=protocol.value)
+        schema_tokens_est = _estimate_tool_schema_tokens(cards, protocol=protocol.value)
         _emit(
             config,
             run_id=run_id,
@@ -899,6 +1047,8 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             status="selected",
             node_id=REASON_NODE,
             context_item_count=len(compact) + int(packed.current_page is not None),
+            tool_schema_tokens=schema_tokens_est,
+            visible_tool_count=len(visible),
         )
         _emit(
             config,
@@ -913,11 +1063,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             budget_limit=int(state["max_tokens"]),
             budget_usage_known=bool(state.get("tokens_usage_known", True)),
         )
-        provider = _provider(config)
         timeout = bounded_timeout(remaining, float(state["deadline_monotonic"]))
-        protocol = _provider_protocol(provider)
-        remaining_steps = int(state["max_steps"]) - int(state.get("steps_executed", 0))
-        remaining_tools = int(state["max_tool_calls"]) - int(state.get("tool_calls", 0))
         working = None
         schema = _output_schema(config)
         required_fields = list(state.get("required_artifact_fields") or [])
@@ -943,6 +1089,8 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 remaining_tool_calls=remaining_tools,
                 current_page=packed.current_page,
                 recommended_modality=state.get("recommended_modality"),
+                completion_reserve_active=reserve_active,
+                pending_finalization=pending_final,
             )
         decision_started = time.monotonic()
         completion = provider.complete(
@@ -951,7 +1099,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 objective=state["objective"],
                 timeout_seconds=timeout,
                 tool_ids=list(visible),
-                tools=tool_cards(visible, protocol=protocol.value),
+                tools=cards,
                 observations=compact,
                 last_error_class=state.get("last_error_class"),
                 last_error_detail=state.get("last_error_detail"),
@@ -991,6 +1139,8 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
                 "prompt_tokens": completion.prompt_tokens,
                 "completion_tokens": completion.completion_tokens,
                 "usage_known": completion.usage_known,
+                "tool_schema_tokens": schema_tokens_est,
+                "visible_tool_count": len(visible),
                 "latency_ms": round((time.monotonic() - decision_started) * 1000),
             }
         )
@@ -1666,6 +1816,7 @@ def verify(state: GraphState, config: RunnableConfig) -> GraphState:
             disposition=disposition if isinstance(disposition, str) else None,
             require_browser_evidence="browser" in required,
             require_research_evidence="research" in required,
+            workspace=_workspace(config),
         )
         _emit(
             config,
@@ -2113,6 +2264,17 @@ def run_agent_mission(
                 record = root / "visual" / run_id
             staging = workspace.root / "private" / "desktop"
             desktop = DesktopSession()
+            desktop.configure_mission_guard(
+                objective=request.objective,
+                require_nonempty_document=(
+                    True
+                    if (
+                        request.acceptance is not None
+                        and bool(request.acceptance.required_artifact_contains)
+                    )
+                    else None
+                ),
+            )
             start_t = time.monotonic()
             started_obs = desktop.start(
                 apps=list(request.visual_apps or ["fixture"]),
