@@ -13,6 +13,7 @@ def derive_working_state(
     remaining_steps: int,
     remaining_tool_calls: int,
     current_page: dict[str, Any] | None = None,
+    recommended_modality: str | None = None,
 ) -> dict[str, Any]:
     completed: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -76,25 +77,53 @@ def derive_working_state(
                     }
                 )
     desktop = None
+    desktop_actions: list[dict[str, Any]] = []
+    confirmed_typed: list[str] = []
+    for item in observations:
+        tool_id = str(item.get("tool_id") or "")
+        if tool_id in {"desktop_click", "desktop_type", "desktop_key"} and item.get("ok") is True:
+            raw_out = item.get("output")
+            out_dict: dict[str, Any] = raw_out if isinstance(raw_out, dict) else {}
+            raw_args = item.get("arguments")
+            args_dict: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+            entry: dict[str, Any] = {
+                "tool_id": tool_id,
+                "action_outcome": out_dict.get("action_outcome"),
+                "screen_changed": out_dict.get("screen_changed"),
+            }
+            if tool_id == "desktop_click" and out_dict.get("clicked_label"):
+                entry["label"] = out_dict.get("clicked_label")
+            if tool_id == "desktop_type" and isinstance(args_dict.get("text"), str):
+                typed = str(args_dict["text"])
+                entry["text"] = typed[:64]
+                if out_dict.get("action_outcome") == "confirmed" and typed not in confirmed_typed:
+                    confirmed_typed.append(typed[:64])
+            if tool_id == "desktop_key" and args_dict.get("key"):
+                entry["key"] = args_dict.get("key")
+            desktop_actions.append(entry)
     for item in reversed(observations):
         tool_id = str(item.get("tool_id") or "")
         if tool_id.startswith("desktop_") and item.get("ok") is True:
             raw_desktop = item.get("output")
             desk_out = raw_desktop if isinstance(raw_desktop, dict) else {}
+            scene = desk_out.get("scene") if isinstance(desk_out.get("scene"), dict) else {}
             desktop = {
                 "observation_id": desk_out.get("observation_id") or item.get("observation_id"),
                 "active_app": desk_out.get("active_app"),
                 "generation": desk_out.get("generation"),
                 "summary": desk_out.get("summary"),
+                "dialog": scene.get("dialog") if isinstance(scene, dict) else None,
                 "x": desk_out.get("x"),
                 "y": desk_out.get("y"),
+                "recent_actions": desktop_actions[-6:],
+                "confirmed_typed_texts": confirmed_typed[-4:],
             }
             break
     pending = ["finish with the objective answer using tool evidence"]
     if any(str(item.get("tool_id") or "").startswith("desktop_") for item in observations):
         pending = [
-            "continue visual interaction until each requested GUI outcome is visibly evidenced; "
-            "an executed action alone is not a completed objective"
+            "verify each requested GUI step is complete in the visible scene before finishing; "
+            "do not repeat already confirmed text entry"
         ]
     if searches and sources:
         pending = ["finish using retrieved sources; do not repeat the same search"]
@@ -118,6 +147,7 @@ def derive_working_state(
         "candidate_sources": sources[-8:],
         "remaining_steps": remaining_steps,
         "remaining_tool_calls": remaining_tool_calls,
+        "recommended_modality": recommended_modality,
         "desktop": desktop,
         "note": "working state is a runtime proposal, not verified completion",
     }

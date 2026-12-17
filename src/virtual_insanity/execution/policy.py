@@ -13,7 +13,12 @@ from virtual_insanity.core.errors import (
     ConfigurationError,
     UnsupportedExecutionError,
 )
-from virtual_insanity.tools.registry import RESEARCH_TOOLS, ToolSpec, get_registry
+from virtual_insanity.tools.registry import (
+    DESKTOP_TRANSFER_TOOLS,
+    RESEARCH_TOOLS,
+    ToolSpec,
+    get_registry,
+)
 
 _PERMISSION_RANK = {
     PermissionClass.READ_ONLY: 0,
@@ -35,6 +40,7 @@ class ExecutionPolicy(BaseModel):
     allow_research: bool = False
     allow_visual: bool = False
     allow_desktop_interaction: bool = False
+    allow_desktop_transfer: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
 
@@ -66,6 +72,7 @@ def authorize_action(
     enabled_modalities: set[ExecutionMode] | None = None,
     research_enabled: bool = False,
     desktop_interaction_enabled: bool = False,
+    desktop_transfer_enabled: bool = False,
 ) -> None:
     """Authorize using the policy and trusted registry, never model permission labels."""
 
@@ -101,6 +108,11 @@ def authorize_action(
             raise AuthorizationError("research is not authorized by policy")
         if not research_enabled:
             raise AuthorizationError("research is not enabled for this mission")
+    if action.tool_id in DESKTOP_TRANSFER_TOOLS:
+        if not policy.allow_desktop_transfer:
+            raise AuthorizationError("desktop artifact transfer is not authorized by policy")
+        if not desktop_transfer_enabled:
+            raise AuthorizationError("desktop artifact transfer is not enabled for this mission")
     if spec.modality != action.modality:
         raise AuthorizationError("tool modality mismatch")
     trusted = spec.permission

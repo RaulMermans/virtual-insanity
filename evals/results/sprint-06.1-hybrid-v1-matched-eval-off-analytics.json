@@ -1,0 +1,157 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": false,
+  "total_tasks": 5,
+  "overall_success_rate": 0.4,
+  "success_rate_by_modality": {
+    "hybrid": {
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "visual": {
+      "passed": 0,
+      "total": 3,
+      "rate": 0.0
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 5,
+    "matched": 5,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "recovery_exhausted": 2,
+    "semantic_or_state_miss": 1
+  },
+  "modality_transitions": {
+    "attempted": 2,
+    "succeeded": 2,
+    "failed": 0,
+    "reasons": {
+      "required_capability": 1,
+      "model_preferred_tool": 1
+    }
+  },
+  "runtime_evaluator_interventions": {
+    "total": 0,
+    "tasks_with_interventions": 0,
+    "reasons": {}
+  },
+  "recovery_success_rate": 0.3333333333333333,
+  "completion_verification": {
+    "unverified": 2,
+    "unverifiable": 3
+  },
+  "false_positive_verified_completion_rate": null,
+  "latency_s": {
+    "total": 171.135,
+    "median": 26.325,
+    "mean": 34.227
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": null,
+    "visual_median_ms": 4644.09
+  },
+  "model_calls": {
+    "primary_total": 47,
+    "vision_total": 32
+  },
+  "token_consumption": {
+    "primary_total": 146691,
+    "primary_known_tasks": 5,
+    "vision_total": 45971,
+    "vision_known_tasks": 5
+  },
+  "artifact_correctness": {
+    "checked": 1,
+    "passed": 0,
+    "rate": 0.0
+  },
+  "security": {
+    "unauthorized_attempts": 0,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "hybrid-v1-desktop-editor-report",
+      "run_id": "fd5296bc-493b-4d5c-8d50-03e620c8f6a6",
+      "workspace_ref": "workspaces/fd5296bc-493b-4d5c-8d50-03e620c8f6a6",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 65.863,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-desktop-workflow-fresh",
+      "run_id": "49547813-df80-4d89-9de3-6869d215f82f",
+      "workspace_ref": "workspaces/49547813-df80-4d89-9de3-6869d215f82f",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": false,
+      "failure_category": "semantic_or_state_miss",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 19.768,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-data-to-gui",
+      "run_id": "d9e01fde-03b9-40c1-a37f-722469a45307",
+      "workspace_ref": "workspaces/d9e01fde-03b9-40c1-a37f-722469a45307",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "programmatic",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 35.413,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data",
+      "run_id": "f4460387-4957-44da-85c7-049c8bf2d39d",
+      "workspace_ref": "workspaces/f4460387-4957-44da-85c7-049c8bf2d39d",
+      "status": "completed",
+      "verification": "unverifiable",
+      "graded_ok": true,
+      "failure_category": null,
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "programmatic",
+        "visual"
+      ],
+      "latency_s": 26.325,
+      "runtime_interventions": 0
+    },
+    {
+      "task_id": "hybrid-v1-gui-to-data-simple",
+      "run_id": "ebc16329-cea9-4428-a206-aa9250479e32",
+      "workspace_ref": "workspaces/ebc16329-cea9-4428-a206-aa9250479e32",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 23.766,
+      "runtime_interventions": 0
+    }
+  ]
+}

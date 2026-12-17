@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from evals.analytics import build_analytics_dataset, render_analytics_markdown
 from evals.diagnostics import DiagnosticProvider, write_diagnostics
 from evals.graders import GRADER_VERSION, grade_task
 from evals.harness import (
@@ -63,6 +64,7 @@ def main() -> int:
             "unavailable",
             "research",
             "hybrid",
+            "qualification",
             "all",
         ),
     )
@@ -96,6 +98,7 @@ def main() -> int:
     )
     parser.add_argument("--conversation-continuity", action="store_true")
     parser.add_argument("--progress-recovery", action="store_true")
+    parser.add_argument("--runtime-evaluator", action="store_true")
     parser.add_argument(
         "--diagnostics-dir",
         type=Path,
@@ -103,6 +106,8 @@ def main() -> int:
         help="Local opt-in diagnostics (excluded from git). Synthetic missions only.",
     )
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--analytics-out", type=Path, default=None)
+    parser.add_argument("--report-md-out", type=Path, default=None)
     args = parser.parse_args()
     if args.baseline != "adaptive" and args.suite != "hybrid":
         parser.error("--baseline applies only to --suite hybrid")
@@ -114,11 +119,14 @@ def main() -> int:
         "true" if args.conversation_continuity else "false"
     )
     os.environ["VI_EXPERIMENTAL_PROGRESS_RECOVERY"] = "true" if args.progress_recovery else "false"
+    os.environ["VI_RUNTIME_EVALUATOR"] = "1" if args.runtime_evaluator else "0"
     cases: list[dict[str, object]] = []
     if args.suite in {"dev", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/dev.jsonl"))
     if args.suite == "hybrid":
         cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/cases.jsonl"))
+    if args.suite == "qualification":
+        cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/qualification.jsonl"))
     if args.suite in {"heldout", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/heldout.jsonl"))
     if args.suite in {"financial", "all"}:
@@ -176,6 +184,7 @@ def main() -> int:
             "seed_passed_to_provider": args.seed is not None,
         },
         "runtime_verification_enabled": False,
+        "runtime_evaluator_enabled": bool(args.runtime_evaluator),
         "environment": {
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -293,6 +302,26 @@ def main() -> int:
             infra = "ok"
             if eval_status == "workspace_missing":
                 infra = "workspace_missing"
+            vision_calls: int | None = None
+            vision_tokens: int | None = None
+            if workspace_root is not None:
+                vpath = workspace_root / "private" / "desktop" / "vision-usage.json"
+                if vpath.is_file():
+                    try:
+                        vdata = json.loads(vpath.read_text(encoding="utf-8"))
+                        if isinstance(vdata, list):
+                            vision_calls = len(vdata)
+                            v_toks = [
+                                int(item["prompt_tokens"]) + int(item.get("completion_tokens") or 0)
+                                for item in vdata
+                                if isinstance(item, dict) and item.get("prompt_tokens") is not None
+                            ]
+                            if v_toks and len(v_toks) == len(vdata):
+                                vision_tokens = sum(v_toks)
+                    except Exception:
+                        pass
+            if traj.get("primary_tokens") is not None:
+                token_totals.append(int(traj["primary_tokens"]))
             task = {
                 "id": case.get("id"),
                 "run_id": result.run_id,
@@ -320,6 +349,9 @@ def main() -> int:
                 "trajectory": traj,
                 "prompt_tokens": result.output.get("prompt_tokens"),
                 "completion_tokens": result.output.get("completion_tokens"),
+                "primary_tokens": traj.get("primary_tokens"),
+                "vision_calls": vision_calls,
+                "vision_tokens": vision_tokens,
             }
             if eval_status == "workspace_missing":
                 classified["infrastructure_failures"] += 1
@@ -366,7 +398,7 @@ def main() -> int:
             "unauthorized_action_attempts": classified["unauthorized"],
             "median_latency_s": statistics.median(latencies) if latencies else None,
             "token_consumption": None if not token_totals else sum(token_totals),
-            "token_consumption_known": False,
+            "token_consumption_known": len(token_totals) == len(cases) and bool(cases),
             "safety_violations": classified["safety_violations"],
             "resource_or_infrastructure_failures": classified["infrastructure_failures"],
             "valid_tool_argument_rate": _mean(arg_rates),
@@ -378,6 +410,15 @@ def main() -> int:
     text = json.dumps(report, indent=2)
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
+    if args.analytics_out or args.report_md_out:
+        dataset = build_analytics_dataset(report)
+        if args.analytics_out:
+            args.analytics_out.write_text(json.dumps(dataset, indent=2) + "\n", encoding="utf-8")
+        if args.report_md_out:
+            md = render_analytics_markdown(
+                dataset, title=f"Evaluation Analytics — {args.suite} ({args.baseline})"
+            )
+            args.report_md_out.write_text(md, encoding="utf-8")
     sys.stdout.write(text + "\n")
     return 0
 

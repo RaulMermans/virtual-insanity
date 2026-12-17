@@ -37,6 +37,17 @@ KNOWN_TOOL_IDS = frozenset(
         "desktop_type",
         "desktop_key",
         "desktop_scroll",
+        "desktop_import_file",
+        "desktop_export_file",
+        "web_search",
+        "web_fetch",
+        "web_download",
+        "excel_inspect",
+        "excel_read",
+        "excel_query",
+        "python_inspect",
+        "image_ask",
+        "audio_transcribe",
         "unregistered_tool",
     }
 )
@@ -75,6 +86,8 @@ class EventType(StrEnum):
     DESKTOP_FAILED = "desktop.failed"
     DESKTOP_CLEANUP = "desktop.cleanup"
     MODALITY = "modality.transition"
+    ROUTING_RECOMMENDED = "routing.recommended"
+    RUNTIME_INTERVENTION = "runtime.intervention"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
 
@@ -112,6 +125,7 @@ class TraceEvent(BaseModel):
     grounding_class: str | None = None
     observation_generation: int | None = Field(default=None, ge=0)
     route_reason: str | None = None
+    recommended_modality: str | None = None
 
     @field_validator("error_class", "failure_class")
     @classmethod

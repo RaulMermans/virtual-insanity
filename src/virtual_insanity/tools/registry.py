@@ -33,6 +33,10 @@ from virtual_insanity.core.errors import ToolError
 from virtual_insanity.desktop.tools import (
     DESKTOP_DESCRIPTIONS,
     ClickInput,
+    DesktopExportInput,
+    DesktopExportOutput,
+    DesktopImportInput,
+    DesktopImportOutput,
     DesktopObservation,
     KeyInput,
     LocateInput,
@@ -40,6 +44,8 @@ from virtual_insanity.desktop.tools import (
     ObserveDesktopInput,
     ScrollInput,
     TypeInput,
+    export_file_handler,
+    import_file_handler,
     locate_handler,
     scroll_handler,
 )
@@ -693,7 +699,7 @@ def get_registry() -> dict[str, ToolSpec]:
                 description=DESKTOP_DESCRIPTIONS["desktop_observe"],
                 permission=read,
                 modality=visual,
-                timeout_seconds=15.0,
+                timeout_seconds=90.0,
                 input_schema=ObserveDesktopInput,
                 output_schema=DesktopObservation,
                 handler=desktop_observe_handler,
@@ -715,7 +721,7 @@ def get_registry() -> dict[str, ToolSpec]:
                 description=DESKTOP_DESCRIPTIONS["desktop_click"],
                 permission=desktop_touch,
                 modality=visual,
-                timeout_seconds=15.0,
+                timeout_seconds=90.0,
                 input_schema=ClickInput,
                 output_schema=DesktopObservation,
                 handler=desktop_click_handler,
@@ -726,7 +732,7 @@ def get_registry() -> dict[str, ToolSpec]:
                 description=DESKTOP_DESCRIPTIONS["desktop_type"],
                 permission=desktop_touch,
                 modality=visual,
-                timeout_seconds=15.0,
+                timeout_seconds=90.0,
                 input_schema=TypeInput,
                 output_schema=DesktopObservation,
                 handler=desktop_type_handler,
@@ -737,7 +743,7 @@ def get_registry() -> dict[str, ToolSpec]:
                 description=DESKTOP_DESCRIPTIONS["desktop_key"],
                 permission=desktop_touch,
                 modality=visual,
-                timeout_seconds=8.0,
+                timeout_seconds=90.0,
                 input_schema=KeyInput,
                 output_schema=DesktopObservation,
                 handler=desktop_key_handler,
@@ -748,10 +754,32 @@ def get_registry() -> dict[str, ToolSpec]:
                 description=DESKTOP_DESCRIPTIONS["desktop_scroll"],
                 permission=desktop_touch,
                 modality=visual,
-                timeout_seconds=8.0,
+                timeout_seconds=90.0,
                 input_schema=ScrollInput,
                 output_schema=DesktopObservation,
                 handler=scroll_handler,
+                needs_workspace=True,
+            ),
+            "desktop_import_file": ToolSpec(
+                tool_id="desktop_import_file",
+                description=DESKTOP_DESCRIPTIONS["desktop_import_file"],
+                permission=desktop_touch,
+                modality=visual,
+                timeout_seconds=12.0,
+                input_schema=DesktopImportInput,
+                output_schema=DesktopImportOutput,
+                handler=import_file_handler,
+                needs_workspace=True,
+            ),
+            "desktop_export_file": ToolSpec(
+                tool_id="desktop_export_file",
+                description=DESKTOP_DESCRIPTIONS["desktop_export_file"],
+                permission=write,
+                modality=visual,
+                timeout_seconds=12.0,
+                input_schema=DesktopExportInput,
+                output_schema=DesktopExportOutput,
+                handler=export_file_handler,
                 needs_workspace=True,
             ),
         }
@@ -768,6 +796,9 @@ def tool_cards(
     return [spec.model_tool_card(protocol=protocol) for spec in selected.values()]
 
 
+DESKTOP_TRANSFER_TOOLS = frozenset({"desktop_import_file", "desktop_export_file"})
+
+
 def select_tools(
     *,
     supported_tools: list[str],
@@ -777,6 +808,7 @@ def select_tools(
     allow_workspace_write: bool,
     enabled_modalities: set[ExecutionMode] | None = None,
     research_enabled: bool = False,
+    desktop_transfer_enabled: bool = False,
     workspace_suffixes: set[str] | None = None,
 ) -> dict[str, ToolSpec]:
     allowed = set(supported_tools)
@@ -790,6 +822,8 @@ def select_tools(
         if spec.tool_id not in allowed:
             continue
         if spec.tool_id in RESEARCH_TOOLS and not research_enabled:
+            continue
+        if spec.tool_id in DESKTOP_TRANSFER_TOOLS and not desktop_transfer_enabled:
             continue
         if spec.needs_workspace and not workspace_present:
             continue

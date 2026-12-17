@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,13 +18,24 @@ from typing import Any
 
 from virtual_insanity.core.errors import ToolError, UnsupportedExecutionError
 from virtual_insanity.desktop.grounding import (
+    GROUNDING_JSON_SCHEMA,
+    SCENE_JSON_SCHEMA,
     GroundingBox,
     MappedPoint,
     grounding_prompt,
+    grounding_repair_prompt,
     map_grounding,
     parse_grounding_text,
     parse_scene_text,
     scene_prompt,
+)
+from virtual_insanity.desktop.transfer import (
+    ALLOWED_TRANSFER_ROOT,
+    MAX_TRANSFER_BYTES,
+    TransferProvenance,
+    content_type_for_name,
+    validate_transfer_bytes,
+    validate_transfer_name,
 )
 from virtual_insanity.desktop.worker import (
     DOCKERFILE_DIR,
@@ -46,11 +58,14 @@ _PROBE: dict[str, Any] | None = None
 MAX_SCREENSHOT_BYTES = 2_000_000
 
 
-def _run(argv: list[str], *, timeout: float) -> subprocess.CompletedProcess[bytes]:
+def _run(
+    argv: list[str], *, timeout: float, stdin_bytes: bytes | None = None
+) -> subprocess.CompletedProcess[bytes]:
     try:
         return subprocess.run(
             argv,
             check=False,
+            input=stdin_bytes,
             capture_output=True,
             timeout=timeout,
         )
@@ -94,6 +109,10 @@ class DesktopSession:
             "yes",
         }
         self._pending_click: tuple[int, int] | None = None
+        self.action_history: list[dict[str, Any]] = []
+        self._typed_records: list[dict[str, Any]] = []
+        self._last_mutating_action: str | None = None
+        self.transfers: list[dict[str, Any]] = []
 
     def start(
         self,
@@ -177,7 +196,12 @@ class DesktopSession:
         raise UnsupportedExecutionError(last_error, code="capability_unavailable")
 
     def _exec(
-        self, inner: list[str], *, timeout: float = 8.0, respect_deadline: bool = True
+        self,
+        inner: list[str],
+        *,
+        timeout: float = 8.0,
+        respect_deadline: bool = True,
+        stdin_bytes: bytes | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
         if self.closed or not self.container:
             raise ToolError("desktop session is not running", code="operation_cancelled")
@@ -190,6 +214,7 @@ class DesktopSession:
         argv = [
             "docker",
             "exec",
+            *(["-i"] if stdin_bytes is not None else []),
             "-u",
             "1000:1000",
             "-e",
@@ -202,7 +227,7 @@ class DesktopSession:
             f"{inner_timeout:.3f}s",
             *inner,
         ]
-        result = _run(argv, timeout=timeout)
+        result = _run(argv, timeout=timeout, stdin_bytes=stdin_bytes)
         if result.returncode == 124:
             raise ToolError("desktop worker operation timed out", code="tool_timeout")
         return result
@@ -278,6 +303,9 @@ class DesktopSession:
                 f"dialog={scene.get('dialog') or 'none'}; "
                 f"controls={len(scene.get('controls') or [])}"
             )
+        in_dialog = self._is_save_or_file_dialog(scene)
+        if self.active_app in {"editor", "mousepad"} and not in_dialog:
+            summary = f"{summary}; document canvas ready for click/type before Save As"
         return {
             "observation_id": observation_id,
             "generation": self.generation,
@@ -287,6 +315,7 @@ class DesktopSession:
             "active_app": self.active_app,
             "summary": summary,
             "scene": scene,
+            "in_file_dialog": in_dialog,
             "untrusted": True,
         }
 
@@ -332,6 +361,7 @@ class DesktopSession:
                     "model": model_id,
                     "prompt": scene_prompt(width=record["width"], height=record["height"]),
                     "images": [base64.b64encode(record["bytes"]).decode("ascii")],
+                    "format": SCENE_JSON_SCHEMA,
                     "stream": False,
                     "options": {"temperature": 0, "num_predict": 450},
                 },
@@ -387,49 +417,74 @@ class DesktopSession:
         digest = status.get("digest")
         self.vision_digest = str(digest) if isinstance(digest, str) else None
         encoded = base64.b64encode(record["bytes"]).decode("ascii")
-        prompt = grounding_prompt(
-            description[:240], width=int(record["width"]), height=int(record["height"])
-        )
-        remaining = (self.deadline or time.monotonic() + 120.0) - time.monotonic()
-        if remaining <= 0:
-            raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
-        with INFERENCE_LOCK:
-            payload = ollama_json(
-                "/api/generate",
-                {
-                    "model": model_id,
-                    "prompt": prompt,
-                    "images": [encoded],
-                    "stream": False,
-                    "options": {"temperature": 0, "num_predict": 160},
-                },
-                timeout=min(120.0, remaining),
+        prompts = [
+            grounding_prompt(
+                description[:240], width=int(record["width"]), height=int(record["height"])
+            ),
+            grounding_repair_prompt(
+                description[:240], width=int(record["width"]), height=int(record["height"])
+            ),
+        ]
+        box: GroundingBox | None = None
+        last_exc: ToolError | None = None
+        for attempt_idx, prompt in enumerate(prompts):
+            remaining = (self.deadline or time.monotonic() + 120.0) - time.monotonic()
+            if remaining <= 0:
+                raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
+            with INFERENCE_LOCK:
+                payload = ollama_json(
+                    "/api/generate",
+                    {
+                        "model": model_id,
+                        "prompt": prompt,
+                        "images": [encoded],
+                        "format": GROUNDING_JSON_SCHEMA,
+                        "stream": False,
+                        "options": {"temperature": 0, "num_predict": 160},
+                    },
+                    timeout=min(120.0, remaining),
+                )
+            text = str(payload.get("response") or "")
+            self.last_grounding_text = text[:500]
+            usage = {
+                "kind": "locate" if attempt_idx == 0 else "locate_retry",
+                "observation_id": target_id,
+                "prompt_tokens": payload.get("prompt_eval_count"),
+                "completion_tokens": payload.get("eval_count"),
+            }
+            if self.diagnostics_enabled:
+                usage["raw_response"] = text[:500]
+            self.vision_usage.append(usage)
+            try:
+                candidate = parse_grounding_text(text)
+                if candidate.found and self.grounded_clicks and candidate.coord_space is None:
+                    raise ToolError(
+                        "grounding omitted coordinate convention", code="invalid_coordinates"
+                    )
+                box = candidate
+                break
+            except ToolError as exc:
+                last_exc = exc
+                if attempt_idx == 0 and exc.code in {"invalid_coordinates", "element_not_found"}:
+                    continue
+                raise
+        if box is None:
+            raise last_exc or ToolError(
+                "element was not located reliably", code="element_not_found"
             )
-        text = str(payload.get("response") or "")
-        self.last_grounding_text = text[:500]
-        usage = {
-            "kind": "locate",
-            "observation_id": target_id,
-            "prompt_tokens": payload.get("prompt_eval_count"),
-            "completion_tokens": payload.get("eval_count"),
-        }
-        if self.diagnostics_enabled:
-            usage["raw_response"] = text[:500]
-        self.vision_usage.append(usage)
-        box = parse_grounding_text(text)
-        if self.grounded_clicks and box.coord_space is None:
-            raise ToolError("grounding omitted coordinate convention", code="invalid_coordinates")
         mapped = map_grounding(
             box,
             screen_w=int(record["width"]),
             screen_h=int(record["height"]),
         )
         ref = f"target-{self.generation:04d}-{len(self.groundings) + 1:02d}"
+        resolved_label = mapped.label or description[:64]
         self.groundings[ref] = {
             "observation_id": target_id,
             "sha256": record["sha256"],
             "x": mapped.x,
             "y": mapped.y,
+            "label": resolved_label,
         }
         return {
             "observation_id": target_id,
@@ -439,7 +494,7 @@ class DesktopSession:
             "bbox": list(mapped.bbox) if mapped.bbox else None,
             "coord_space": mapped.coord_space,
             "uncertainty": mapped.uncertainty,
-            "label": mapped.label or description[:64],
+            "label": resolved_label,
             "model_id": model_id,
             "digest": self.vision_digest,
             "found": True,
@@ -469,6 +524,61 @@ class DesktopSession:
             raise ToolError("desktop mission deadline exceeded", code="tool_timeout")
         time.sleep(min(0.15, remaining))
 
+    @staticmethod
+    def _is_save_or_file_dialog(scene: object) -> bool:
+        if not isinstance(scene, dict):
+            return False
+        dialog = scene.get("dialog")
+        if isinstance(dialog, str) and any(
+            token in dialog.casefold() for token in ("save", "open", "file", "choose")
+        ):
+            return True
+        controls = scene.get("controls")
+        if isinstance(controls, list):
+            for ctrl in controls:
+                if not isinstance(ctrl, dict):
+                    continue
+                role = str(ctrl.get("role") or "").casefold()
+                label = str(ctrl.get("label") or "").casefold()
+                if role == "dialog_filename_input":
+                    return True
+                if role == "dialog" and any(
+                    token in label for token in ("save", "open", "file", "choose")
+                ):
+                    return True
+        vtext = scene.get("visible_text")
+        if isinstance(vtext, list):
+            joined = " ".join(str(item).casefold() for item in vtext if isinstance(item, str))
+            if any(
+                marker in joined
+                for marker in ("file name:", "files of type:", "directory: /home/viworker")
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _looks_like_filename(text: str) -> bool:
+        return bool(re.fullmatch(r"[A-Za-z0-9._-]+\.(?:txt|csv|json|md)", text.strip()))
+
+    @staticmethod
+    def _text_visible_in_scene(text: str, scene: object) -> bool:
+        if not isinstance(scene, dict):
+            return False
+        needle = text.strip().casefold()
+        if not needle:
+            return False
+        haystacks: list[str] = []
+        for key in ("visible_text", "values"):
+            items = scene.get(key)
+            if isinstance(items, list):
+                haystacks.extend(str(item) for item in items if isinstance(item, str))
+        controls = scene.get("controls")
+        if isinstance(controls, list):
+            for ctrl in controls:
+                if isinstance(ctrl, dict) and isinstance(ctrl.get("visible_value"), str):
+                    haystacks.append(ctrl["visible_value"])
+        return any(needle in entry.casefold() for entry in haystacks)
+
     def click(
         self,
         *,
@@ -477,6 +587,7 @@ class DesktopSession:
         observation_id: str | None,
         target_ref: str | None = None,
     ) -> dict[str, Any]:
+        clicked_label: str | None = None
         if self.grounded_clicks:
             target = self.groundings.get(target_ref or "")
             if target is None or target["observation_id"] != observation_id:
@@ -488,6 +599,7 @@ class DesktopSession:
                     "click coordinates disagree with grounding", code="invalid_coordinates"
                 )
             x, y = target["x"], target["y"]
+            clicked_label = str(target.get("label")) if target.get("label") else None
             shot = self._exec(screenshot_argv(), timeout=8.0)
             captured = self._exec(["cat", "/tmp/vi-obs.png"], timeout=8.0)
             if (
@@ -503,38 +615,331 @@ class DesktopSession:
                 )
             ):
                 raise ToolError("screen changed since grounding", code="stale_element")
-        px, py, _obs = self._require_point(x=x, y=y, observation_id=observation_id)
+        px, py, obs_id = self._require_point(x=x, y=y, observation_id=observation_id)
+        before_sha = self.observations[obs_id]["sha256"]
         result = self._exec(click_argv(px, py))
         if result.returncode != 0:
+            self.action_history.append(
+                {
+                    "action": "click",
+                    "label": clicked_label,
+                    "outcome": "attempted",
+                    "screen_changed": False,
+                }
+            )
             raise ToolError("click failed", code="tool_error")
         self._settle()
         self._pending_click = (px, py)
         observation = self.observe()
+        screen_changed = observation["sha256"] != before_sha
+        outcome = "confirmed" if screen_changed else "uncertain"
         observation["clicked"] = {"x": px, "y": py}
+        observation["clicked_label"] = clicked_label
+        observation["action_outcome"] = outcome
+        observation["screen_changed"] = screen_changed
+        self._last_mutating_action = "click"
+        self.action_history.append(
+            {
+                "action": "click",
+                "label": clicked_label,
+                "outcome": outcome,
+                "screen_changed": screen_changed,
+                "observation_id": observation["observation_id"],
+            }
+        )
         return observation
 
     def type_text(self, text: str) -> dict[str, Any]:
+        current = (
+            self.observations.get(self.current_observation_id)
+            if self.current_observation_id
+            else None
+        )
+        before_sha = current.get("sha256") if isinstance(current, dict) else None
+        current_scene = current.get("scene") if isinstance(current, dict) else None
+        in_file_dialog = self._is_save_or_file_dialog(current_scene)
+        target_kind = "dialog_filename" if in_file_dialog else "document"
+        if self.groundings and not in_file_dialog:
+            self.action_history.append(
+                {
+                    "action": "type",
+                    "target_kind": target_kind,
+                    "outcome": "not_attempted",
+                    "reason": "unclicked_grounding",
+                }
+            )
+            raise ToolError(
+                "You located a target with desktop_locate on this observation but have not "
+                "clicked it yet. Call desktop_click with target_ref to focus the field before "
+                "calling desktop_type.",
+                code="wrong_field_context",
+            )
+        if (
+            in_file_dialog
+            and self.active_app in {"editor", "mousepad"}
+            and not self._looks_like_filename(text)
+            and not any(record["target_kind"] == "document" for record in self._typed_records)
+        ):
+            self.action_history.append(
+                {
+                    "action": "type",
+                    "target_kind": target_kind,
+                    "outcome": "not_attempted",
+                    "reason": "wrong_field_context",
+                }
+            )
+            raise ToolError(
+                "A Save/File dialog is open, but no document text has been entered yet. "
+                "Cancel the Save dialog (press Escape or click Cancel), click the document "
+                "editing area, type the document content first, and only then open Save As.",
+                code="wrong_field_context",
+            )
+        if self._text_visible_in_scene(text, current_scene) and any(
+            record["text"] == text
+            and record["target_kind"] == target_kind
+            and record["outcome"] == "confirmed"
+            for record in self._typed_records
+        ):
+            self.action_history.append(
+                {
+                    "action": "type",
+                    "target_kind": target_kind,
+                    "outcome": "not_attempted",
+                    "reason": "duplicate_desktop_action",
+                }
+            )
+            raise ToolError(
+                f"Text {text!r} is already visibly confirmed on screen; do not type it again.",
+                code="duplicate_desktop_action",
+            )
+        if (
+            self._typed_records
+            and self._typed_records[-1]["text"] == text
+            and self._typed_records[-1]["target_kind"] == target_kind
+            and self._typed_records[-1]["outcome"] == "uncertain"
+            and self._last_mutating_action == "type"
+        ):
+            self.action_history.append(
+                {
+                    "action": "type",
+                    "target_kind": target_kind,
+                    "outcome": "not_attempted",
+                    "reason": "uncertain_desktop_action",
+                }
+            )
+            raise ToolError(
+                "Previous typing outcome was uncertain; verify screen state or click the "
+                "target input field before retrying instead of repeating blindly.",
+                code="uncertain_desktop_action",
+            )
         result = self._exec(type_argv(text))
         if result.returncode != 0:
+            self.action_history.append(
+                {
+                    "action": "type",
+                    "target_kind": target_kind,
+                    "outcome": "attempted",
+                    "screen_changed": False,
+                }
+            )
             raise ToolError("type failed", code="tool_error")
         self._settle()
         observation = self.observe()
+        screen_changed = before_sha is None or observation["sha256"] != before_sha
+        after_scene = observation.get("scene")
+        if self._text_visible_in_scene(text, after_scene) or (
+            after_scene is None and screen_changed
+        ):
+            outcome = "confirmed"
+        else:
+            outcome = "uncertain"
         observation["typed_chars"] = len(text)
+        observation["action_outcome"] = outcome
+        observation["screen_changed"] = screen_changed
+        observation["typed_target_kind"] = target_kind
+        self._last_mutating_action = "type"
+        self._typed_records.append(
+            {
+                "text": text,
+                "target_kind": target_kind,
+                "outcome": outcome,
+                "screen_changed": screen_changed,
+                "observation_id": observation["observation_id"],
+            }
+        )
+        self.action_history.append(
+            {
+                "action": "type",
+                "target_kind": target_kind,
+                "typed_chars": len(text),
+                "outcome": outcome,
+                "screen_changed": screen_changed,
+                "observation_id": observation["observation_id"],
+            }
+        )
         return observation
 
     def key(self, name: str) -> dict[str, Any]:
+        current = (
+            self.observations.get(self.current_observation_id)
+            if self.current_observation_id
+            else None
+        )
+        before_sha = current.get("sha256") if isinstance(current, dict) else None
         result = self._exec(key_argv(name))
         if result.returncode != 0:
             raise ToolError("key failed", code="tool_error")
         self._settle()
-        return self.observe()
+        observation = self.observe()
+        screen_changed = before_sha is None or observation["sha256"] != before_sha
+        outcome = "confirmed" if screen_changed else "uncertain"
+        observation["action_outcome"] = outcome
+        observation["screen_changed"] = screen_changed
+        self._last_mutating_action = "key"
+        self.action_history.append(
+            {
+                "action": "key",
+                "key": name,
+                "outcome": outcome,
+                "screen_changed": screen_changed,
+                "observation_id": observation["observation_id"],
+            }
+        )
+        return observation
 
     def scroll(self, direction: str, amount: int) -> dict[str, Any]:
+        current = (
+            self.observations.get(self.current_observation_id)
+            if self.current_observation_id
+            else None
+        )
+        before_sha = current.get("sha256") if isinstance(current, dict) else None
         result = self._exec(scroll_argv(direction, amount))
         if result.returncode != 0:
             raise ToolError("scroll failed", code="tool_error")
         self._settle()
-        return self.observe()
+        observation = self.observe()
+        screen_changed = before_sha is None or observation["sha256"] != before_sha
+        outcome = "confirmed" if screen_changed else "uncertain"
+        observation["action_outcome"] = outcome
+        observation["screen_changed"] = screen_changed
+        self._last_mutating_action = "scroll"
+        self.action_history.append(
+            {
+                "action": "scroll",
+                "direction": direction,
+                "outcome": outcome,
+                "screen_changed": screen_changed,
+                "observation_id": observation["observation_id"],
+            }
+        )
+        return observation
+
+    def import_file(
+        self,
+        *,
+        source_path: Path,
+        source_ref: str,
+        target_name: str,
+        mission_id: str,
+        max_bytes: int = MAX_TRANSFER_BYTES,
+    ) -> dict[str, Any]:
+        from virtual_insanity.workspace import read_regular_file
+
+        safe_name = validate_transfer_name(target_name)
+        raw = read_regular_file(source_path, max_bytes=max_bytes)
+        digest = validate_transfer_bytes(raw, max_bytes=max_bytes)
+        script = (
+            "import hashlib, os, sys; from pathlib import Path; "
+            "root = Path(sys.argv[1]).resolve(); "
+            "name = sys.argv[2]; "
+            "dest = root / name; "
+            "assert dest.parent.resolve() == root and not dest.is_symlink(), 'unsafe_path'; "
+            "data = sys.stdin.buffer.read(); "
+            "tmp = root / ('.tmp.' + name); "
+            "tmp.write_bytes(data); "
+            "os.replace(tmp, dest); "
+            "print(hashlib.sha256(dest.read_bytes()).hexdigest())"
+        )
+        res = self._exec(
+            ["python3", "-c", script, ALLOWED_TRANSFER_ROOT, safe_name],
+            timeout=10.0,
+            stdin_bytes=raw,
+        )
+        if res.returncode != 0:
+            raise ToolError("desktop file import failed", code="workspace_path_rejected")
+        worker_sha = res.stdout.decode("ascii", errors="ignore").strip()
+        if worker_sha != digest:
+            raise ToolError("desktop file import checksum mismatch", code="tool_error")
+        provenance = TransferProvenance(
+            direction="import",
+            mission_id=mission_id,
+            source_ref=source_ref,
+            dest_ref=f"{ALLOWED_TRANSFER_ROOT}/{safe_name}",
+            size_bytes=len(raw),
+            sha256=digest,
+            content_type=content_type_for_name(safe_name),
+        ).model_dump()
+        self.transfers.append(provenance)
+        return {
+            "target_name": safe_name,
+            "desktop_path": f"{ALLOWED_TRANSFER_ROOT}/{safe_name}",
+            "size_bytes": len(raw),
+            "sha256": digest,
+            "content_type": provenance["content_type"],
+            "provenance": provenance,
+        }
+
+    def export_file(
+        self,
+        *,
+        source_name: str,
+        mission_id: str,
+        max_bytes: int = MAX_TRANSFER_BYTES,
+    ) -> tuple[bytes, dict[str, Any]]:
+        safe_name = validate_transfer_name(source_name)
+        script = (
+            "import os, sys; from pathlib import Path; "
+            "root = Path(sys.argv[1]).resolve(); "
+            "name = sys.argv[2]; limit = int(sys.argv[3]); "
+            "src = root / name; "
+            "assert src.exists(), 'missing'; "
+            "assert not src.is_symlink() and src.is_file(), 'unsafe_file'; "
+            "assert src.resolve().parent == root, 'escape'; "
+            "data = src.read_bytes(); "
+            "assert 1 <= len(data) <= limit, 'size'; "
+            "sys.stdout.buffer.write(data)"
+        )
+        res = self._exec(
+            ["python3", "-c", script, ALLOWED_TRANSFER_ROOT, safe_name, str(max_bytes)],
+            timeout=10.0,
+        )
+        if res.returncode != 0:
+            detail = res.stderr.decode("utf-8", errors="replace").strip()
+            if "missing" in detail:
+                raise ToolError(f"desktop file {safe_name!r} does not exist", code="file_not_found")
+            if "size" in detail:
+                raise ToolError(
+                    f"desktop file {safe_name!r} is empty or exceeds size limit",
+                    code="empty_artifact",
+                )
+            raise ToolError(
+                f"desktop file {safe_name!r} rejected by transfer boundary",
+                code="workspace_path_rejected",
+            )
+        raw = res.stdout
+        digest = validate_transfer_bytes(raw, max_bytes=max_bytes)
+        provenance = TransferProvenance(
+            direction="export",
+            mission_id=mission_id,
+            source_ref=f"{ALLOWED_TRANSFER_ROOT}/{safe_name}",
+            dest_ref=f"artifacts/{safe_name}",
+            size_bytes=len(raw),
+            sha256=digest,
+            content_type=content_type_for_name(safe_name),
+        ).model_dump()
+        self.transfers.append(provenance)
+        return raw, provenance
 
     def export_eval_state(self, dest: Path) -> None:
         if not self.container:
