@@ -55,7 +55,9 @@ def runtime_request(case: dict[str, Any], *, attach_acceptance: bool) -> Mission
     }
     if case.get("output_dir"):
         payload["output_dir"] = case["output_dir"]
-    if attach_acceptance and "expect_answer" in case:
+    if attach_acceptance and isinstance(case.get("acceptance"), dict):
+        payload["acceptance"] = AnswerAcceptance.model_validate(case["acceptance"])
+    elif attach_acceptance and "expect_answer" in case:
         payload["acceptance"] = AnswerAcceptance(exact=str(case["expect_answer"]))
     if attach_acceptance and case.get("grader_id"):
         payload["grader_id"] = case["grader_id"]

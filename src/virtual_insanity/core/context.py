@@ -60,6 +60,7 @@ SCALAR_KEYS = frozenset(
         "typed_chars",
         "window_title",
         "in_file_dialog",
+        "file_saved",
     }
 )
 DESKTOP_SNAPSHOT_TOOLS = frozenset(
@@ -263,13 +264,18 @@ def _history_entry(item: dict[str, Any], *, keep_page: bool, max_chars: int) -> 
     return entry
 
 
-def _trajectory_entry(item: dict[str, Any], *, max_chars: int) -> dict[str, Any]:
+def _trajectory_entry(
+    item: dict[str, Any], *, max_chars: int, is_latest_desktop: bool = False
+) -> dict[str, Any]:
     """Validated action-result pair without live page element lists."""
 
     entry = _history_entry(item, keep_page=False, max_chars=max_chars)
     output = entry.get("output")
     if isinstance(output, dict):
-        cleaned = {key: value for key, value in output.items() if key not in {"elements", "text"}}
+        drop_keys = {"elements", "text"}
+        if str(item.get("tool_id") or "").startswith("desktop_") and not is_latest_desktop:
+            drop_keys.update({"summary", "active_app", "window_title", "coord_space"})
+        cleaned = {key: value for key, value in output.items() if key not in drop_keys}
         if "title" in output or "location" in output:
             cleaned["title"] = output.get("title")
             cleaned["location"] = output.get("location")
@@ -425,9 +431,18 @@ def pack_model_context(
 
     if truncated and current_page is not None:
         current_page["truncated"] = True
-    pair_source = numbered[-max(max_items, 8) :]
+    pair_source = numbered[-min(max_items, 4) :]
     pair_budget = min(400, max_chars // 4)
-    trajectory = [_trajectory_entry(item, max_chars=pair_budget) for item in pair_source]
+    trajectory = [
+        _trajectory_entry(
+            item,
+            max_chars=pair_budget,
+            is_latest_desktop=(
+                current_id is not None and str(item.get("observation_id")) == current_id
+            ),
+        )
+        for item in pair_source
+    ]
     history_out = trajectory if trajectory_pairs else history
     return PackedContext(
         observations=history_out,

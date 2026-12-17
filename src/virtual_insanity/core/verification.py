@@ -186,6 +186,7 @@ def verify_finish(
     disposition: str | None = None,
     require_browser_evidence: bool = False,
     require_research_evidence: bool = False,
+    workspace: Any | None = None,
 ) -> tuple[TerminalStatus, VerificationStatus, str | None, dict[str, Any], list[dict[str, Any]]]:
     """Separate execution, answer, grounding, artifact integrity, and correctness."""
 
@@ -347,6 +348,100 @@ def verify_finish(
             },
             evidence,
         )
+
+    if acceptance is not None:
+        used_ok = {
+            str(item.get("tool_id") or "") for item in observations if item.get("ok") is True
+        }
+        if acceptance.require_visual_interaction:
+            desktop_ok = [
+                item
+                for item in observations
+                if item.get("ok") is True and str(item.get("tool_id") or "").startswith("desktop_")
+            ]
+            mutating_ok = [
+                item
+                for item in desktop_ok
+                if item.get("tool_id")
+                in {"desktop_click", "desktop_type", "desktop_key", "desktop_export_file"}
+            ]
+            last_out = desktop_ok[-1].get("output") if desktop_ok else None
+            last_dict = last_out if isinstance(last_out, dict) else {}
+            last_scene = last_dict.get("scene")
+            dialog_open = bool(
+                (isinstance(last_scene, dict) and last_scene.get("dialog"))
+                or last_dict.get("in_file_dialog") is True
+            )
+            if not mutating_ok or dialog_open:
+                reason = "dialog_still_open" if dialog_open else "missing_visual_interaction"
+                evidence.append({"kind": "visual_evidence", "ok": False, "reason": reason})
+                return (
+                    TerminalStatus.COMPLETED,
+                    VerificationStatus.INSUFFICIENT_EVIDENCE,
+                    "insufficient_evidence",
+                    {
+                        "answer": cleaned,
+                        "message": f"acceptance visual requirement failed: {reason}",
+                        **output,
+                    },
+                    evidence,
+                )
+        if acceptance.require_desktop_import and "desktop_import_file" not in used_ok:
+            evidence.append(
+                {"kind": "desktop_import_evidence", "ok": False, "reason": "missing_desktop_import"}
+            )
+            return (
+                TerminalStatus.COMPLETED,
+                VerificationStatus.INSUFFICIENT_EVIDENCE,
+                "insufficient_evidence",
+                {
+                    "answer": cleaned,
+                    "message": "acceptance requires desktop_import_file evidence",
+                    **output,
+                },
+                evidence,
+            )
+        if acceptance.require_desktop_export and "desktop_export_file" not in used_ok:
+            evidence.append(
+                {"kind": "desktop_export_evidence", "ok": False, "reason": "missing_desktop_export"}
+            )
+            return (
+                TerminalStatus.COMPLETED,
+                VerificationStatus.INSUFFICIENT_EVIDENCE,
+                "insufficient_evidence",
+                {
+                    "answer": cleaned,
+                    "message": "acceptance requires desktop_export_file evidence",
+                    **output,
+                },
+                evidence,
+            )
+        if (
+            acceptance.required_artifact_name or acceptance.required_artifact_contains
+        ) and not _validate_acceptance_artifacts(
+            artifacts=artifacts,
+            workspace=workspace,
+            acceptance=acceptance,
+            required_artifact_fields=None,
+        ):
+            evidence.append(
+                {
+                    "kind": "acceptance_artifact",
+                    "ok": False,
+                    "reason": "acceptance_artifact_mismatch",
+                }
+            )
+            return (
+                TerminalStatus.COMPLETED,
+                VerificationStatus.INSUFFICIENT_EVIDENCE,
+                "insufficient_evidence",
+                {
+                    "answer": cleaned,
+                    "message": "required acceptance artifact is missing or lacks required content",
+                    **output,
+                },
+                evidence,
+            )
 
     ctx = VerificationContext(
         answer=cleaned,
@@ -742,6 +837,7 @@ def try_runtime_owned_completion(
             disposition=FinishDisposition.OBJECTIVE_COMPLETED.value,
             require_browser_evidence="browser" in required,
             require_research_evidence="research" in required,
+            workspace=workspace,
         )
         if status is TerminalStatus.SUCCEEDED and vstatus is VerificationStatus.VERIFIED:
             output["completion_authority"] = "runtime_owned"

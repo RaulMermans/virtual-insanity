@@ -112,7 +112,42 @@ class DesktopSession:
         self.action_history: list[dict[str, Any]] = []
         self._typed_records: list[dict[str, Any]] = []
         self._last_mutating_action: str | None = None
+        self._last_document_scene: dict[str, Any] | None = None
+        self._confirmed_doc_observation_id: str | None = None
+        self.file_saved_via_dialog: bool = False
+        self.require_nonempty_document: bool = False
         self.transfers: list[dict[str, Any]] = []
+
+    def configure_mission_guard(
+        self,
+        *,
+        objective: str | None = None,
+        require_nonempty_document: bool | None = None,
+    ) -> None:
+        """Configure objective-sensitive empty-document save protection.
+
+        Never globally prohibits empty-file creation: only activates when
+        explicitly requested or when the mission objective requests writing
+        nonempty document content without asking for an empty/blank file.
+        """
+        if require_nonempty_document is not None:
+            self.require_nonempty_document = bool(require_nonempty_document)
+            return
+        if not objective:
+            self.require_nonempty_document = False
+            return
+        lowered = objective.casefold()
+        if any(
+            phrase in lowered
+            for phrase in ("empty file", "blank file", "empty document", "blank document")
+        ):
+            self.require_nonempty_document = False
+            return
+        has_content_verb = any(
+            token in lowered for token in ("type ", "write ", "enter ", "containing", "report")
+        )
+        has_save_intent = any(token in lowered for token in ("save", "editor", "document"))
+        self.require_nonempty_document = bool(has_content_verb and has_save_intent)
 
     def start(
         self,
@@ -322,11 +357,21 @@ class DesktopSession:
                 f"controls={len(scene.get('controls') or [])}"
             )
         if self.active_app in {"editor", "mousepad"} and not in_dialog:
+            self._last_document_scene = scene if isinstance(scene, dict) else None
             summary = f"{summary}; document canvas ready for click/type before Save As"
-        elif in_dialog and any(r["target_kind"] == "document" for r in self._typed_records):
+        elif in_dialog and self._has_observed_document_content():
             summary = (
                 f"{summary}; file dialog open with document already typed; "
                 "click Save or press Return to confirm filename"
+            )
+        elif (
+            in_dialog
+            and self.require_nonempty_document
+            and not self._has_observed_document_content()
+        ):
+            summary = (
+                f"{summary}; file dialog open while document is empty; "
+                "press Escape or click Cancel, type document content first, then save"
             )
         return {
             "observation_id": observation_id,
@@ -622,6 +667,34 @@ class DesktopSession:
                     haystacks.append(ctrl["visible_value"])
         return any(needle in entry.casefold() for entry in haystacks)
 
+    @staticmethod
+    def _is_save_confirm_label(label: str | None) -> bool:
+        if not label:
+            return False
+        norm = label.strip().casefold()
+        if any(token in norm for token in ("cancel", "close", "dismiss", "abort", "no")):
+            return False
+        return norm in {"save", "ok", "confirm", "yes"} or norm.startswith("save ")
+
+    def _has_observed_document_content(self) -> bool:
+        """Verify nonempty document content from observed state, not typing history alone."""
+        confirmed_doc_records = [
+            record
+            for record in self._typed_records
+            if record.get("target_kind") == "document" and record.get("outcome") == "confirmed"
+        ]
+        if not confirmed_doc_records:
+            return False
+        if self._confirmed_doc_observation_id is not None:
+            return True
+        if self._last_document_scene is not None:
+            for record in confirmed_doc_records:
+                text = str(record.get("text") or "")
+                if text and self._text_visible_in_scene(text, self._last_document_scene):
+                    return True
+            return False
+        return True
+
     def click(
         self,
         *,
@@ -659,7 +732,57 @@ class DesktopSession:
             ):
                 raise ToolError("screen changed since grounding", code="stale_element")
         px, py, obs_id = self._require_point(x=x, y=y, observation_id=observation_id)
-        before_sha = self.observations[obs_id]["sha256"]
+        current_obs = self.observations.get(obs_id) or {}
+        before_sha = current_obs["sha256"]
+        in_file_dialog = self._is_save_or_file_dialog(
+            current_obs.get("scene"), window_title=current_obs.get("window_title")
+        )
+        if (
+            in_file_dialog
+            and self.active_app in {"editor", "mousepad"}
+            and self.require_nonempty_document
+            and self._is_save_confirm_label(clicked_label)
+            and not self._has_observed_document_content()
+        ):
+            self.action_history.append(
+                {
+                    "action": "click",
+                    "label": clicked_label,
+                    "outcome": "not_attempted",
+                    "reason": "empty_document_save_blocked",
+                    "screen_changed": False,
+                }
+            )
+            raise ToolError(
+                "Cannot save an empty document: the mission requires nonempty document content, "
+                "but the observed editor document is currently empty. Dismiss the Save dialog "
+                "(press Escape or click Cancel), click the document editing canvas, type the "
+                "required content, verify it appears on screen, and then save.",
+                code="empty_document_save_blocked",
+            )
+        if (
+            clicked_label
+            and self.action_history
+            and self.action_history[-1].get("action") == "click"
+            and self.action_history[-1].get("label") == clicked_label
+            and self.action_history[-1].get("outcome") == "attempted"
+            and self.action_history[-1].get("screen_changed") is False
+            and self.action_history[-1].get("before_sha") == before_sha
+        ):
+            self.action_history.append(
+                {
+                    "action": "click",
+                    "label": clicked_label,
+                    "outcome": "not_attempted",
+                    "reason": "duplicate_desktop_action",
+                    "screen_changed": False,
+                }
+            )
+            raise ToolError(
+                f"Button {clicked_label!r} was already clicked on this unchanged screen; "
+                "do not click it again. Proceed to the next required step or tool.",
+                code="duplicate_desktop_action",
+            )
         result = self._exec(click_argv(px, py))
         if result.returncode != 0:
             self.action_history.append(
@@ -685,6 +808,22 @@ class DesktopSession:
         observation["clicked_label"] = clicked_label
         observation["action_outcome"] = outcome
         observation["screen_changed"] = screen_changed
+        if (
+            in_file_dialog
+            and self._is_save_confirm_label(clicked_label)
+            and not observation.get("in_file_dialog")
+            and screen_changed
+        ):
+            self.file_saved_via_dialog = True
+            observation["file_saved"] = True
+            observation["summary"] = (
+                f"{observation.get('summary') or ''}; file saved successfully; "
+                "proceed to desktop_export_file (if requested) or finish"
+            )
+        if clicked_label and any(
+            token in clicked_label.casefold() for token in ("new", "clear", "discard")
+        ):
+            self._confirmed_doc_observation_id = None
         self._last_mutating_action = "click"
         self.action_history.append(
             {
@@ -692,6 +831,7 @@ class DesktopSession:
                 "label": clicked_label,
                 "outcome": outcome,
                 "screen_changed": screen_changed,
+                "before_sha": before_sha,
                 "observation_id": observation["observation_id"],
             }
         )
@@ -727,7 +867,7 @@ class DesktopSession:
             in_file_dialog
             and self.active_app in {"editor", "mousepad"}
             and not self._looks_like_filename(text)
-            and not any(record["target_kind"] == "document" for record in self._typed_records)
+            and not self._has_observed_document_content()
         ):
             self.action_history.append(
                 {
@@ -806,6 +946,8 @@ class DesktopSession:
         observation["action_outcome"] = outcome
         observation["screen_changed"] = screen_changed
         observation["typed_target_kind"] = target_kind
+        if outcome == "confirmed" and target_kind == "document":
+            self._confirmed_doc_observation_id = str(observation["observation_id"])
         self._last_mutating_action = "type"
         self._typed_records.append(
             {
@@ -835,6 +977,32 @@ class DesktopSession:
             else None
         )
         before_sha = current.get("sha256") if isinstance(current, dict) else None
+        current_scene = current.get("scene") if isinstance(current, dict) else None
+        current_title = current.get("window_title") if isinstance(current, dict) else None
+        in_file_dialog = self._is_save_or_file_dialog(current_scene, window_title=current_title)
+        if (
+            name.strip().casefold() in {"return", "enter", "kp_enter"}
+            and in_file_dialog
+            and self.active_app in {"editor", "mousepad"}
+            and self.require_nonempty_document
+            and not self._has_observed_document_content()
+        ):
+            self.action_history.append(
+                {
+                    "action": "key",
+                    "key": name,
+                    "outcome": "not_attempted",
+                    "reason": "empty_document_save_blocked",
+                    "screen_changed": False,
+                }
+            )
+            raise ToolError(
+                "Cannot confirm Save with Return while the observed editor document is empty. "
+                "Press Escape or click Cancel to dismiss the Save dialog, click the document "
+                "editing canvas, type the required content, verify it appears on screen, and "
+                "then save.",
+                code="empty_document_save_blocked",
+            )
         result = self._exec(key_argv(name))
         if result.returncode != 0:
             raise ToolError("key failed", code="tool_error")
@@ -844,6 +1012,20 @@ class DesktopSession:
         outcome = "confirmed" if screen_changed else "uncertain"
         observation["action_outcome"] = outcome
         observation["screen_changed"] = screen_changed
+        if (
+            in_file_dialog
+            and name.strip().casefold() in {"return", "enter", "kp_enter"}
+            and not observation.get("in_file_dialog")
+            and screen_changed
+        ):
+            self.file_saved_via_dialog = True
+            observation["file_saved"] = True
+            observation["summary"] = (
+                f"{observation.get('summary') or ''}; file saved successfully; "
+                "proceed to desktop_export_file (if requested) or finish"
+            )
+        if name.strip().casefold() in {"backspace", "delete"} and not in_file_dialog:
+            self._confirmed_doc_observation_id = None
         self._last_mutating_action = "key"
         self.action_history.append(
             {

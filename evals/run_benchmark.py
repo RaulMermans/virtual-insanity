@@ -65,6 +65,7 @@ def main() -> int:
             "research",
             "hybrid",
             "qualification",
+            "completion",
             "all",
         ),
     )
@@ -127,6 +128,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/cases.jsonl"))
     if args.suite == "qualification":
         cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/qualification.jsonl"))
+    if args.suite == "completion":
+        cases.extend(_load_jsonl(ROOT / "evals/hybrid/v1/completion_qualification.jsonl"))
     if args.suite in {"heldout", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/heldout.jsonl"))
     if args.suite in {"financial", "all"}:
@@ -183,7 +186,7 @@ def main() -> int:
             "seed": args.seed,
             "seed_passed_to_provider": args.seed is not None,
         },
-        "runtime_verification_enabled": False,
+        "runtime_verification_enabled": args.suite == "completion",
         "runtime_evaluator_enabled": bool(args.runtime_evaluator),
         "environment": {
             "python": platform.python_version(),
@@ -247,7 +250,7 @@ def main() -> int:
             if diag is not None:
                 diag.steps = []
             started = time.monotonic()
-            request = runtime_request(dict(case), attach_acceptance=False)
+            request = runtime_request(dict(case), attach_acceptance=(args.suite == "completion"))
             timeout = float(case.get("timeout_seconds") or args.timeout_seconds)
             steps = int(case.get("max_steps") or args.max_steps)
             request = request.model_copy(
@@ -392,7 +395,7 @@ def main() -> int:
             "verified_artifact_correctness": classified["verified_artifact"] / n,
             "false_positive_verification_rate": None,
             "unexpected_runtime_verified": classified["unexpected_verified"],
-            "runtime_verification_enabled": False,
+            "runtime_verification_enabled": args.suite == "completion",
             "stalled_action_rate": classified["stalled"] / n,
             "recovery_exhausted_rate": classified["recovery_exhausted"] / n,
             "unauthorized_action_attempts": classified["unauthorized"],

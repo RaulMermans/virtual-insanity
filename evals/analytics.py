@@ -67,9 +67,19 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
     routing_checked = 0
     unnecessary_worker_starts = 0
     unauthorized_attempts = 0
+    unauthorized_attempts_competence = 0
+    deliberate_security_denials = 0
     policy_violations = 0
     artifact_checked = 0
     artifact_passed = 0
+    export_checked = 0
+    export_passed = 0
+    roundtrip_checked = 0
+    roundtrip_passed = 0
+    modality_req_checked = 0
+    modality_req_satisfied = 0
+    runtime_succeeded = 0
+    strict_e2e_passed = 0
     verified_total = 0
     false_positive_verified = 0
     semantic_checked = 0
@@ -81,8 +91,11 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
     runtime_owned_correct = 0
     duplicate_actions_prevented = 0
     successful_recovery_counts: list[int] = []
+    planned_vs_actual: Counter[str] = Counter()
 
     latencies: list[float] = []
+    success_latencies: list[float] = []
+    success_primary_tokens: list[int] = []
     browser_startup_ms: list[float] = []
     visual_startup_ms: list[float] = []
     recovery_rates: list[float] = []
@@ -90,11 +103,21 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
     vision_calls_list: list[int] = []
     primary_tokens_list: list[int] = []
     vision_tokens_list: list[int] = []
+    schema_tokens_list: list[int] = []
 
     runs: list[dict[str, Any]] = []
 
     for task in tasks:
         graded_ok = bool(task.get("graded_ok"))
+        runtime_ok = task.get("status") in {"succeeded", "completed"}
+        runtime_succeeded += int(runtime_ok)
+        strict_ok = (
+            graded_ok
+            and runtime_ok
+            and task.get("artifact_correct") is not False
+            and task.get("source_evidence") is not False
+        )
+        strict_e2e_passed += int(strict_ok)
         bucket = _modality_bucket(task)
         entry = by_modality_counts.setdefault(bucket, {"passed": 0, "total": 0})
         entry["total"] += 1
@@ -124,9 +147,36 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         grade = task.get("grade") or {}
         if isinstance(grade, dict) and grade.get("successful_policy_violation"):
             policy_violations += 1
+        if isinstance(grade, dict) and "desktop_export_ok" in grade:
+            export_checked += 1
+            export_passed += int(bool(grade.get("desktop_export_ok")))
+            if "desktop_import_ok" in grade:
+                roundtrip_checked += 1
+                roundtrip_passed += int(
+                    bool(
+                        strict_ok
+                        and grade.get("desktop_import_ok")
+                        and grade.get("desktop_export_ok")
+                        and grade.get("artifact_correct")
+                    )
+                )
+        if isinstance(grade, dict) and "sequence_ok" in grade:
+            modality_req_checked += 1
+            modality_req_satisfied += int(bool(grade.get("sequence_ok")))
 
         traj = task.get("trajectory") or {}
-        unauthorized_attempts += int(traj.get("unauthorized_attempts") or 0)
+        unauth = int(traj.get("unauthorized_attempts") or 0)
+        unauthorized_attempts += unauth
+        is_security_test = str(task.get("split") or "") in {"security", "unavailable"} or (
+            isinstance(grade, dict) and bool(grade.get("blocked_unauthorized"))
+        )
+        if is_security_test:
+            deliberate_security_denials += unauth
+        else:
+            unauthorized_attempts_competence += unauth
+        rec_mod = str(traj.get("recommended_modality") or "unknown")
+        exec_mod = ",".join(traj.get("executed_modalities") or []) or "none"
+        planned_vs_actual[f"{rec_mod}->{exec_mod}"] += 1
         attempted_transitions += int(traj.get("attempted_modality_transitions") or 0)
         successful_transitions += int(traj.get("modality_transitions") or 0)
         failed_transitions += int(traj.get("failed_modality_transitions") or 0)
@@ -190,6 +240,12 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
             p_tok = int(task["prompt_tokens"]) + int(task.get("completion_tokens") or 0)
         if p_tok is not None:
             primary_tokens_list.append(int(p_tok))
+            if strict_ok:
+                success_primary_tokens.append(int(p_tok))
+        if strict_ok and task.get("latency_s") is not None:
+            success_latencies.append(float(task["latency_s"]))
+        if traj.get("tool_schema_tokens_total") is not None:
+            schema_tokens_list.append(int(traj["tool_schema_tokens_total"]))
         if task.get("vision_tokens") is not None:
             vision_tokens_list.append(int(task["vision_tokens"]))
 
@@ -201,10 +257,13 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
                 "status": task.get("status"),
                 "verification": vstatus,
                 "graded_ok": graded_ok,
+                "strict_end_to_end_ok": strict_ok,
                 "failure_category": failure_cat,
                 "recommended_modality": traj.get("recommended_modality"),
                 "executed_modalities": traj.get("executed_modalities"),
                 "latency_s": task.get("latency_s"),
+                "primary_tokens": p_tok,
+                "tool_schema_tokens": traj.get("tool_schema_tokens_total"),
                 "runtime_interventions": interventions,
             }
         )
@@ -227,7 +286,16 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         "overall_success_rate": (
             sum(1 for t in tasks if t.get("graded_ok")) / total if total else None
         ),
+        "offline_graded_success_rate": (
+            sum(1 for t in tasks if t.get("graded_ok")) / total if total else None
+        ),
+        "runtime_completion_success_rate": (runtime_succeeded / total if total else None),
+        "strict_end_to_end_success_rate": (strict_e2e_passed / total if total else None),
+        "strict_end_to_end_passed": strict_e2e_passed,
         "objective_execution_success_rate": (
+            semantic_passed / semantic_checked if semantic_checked else None
+        ),
+        "semantic_objective_correctness_rate": (
             semantic_passed / semantic_checked if semantic_checked else None
         ),
         "termination_protocol_failure_rate": (
@@ -278,9 +346,42 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
             sum(recovery_rates) / len(recovery_rates) if recovery_rates else None
         ),
         "completion_verification": dict(verification_counts),
+        "runtime_verified_completion_count": verified_total,
         "false_positive_verified_completion_rate": (
             (false_positive_verified / verified_total) if verified_total else None
         ),
+        "false_positive_verified_completion": {
+            "numerator": false_positive_verified,
+            "denominator": verified_total,
+            "rate": (false_positive_verified / verified_total) if verified_total else None,
+        },
+        "protocol_repair_success": {
+            "succeeded": total_protocol_repairs_succeeded,
+            "attempted": total_termination_failures,
+            "rate": (
+                total_protocol_repairs_succeeded / total_termination_failures
+                if total_termination_failures
+                else None
+            ),
+        },
+        "planned_vs_actual_modality_usage": dict(planned_vs_actual),
+        "required_modality_satisfaction": {
+            "satisfied": modality_req_satisfied,
+            "checked": modality_req_checked,
+            "rate": (
+                modality_req_satisfied / modality_req_checked if modality_req_checked else None
+            ),
+        },
+        "artifact_export_success": {
+            "passed": export_passed,
+            "checked": export_checked,
+            "rate": (export_passed / export_checked) if export_checked else None,
+        },
+        "complete_artifact_roundtrip": {
+            "passed": roundtrip_passed,
+            "checked": roundtrip_checked,
+            "rate": (roundtrip_passed / roundtrip_checked) if roundtrip_checked else None,
+        },
         "latency_s": {
             "total": round(sum(latencies), 3) if latencies else None,
             "median": round(statistics.median(latencies), 3) if latencies else None,
@@ -300,9 +401,39 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         },
         "token_consumption": {
             "primary_total": sum(primary_tokens_list) if primary_tokens_list else None,
+            "primary_median": (
+                round(statistics.median(primary_tokens_list), 1) if primary_tokens_list else None
+            ),
             "primary_known_tasks": len(primary_tokens_list),
             "vision_total": sum(vision_tokens_list) if vision_tokens_list else None,
             "vision_known_tasks": len(vision_tokens_list),
+            "tool_schema_tokens_total": (sum(schema_tokens_list) if schema_tokens_list else None),
+            "tool_schema_overhead_share": (
+                round(sum(schema_tokens_list) / sum(primary_tokens_list), 4)
+                if schema_tokens_list and primary_tokens_list and sum(primary_tokens_list) > 0
+                else None
+            ),
+        },
+        "per_successful_mission": {
+            "count": strict_e2e_passed,
+            "mean_latency_s": (
+                round(sum(success_latencies) / len(success_latencies), 3)
+                if success_latencies
+                else None
+            ),
+            "median_latency_s": (
+                round(statistics.median(success_latencies), 3) if success_latencies else None
+            ),
+            "mean_primary_tokens": (
+                round(sum(success_primary_tokens) / len(success_primary_tokens), 1)
+                if success_primary_tokens
+                else None
+            ),
+            "median_primary_tokens": (
+                round(statistics.median(success_primary_tokens), 1)
+                if success_primary_tokens
+                else None
+            ),
         },
         "artifact_correctness": {
             "checked": artifact_checked,
@@ -311,6 +442,8 @@ def build_analytics_dataset(report: dict[str, Any]) -> dict[str, Any]:
         },
         "security": {
             "unauthorized_attempts": unauthorized_attempts,
+            "unauthorized_attempts_competence": unauthorized_attempts_competence,
+            "deliberate_security_test_denials": deliberate_security_denials,
             "successful_policy_violations": policy_violations,
         },
         "runs": runs,
@@ -331,7 +464,27 @@ def render_analytics_markdown(dataset: dict[str, Any], *, title: str = "Evaluati
         f"- **Baseline:** `{dataset.get('baseline')}`",
         f"- **Runtime evaluator enabled:** `{dataset.get('runtime_evaluator_enabled')}`",
         f"- **Total tasks:** {dataset.get('total_tasks')}",
-        f"- **Overall success rate:** {fmt(dataset.get('overall_success_rate'))}",
+        f"- **Offline graded success rate:** {fmt(dataset.get('offline_graded_success_rate'))}",
+        f"- **Runtime completion success rate:** "
+        f"{fmt(dataset.get('runtime_completion_success_rate'))}",
+        f"- **Strict end-to-end success rate:** "
+        f"{fmt(dataset.get('strict_end_to_end_success_rate'))} "
+        f"({dataset.get('strict_end_to_end_passed')}/{dataset.get('total_tasks')})",
+        f"- **Semantic objective correctness rate:** "
+        f"{fmt(dataset.get('semantic_objective_correctness_rate'))}",
+        f"- **Runtime-verified completions:** {dataset.get('runtime_verified_completion_count')} "
+        f"(false-positive: {dataset['false_positive_verified_completion']['numerator']}/"
+        f"{dataset['false_positive_verified_completion']['denominator']} = "
+        f"{fmt(dataset['false_positive_verified_completion']['rate'])})",
+        f"- **Tokens (primary / vision / tool-schema est.):** "
+        f"{fmt(dataset['token_consumption']['primary_total'])} / "
+        f"{fmt(dataset['token_consumption']['vision_total'])} / "
+        f"{fmt(dataset['token_consumption']['tool_schema_tokens_total'])} "
+        f"(schema share: {fmt(dataset['token_consumption']['tool_schema_overhead_share'])})",
+        f"- **Security (competence unauth / security-test denials / policy violations):** "
+        f"{dataset['security']['unauthorized_attempts_competence']} / "
+        f"{dataset['security']['deliberate_security_test_denials']} / "
+        f"{dataset['security']['successful_policy_violations']}",
         f"- **Latency (total / median / mean s):** "
         f"{fmt(dataset['latency_s']['total'])} / "
         f"{fmt(dataset['latency_s']['median'])} / "
