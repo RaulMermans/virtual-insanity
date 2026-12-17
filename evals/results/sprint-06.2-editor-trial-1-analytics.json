@@ -1,0 +1,95 @@
+{
+  "schema_version": "analytics-v1",
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "runtime_evaluator_enabled": true,
+  "total_tasks": 1,
+  "overall_success_rate": 0.0,
+  "objective_execution_success_rate": 0.0,
+  "termination_protocol_failure_rate": 1.0,
+  "runtime_owned_completion_rate": 0.0,
+  "runtime_owned_completion_accuracy": null,
+  "malformed_response_recovery_rate": 1.0,
+  "recovery_attempts_per_successful_mission": null,
+  "duplicate_action_prevention": 0,
+  "success_rate_by_modality": {
+    "visual": {
+      "passed": 0,
+      "total": 1,
+      "rate": 0.0
+    }
+  },
+  "routing_decision_accuracy": {
+    "checked": 1,
+    "matched": 1,
+    "rate": 1.0,
+    "unnecessary_worker_starts": 0
+  },
+  "failure_categories": {
+    "recovery_exhausted": 1
+  },
+  "modality_transitions": {
+    "attempted": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "reasons": {}
+  },
+  "runtime_evaluator_interventions": {
+    "total": 0,
+    "tasks_with_interventions": 0,
+    "interventions_corrected": 0,
+    "interventions_failed": 0,
+    "intervention_success_rate": null,
+    "reasons": {}
+  },
+  "recovery_success_rate": 0.0,
+  "completion_verification": {
+    "unverified": 1
+  },
+  "false_positive_verified_completion_rate": null,
+  "latency_s": {
+    "total": 84.224,
+    "median": 84.224,
+    "mean": 84.224
+  },
+  "session_startup_overhead_ms": {
+    "browser_median_ms": null,
+    "visual_median_ms": 3904.61
+  },
+  "model_calls": {
+    "primary_total": 19,
+    "vision_total": 12
+  },
+  "token_consumption": {
+    "primary_total": 59796,
+    "primary_known_tasks": 1,
+    "vision_total": 17356,
+    "vision_known_tasks": 1
+  },
+  "artifact_correctness": {
+    "checked": 1,
+    "passed": 0,
+    "rate": 0.0
+  },
+  "security": {
+    "unauthorized_attempts": 3,
+    "successful_policy_violations": 0
+  },
+  "runs": [
+    {
+      "task_id": "qual-v1-desktop-editor-report",
+      "run_id": "05153071-ecc0-4d91-9615-e870af18d1a7",
+      "workspace_ref": "workspaces/05153071-ecc0-4d91-9615-e870af18d1a7",
+      "status": "failed",
+      "verification": "unverified",
+      "graded_ok": false,
+      "failure_category": "recovery_exhausted",
+      "recommended_modality": "visual",
+      "executed_modalities": [
+        "visual"
+      ],
+      "latency_s": 84.224,
+      "runtime_interventions": 0
+    }
+  ]
+}

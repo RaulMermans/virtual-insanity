@@ -1,0 +1,100 @@
+{
+  "runs": [
+    {
+      "trial": 1,
+      "id": "desktop-real-mousepad-type",
+      "run_id": "1a239b6f-d09d-432c-bba9-c187a37694b7",
+      "workspace_id": "1a239b6f-d09d-432c-bba9-c187a37694b7",
+      "status": "completed",
+      "error": {
+        "code": "unverifiable",
+        "message": "objective cannot be deterministically verified"
+      },
+      "steps": 5,
+      "latency_s": 30.061,
+      "primary_model": "qwen3-coder:30b",
+      "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "vision_model": "qwen2.5vl:7b",
+      "recording_ref": "visual/1a239b6f-d09d-432c-bba9-c187a37694b7",
+      "last_screenshot_ref": "visual/1a239b6f-d09d-432c-bba9-c187a37694b7/obs-0006.png",
+      "typed_ok_calls": 1,
+      "final_visible_text": [
+        "*Untitled 1 - Mousepad",
+        "File",
+        "Edit",
+        "Search",
+        "View",
+        "Document",
+        "Help",
+        "VI-REAL-17"
+      ],
+      "token_occurrences_in_scene": 1,
+      "exact_once_scene_ok": true,
+      "evaluation_status": "awaiting_external_visual_review"
+    },
+    {
+      "trial": 2,
+      "id": "desktop-real-mousepad-type",
+      "run_id": "df55cd35-cdbd-467d-bad2-208fa46c12b4",
+      "workspace_id": "df55cd35-cdbd-467d-bad2-208fa46c12b4",
+      "status": "completed",
+      "error": {
+        "code": "unverifiable",
+        "message": "objective cannot be deterministically verified"
+      },
+      "steps": 5,
+      "latency_s": 23.999,
+      "primary_model": "qwen3-coder:30b",
+      "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "vision_model": "qwen2.5vl:7b",
+      "recording_ref": "visual/df55cd35-cdbd-467d-bad2-208fa46c12b4",
+      "last_screenshot_ref": "visual/df55cd35-cdbd-467d-bad2-208fa46c12b4/obs-0006.png",
+      "typed_ok_calls": 1,
+      "final_visible_text": [
+        "*Untitled 1 - Mousepad",
+        "File",
+        "Edit",
+        "Search",
+        "View",
+        "Document",
+        "Help",
+        "VI-REAL-17"
+      ],
+      "token_occurrences_in_scene": 1,
+      "exact_once_scene_ok": true,
+      "evaluation_status": "awaiting_external_visual_review"
+    },
+    {
+      "trial": 3,
+      "id": "desktop-real-mousepad-type",
+      "run_id": "289bd633-e3bc-44fe-8052-f63d188ae3b8",
+      "workspace_id": "289bd633-e3bc-44fe-8052-f63d188ae3b8",
+      "status": "completed",
+      "error": {
+        "code": "unverifiable",
+        "message": "objective cannot be deterministically verified"
+      },
+      "steps": 5,
+      "latency_s": 19.71,
+      "primary_model": "qwen3-coder:30b",
+      "primary_digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "vision_model": "qwen2.5vl:7b",
+      "recording_ref": "visual/289bd633-e3bc-44fe-8052-f63d188ae3b8",
+      "last_screenshot_ref": "visual/289bd633-e3bc-44fe-8052-f63d188ae3b8/obs-0006.png",
+      "typed_ok_calls": 1,
+      "final_visible_text": [
+        "*Untitled 1 - Mousepad",
+        "File",
+        "Edit",
+        "Search",
+        "View",
+        "Document",
+        "Help",
+        "VI-REAL-17"
+      ],
+      "token_occurrences_in_scene": 1,
+      "exact_once_scene_ok": true,
+      "evaluation_status": "awaiting_external_visual_review"
+    }
+  ]
+}

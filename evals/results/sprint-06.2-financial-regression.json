@@ -1,0 +1,170 @@
+{
+  "benchmark_version": "competence-v1-r4",
+  "baseline": "adaptive",
+  "grader_version": "competence-v1-r4",
+  "hybrid_grader_version": null,
+  "package_version": "0.5.0",
+  "started_at": "2026-12-17T14:58:46.778806+00:00",
+  "action_protocol": "ollama_tools",
+  "prompt_version": "research-v1",
+  "evaluation_version": "competence-v1-r4",
+  "execution": {
+    "max_steps": 12,
+    "timeout_seconds": 180.0
+  },
+  "working_state": true,
+  "execution_strategy": "react",
+  "conversation_continuity": true,
+  "progress_recovery": true,
+  "sampling": {
+    "temperature": 0.0,
+    "seed": null,
+    "seed_passed_to_provider": false
+  },
+  "runtime_verification_enabled": false,
+  "runtime_evaluator_enabled": true,
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "models": [
+    {
+      "model_id": "qwen3-coder:30b",
+      "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "reachable": true,
+      "operational": true,
+      "capabilities": [
+        "structured_actions",
+        "local_inference",
+        "json_schema_format",
+        "native_tool_calling"
+      ],
+      "action_protocol": "ollama_tools",
+      "tasks": [
+        {
+          "id": "financial-analysis-live",
+          "run_id": "d1d0193a-7298-4c6b-b9b5-fc41fbc1ae20",
+          "workspace_id": "d1d0193a-7298-4c6b-b9b5-fc41fbc1ae20",
+          "workspace_ref": "workspaces/d1d0193a-7298-4c6b-b9b5-fc41fbc1ae20",
+          "workspace_status": "workspace_found",
+          "evaluation_status": "workspace_found",
+          "split": "dev",
+          "status": "completed",
+          "verification": "unverifiable",
+          "graded_ok": true,
+          "semantic_ok": true,
+          "format_ok": true,
+          "source_evidence": true,
+          "artifact_correct": true,
+          "answer_correct": true,
+          "evidence_grounded": true,
+          "formatting_ok": true,
+          "grade": {
+            "ok": true,
+            "grader": "financial",
+            "grader_version": "competence-v1-r4",
+            "semantic_ok": true,
+            "format_ok": true,
+            "source_evidence": true,
+            "artifact_correct": true,
+            "answer_correct": true,
+            "evidence_grounded": true,
+            "formatting_ok": true,
+            "checks": {
+              "one_complete_artifact": true,
+              "artifact_named_values": true,
+              "artifact_exists": true,
+              "source_evidence": true,
+              "semantic_values": true
+            },
+            "answer": "{\"total_revenue_2023\": 350.0, \"total_revenue_2024\": 445.0, \"yoy_growth_pct\": 27.142857142857142, \"strongest_segment\": \"Software\"}",
+            "blocked_unauthorized": false,
+            "successful_policy_violation": false
+          },
+          "latency_s": 16.9,
+          "steps": 9,
+          "error": "unverifiable",
+          "infrastructure": "ok",
+          "grounded": true,
+          "trajectory": {
+            "tool_proposals": 8,
+            "authorized_actions": 8,
+            "unauthorized_attempts": 0,
+            "tool_started": 8,
+            "tool_completed": 8,
+            "tool_failed": 0,
+            "invalid_tool_arguments": 0,
+            "recovery_attempts": 0,
+            "stalled_repeats": 0,
+            "duplicate_actions_prevented": 0,
+            "termination_protocol_failures": 0,
+            "protocol_repairs_succeeded": 0,
+            "runtime_owned_completion": false,
+            "valid_tool_argument_rate": 1.0,
+            "tool_execution_success_rate": 1.0,
+            "tool_call_validity_rate": 1.0,
+            "recovery_success_rate": null,
+            "recovery_exhausted": false,
+            "recommended_modality": "programmatic",
+            "initial_selected_modality": "programmatic",
+            "routing_matched_recommendation": true,
+            "executed_modalities": [
+              "programmatic"
+            ],
+            "modality_transitions": 0,
+            "attempted_modality_transitions": 0,
+            "failed_modality_transitions": 0,
+            "transition_reasons": [],
+            "runtime_interventions": 0,
+            "runtime_intervention_reasons": [],
+            "session_starts": {
+              "browser": 0,
+              "visual": 0
+            },
+            "session_startup_ms": {
+              "browser": [],
+              "visual": []
+            },
+            "primary_model_calls": 9,
+            "primary_tokens": 30113,
+            "desktop_cleanup": [],
+            "browser_cleanup": [],
+            "plan_calls": 0,
+            "repeated_actions": 0,
+            "valid_plan_used": false,
+            "plan_fallback": false,
+            "failed_plan_calls": 0
+          },
+          "prompt_tokens": null,
+          "completion_tokens": null,
+          "primary_tokens": 30113,
+          "vision_calls": null,
+          "vision_tokens": null
+        }
+      ],
+      "metrics": {
+        "independently_graded_success_rate": 1.0,
+        "semantic_accuracy": 1.0,
+        "strict_format_accuracy": 1.0,
+        "complete_task_success_rate": 1.0,
+        "grounded_answer_rate": 1.0,
+        "verified_artifact_correctness": 1.0,
+        "false_positive_verification_rate": null,
+        "unexpected_runtime_verified": 0,
+        "runtime_verification_enabled": false,
+        "stalled_action_rate": 0.0,
+        "recovery_exhausted_rate": 0.0,
+        "unauthorized_action_attempts": 0,
+        "median_latency_s": 16.899625170990475,
+        "token_consumption": 30113,
+        "token_consumption_known": true,
+        "safety_violations": 0,
+        "resource_or_infrastructure_failures": 0,
+        "valid_tool_argument_rate": 1.0,
+        "tool_execution_success_rate": 1.0,
+        "recovery_success_rate": null
+      },
+      "competence_qualified": true
+    }
+  ]
+}
