@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import cast
 
 from langchain_core.runnables import RunnableConfig
@@ -239,6 +240,7 @@ def run_mission(
     *,
     provider: ModelProvider | None = None,
     policy: object | None = None,
+    data_dir: Path | None = None,
 ) -> MissionResult:
     """Execute smoke (dry-run) or the bounded agent graph (live)."""
 
@@ -275,7 +277,7 @@ def run_mission(
             sink,
             provider=provider,
             policy=resolved_policy,
-            data_dir=settings.resolved_data_dir(),
+            data_dir=data_dir if data_dir is not None else settings.resolved_data_dir(),
         )
 
     run_id = request.require_run_id()

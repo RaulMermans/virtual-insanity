@@ -48,6 +48,8 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "browser_not_authorized",
         "visual_not_authorized",
         "research_not_authorized",
+        "profile_restriction",
+        "desktop_transfer_disabled",
         "invalid_coordinates",
         "desktop_error",
         "wrong_field_context",

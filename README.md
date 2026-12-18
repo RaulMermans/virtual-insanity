@@ -8,9 +8,9 @@
 
 Virtual Insanity is a local-first hybrid agent execution project, developed in public. Its goal is to support three complementary modalities: programmatic tools, structured browser control and visual desktop interaction. The current implementation is a bounded LangGraph runtime with programmatic tools, opt-in fixture browser execution, and opt-in isolated visual desktop.
 
-**Current milestone — Sprint 6 (16 December 2026):** A typed, bounded routing decision validates the modality of each tool proposal. Optional browser and desktop sessions can start on first use with `VI_LAZY_SESSIONS=1` and `adaptive_routing=true` in the mission contract. Required sessions still provide an initial observation. Qualification is partial; graphical document saving remains unqualified.
+**Current milestone — Sprint 7 (18 December 2026, `0.6.0a1`):** Virtual Insanity now exposes a thin, locally installable restricted experimental Python SDK (`VirtualInsanity`) with runtime-enforced capability profiles (`restricted-preview` default, `experimental-visual` opt-in), workspace-bounded artifact retrieval, read-only privacy-safe telemetry, and CLI `--profile` parity. Restricted SDK qualification passed all required gates (`SPRINT_07_RESTRICTED_SDK_QUALIFIED`); full-engine graphical round-trip and complex multi-step GUI workflows remain disabled in the public SDK.
 
-[Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
+[SDK Guide](docs/SDK.md) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
 ## Problem
 
@@ -43,6 +43,7 @@ Implemented:
 - Opt-in Research Gateway (`--enable-research`); Wikipedia search by default
 - Opt-in visual tools (`--enable-visual`, `--visual-only`); Docker worker, not the host GUI
 - Typed routing decisions and a three-switch ceiling; `allowed_modalities` limits execution, while `adaptive_routing` keeps enabled modalities optional unless listed in `required_capabilities`
+- Restricted experimental Python SDK (`0.6.0a1`, `VirtualInsanity`, `restricted-preview` / `experimental-visual`, `vi-agent run --profile`, workspace-bounded `read_artifact()`, privacy-safe `telemetry()`) — see [docs/SDK.md](docs/SDK.md)
 
 Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0a1 — Sprint 7 (Restricted Experimental SDK)
+
+- Thin synchronous public Python SDK (`VirtualInsanity`, `SDKMissionResult`, `CapabilityReport`, `RunTelemetry`, `ArtifactContent`) exported from `virtual_insanity` with zero import side effects.
+- Runtime-enforced capability profiles (`restricted-preview` default, `experimental-visual` explicit opt-in) enforced at both mission intake and `ExecutionPolicy` intersection; blocks `desktop_transfer`, mixed visual+programmatic workflows, research/open-internet retrieval, autonomous evaluator recovery, `python_execute`, and external side effects.
+- Workspace-bounded `artifacts()` / `read_artifact()` with SHA-256 verification and symlink/traversal rejection.
+- Read-only privacy-safe `telemetry()` backed by redacted local JSONL traces (`trace:<run_id>`).
+- CLI `--profile` option on `vi-agent run` sharing the exact same profile enforcement path.
+- 8 public-SDK integration examples (`examples/sdk_01_*.py`–`examples/sdk_08_*.py`), `docs/SDK.md`, ADR 0014, and versioned live SDK qualification results (`evals/results/sprint-07-sdk-qualification.json`).
+- Historical evaluation JSON artifacts remain unchanged.
+
 ## Unreleased
 
 - Sprint 5: opt-in isolated visual desktop on the existing LangGraph agent (`desktop_*` tools, visual-only profile). Host desktop control is not implemented. Historical eval JSON is unchanged.
