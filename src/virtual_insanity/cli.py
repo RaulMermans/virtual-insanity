@@ -15,6 +15,7 @@ from virtual_insanity.config import load_settings
 from virtual_insanity.core.agent import compile_agent_graph
 from virtual_insanity.core.contracts import parse_mission_request
 from virtual_insanity.core.errors import (
+    AuthorizationError,
     ConfigurationError,
     MissionValidationError,
     TraceStorageError,
@@ -444,6 +445,13 @@ def run(
             help="react (default) or plan_execute. Never selected automatically.",
         ),
     ] = None,
+    profile: Annotated[
+        str | None,
+        typer.Option(
+            "--profile",
+            help="Enforce an SDK capability profile (restricted-preview or experimental-visual).",
+        ),
+    ] = None,
 ) -> None:
     """Run a mission. --dry-run is the smoke graph; live runs use the agent graph."""
 
@@ -505,9 +513,21 @@ def run(
             return
     try:
         from virtual_insanity.execution.policy import load_policy
+        from virtual_insanity.sdk.profiles import (
+            intersect_policy_with_profile,
+            resolve_sdk_profile,
+            validate_request_for_profile,
+        )
 
         policy = load_policy(settings.resolved_policy_path())
+        if profile is not None:
+            sdk_profile = resolve_sdk_profile(profile)
+            policy = intersect_policy_with_profile(policy, sdk_profile)
+            request = validate_request_for_profile(request, sdk_profile, policy)
         result = run_mission(request, sink, provider=provider, policy=policy)
+    except (ConfigurationError, AuthorizationError, MissionValidationError) as exc:
+        _fail(str(exc), json_output=json_output, code=exc.code)
+        return
     except TraceStorageError as exc:
         _fail(str(exc), json_output=json_output, code=exc.code)
         return
