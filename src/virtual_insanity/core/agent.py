@@ -588,11 +588,20 @@ def _finish_defer_detail(code: str, state: GraphState, config: RunnableConfig) -
     return "missing evidence"
 
 
+def _last_turn(state: GraphState) -> bool:
+    """True when this model call is the last one any step, model-call or tool budget allows."""
+    return (
+        int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= 1
+        or int(state["max_model_calls"]) - int(state.get("model_calls", 0)) <= 1
+        or int(state["max_tool_calls"]) - int(state.get("tool_calls", 0)) <= 0
+    )
+
+
 def _should_defer_finish(
     state: GraphState, proposal: dict[str, Any], config: RunnableConfig
 ) -> bool:
-    if int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= 1:
-        return False  # a deferred last step would end the mission with no answer at all
+    if _last_turn(state):
+        return False  # a deferred last turn would end the mission with no answer at all
     counts = dict(state.get("recovery_counts") or {})
     required = set((config.get("configurable") or {}).get("required_capabilities") or ())
     unused = _unused_content_tools(state, config)
@@ -1038,8 +1047,8 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             reserve_active=reserve_active,
             pending_finalization=pending_final,
         )
-        if remaining_steps <= 1:
-            # Last step: only finish remains, so the mission ends with an answer, not a timeout.
+        if _last_turn(state):
+            # Last turn: only finish remains, so the mission ends with an answer, not a timeout.
             visible = {}
         packed = pack_model_context(
             list(state.get("observations") or []),

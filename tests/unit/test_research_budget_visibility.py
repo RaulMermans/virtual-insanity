@@ -74,8 +74,9 @@ def test_research_tools_hidden_after_budget_spent(
     assert not {"web_search", "web_fetch", "web_download"} & set(provider.offered[-1])
 
 
-def test_last_step_offers_only_finish_and_keeps_the_answer(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("limit", ["steps", "model_calls"])
+def test_last_turn_offers_only_finish_and_keeps_the_answer(
+    monkeypatch: pytest.MonkeyPatch, limit: str
 ) -> None:
     monkeypatch.setattr(gateway, "search_web", _fake_search(0))
     steps = 4
@@ -92,8 +93,8 @@ def test_last_step_offers_only_finish_and_keeps_the_answer(
             objective="synthetic last step check",
             dry_run=False,
             enable_research=True,
-            max_steps=steps,
-            max_model_calls=steps,
+            max_steps=steps if limit == "steps" else steps + 4,
+            max_model_calls=steps if limit == "model_calls" else steps + 4,
             max_tool_calls=steps,
         ),
         MemorySink(),
