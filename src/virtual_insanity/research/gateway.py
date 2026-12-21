@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote, urlencode, urlparse
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.research.contamination import reject_contaminated_url, url_is_contaminated
@@ -121,6 +121,12 @@ class SearchInput(BaseModel):
     query: str = Field(min_length=1, max_length=256)
     max_results: int = Field(default=5, ge=1, le=8)
 
+    # Size hints above the cap are clamped, not refused: the cap still holds and a model
+    # that keeps asking for more no longer exhausts recovery (Sprint 8B RCA).
+    _clamp_results = field_validator("max_results", mode="before")(
+        lambda v: min(v, 8) if isinstance(v, int) and not isinstance(v, bool) else v
+    )
+
 
 class SearchHit(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -146,6 +152,10 @@ class FetchInput(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
     offset: int = Field(default=0, ge=0, le=2_000_000)
     max_chars: int = Field(default=2_000, ge=32, le=MAX_FETCH_CHARS)
+
+    _clamp_chars = field_validator("max_chars", mode="before")(
+        lambda v: min(v, MAX_FETCH_CHARS) if isinstance(v, int) and not isinstance(v, bool) else v
+    )
 
 
 class FetchOutput(BaseModel):

@@ -104,12 +104,27 @@ def test_unsafe_download_rejected(tmp_path) -> None:  # type: ignore[no-untyped-
 
 def test_out_of_range_fetch_arguments_denied_with_repairable_detail() -> None:
     action = ActionRequest(
+        action_id="fetch-undersize",
+        tool_id="web_fetch",
+        modality=ExecutionMode.PROGRAMMATIC,
+        arguments={"url": "https://en.wikipedia.org/wiki/Gold", "max_chars": 7},
+    )
+    with pytest.raises(AuthorizationError, match="max_chars") as caught:
+        authorize_action(action, load_policy(), research_enabled=True)
+    assert caught.value.code == "invalid_tool_arguments"
+
+
+def test_oversized_size_hints_are_clamped_to_the_cap() -> None:
+    from virtual_insanity.research.gateway import MAX_FETCH_CHARS, FetchInput, SearchInput
+
+    assert FetchInput(url="https://en.wikipedia.org/wiki/Gold", max_chars=50_000).max_chars == (
+        MAX_FETCH_CHARS
+    )
+    assert SearchInput(query="gold", max_results=50).max_results == 8
+    action = ActionRequest(
         action_id="fetch-oversize",
         tool_id="web_fetch",
         modality=ExecutionMode.PROGRAMMATIC,
         arguments={"url": "https://en.wikipedia.org/wiki/Gold", "max_chars": 50_000},
     )
-    with pytest.raises(AuthorizationError, match="max_chars") as caught:
-        authorize_action(action, load_policy(), research_enabled=True)
-    assert caught.value.code == "invalid_tool_arguments"
-    assert "50000" not in str(caught.value)
+    authorize_action(action, load_policy(), research_enabled=True)
