@@ -72,3 +72,32 @@ def test_research_tools_hidden_after_budget_spent(
     assert "web_search" in provider.offered[0]
     assert len(provider.offered) == searches + 1
     assert not {"web_search", "web_fetch", "web_download"} & set(provider.offered[-1])
+
+
+def test_last_step_offers_only_finish_and_keeps_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gateway, "search_web", _fake_search(0))
+    steps = 4
+    finish = ModelCompletion(
+        kind="finish",
+        provider="scripted",
+        model_id="scripted",
+        answer="best guess",
+        disposition="answer_produced",
+    )
+    provider = _RecordingProvider([_search(i) for i in range(steps - 1)] + [finish])
+    result = run_mission(
+        MissionRequest(
+            objective="synthetic last step check",
+            dry_run=False,
+            enable_research=True,
+            max_steps=steps,
+            max_model_calls=steps,
+            max_tool_calls=steps,
+        ),
+        MemorySink(),
+        provider=provider,
+    )
+    assert provider.offered[-1] == []
+    assert result.output.get("answer") == "best guess"
