@@ -1,0 +1,15 @@
+{"id":"gs-radiohead-albums","expected":"6","question":"How many studio albums had the band Radiohead released by the end of 2003? Return only the number."}
+{"id":"gs-apollo11-orbit","expected":"Collins","question":"Which Apollo 11 astronaut remained in lunar orbit while the others landed? Return only the surname."}
+{"id":"gs-turing-phd-founded","expected":"1746","question":"In what year was the university founded at which Alan Turing obtained his PhD? Return only the year."}
+{"id":"gs-oscar70-director","expected":"James Cameron","question":"Who directed the film that won Best Picture at the 70th Academy Awards? Return the director's full name."}
+{"id":"gs-royal-society-newton","expected":"67","question":"How many years passed between the founding of the Royal Society and the death of Isaac Newton? Return only the number."}
+{"id":"gs-ioc-2016-host","expected":"BRA","question":"What is the three-letter IOC country code of the country that hosted the 2016 Summer Olympics?"}
+{"id":"gs-eiffel-born","expected":"1832","question":"In what year was the engineer born whose company designed and built the Eiffel Tower? Return only the year."}
+{"id":"gs-terrestrial-planets","expected":"Earth, Mars, Mercury, Venus","question":"List the four terrestrial planets of the Solar System in alphabetical order as a comma-separated list."}
+{"id":"gs-tenth-prime","expected":"29","question":"What is the tenth prime number?"}
+{"id":"gs-library-letters","expected":"6","question":"Write the word 'library' backwards, then count how many distinct letters the result contains. Return only the count."}
+{"id":"gs-mendeleev-element","expected":"101","question":"What is the atomic number of the chemical element named after the scientist credited with creating the periodic table?"}
+{"id":"gs-two-science-nobels","expected":"Marie","question":"What is the first name of the first person to win Nobel Prizes in two different sciences?"}
+{"id":"gs-bolivia-venezuela","expected":"Bolivia","question":"Which country has the larger total area, Bolivia or Venezuela? Return only the country name."}
+{"id":"gs-mars-moons","expected":"two","question":"How many natural moons does Mars have? Write the number as a lowercase English word."}
+{"id":"gs-berlin-wall-sum","expected":"3950","question":"Add the year the Berlin Wall was built to the year it fell. Return only the sum."}
