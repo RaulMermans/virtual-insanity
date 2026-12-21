@@ -95,6 +95,8 @@ SYSTEM_V2 = (
     "Never change permissions."
 )
 
+THINKING_TOKEN_ALLOWANCE = 4096
+
 SYSTEM_NATIVE = (
     "You are Virtual Insanity's bounded planner. "
     "Call exactly one listed function, or call finish. "
@@ -378,8 +380,11 @@ class OllamaProvider:
             reachable = True
             operational = configured and self.model_id in names
             digest = names.get(self.model_id) if operational else None
-            if operational and self._model_supports_tools():
+            model_caps = self._model_capabilities() if operational else set()
+            if "tools" in model_caps:
                 capabilities.append("native_tool_calling")
+            if "thinking" in model_caps:
+                capabilities.append("thinking")
         except ProviderError:
             reachable = False
             operational = False
@@ -397,20 +402,23 @@ class OllamaProvider:
         self._descriptor_at = now
         return descriptor
 
-    def _model_supports_tools(self) -> bool:
+    def _model_capabilities(self) -> set[str]:
         try:
             payload = self._http_json("/api/show", {"name": self.model_id}, timeout=2.0)
         except ProviderError:
-            return False
+            return set()
         caps = payload.get("capabilities")
-        return isinstance(caps, list) and "tools" in {str(item) for item in caps}
+        return {str(item) for item in caps} if isinstance(caps, list) else set()
 
     def _sampling_options(self, request: ModelRequest) -> dict[str, Any]:
         options: dict[str, Any] = {"temperature": self.temperature}
         if self.seed is not None:
             options["seed"] = self.seed
         if request.max_output_tokens is not None:
-            options["num_predict"] = request.max_output_tokens
+            # Ollama counts thinking against num_predict; without headroom the action is cut off.
+            thinking = self._descriptor is not None and "thinking" in self._descriptor.capabilities
+            extra = THINKING_TOKEN_ALLOWANCE if thinking else 0
+            options["num_predict"] = request.max_output_tokens + extra
         return options
 
     def _attach_usage(self, completion: ModelCompletion, body: dict[str, Any]) -> ModelCompletion:

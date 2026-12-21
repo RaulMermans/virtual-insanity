@@ -76,3 +76,22 @@ def test_ollama_default_protocol_is_json_v2() -> None:
     assert provider.action_protocol is ActionProtocol.JSON_V2
     schema = action_schema_v2(["csv_query", "calculator"])
     assert schema["properties"]["tool_id"]["enum"] == ["csv_query", "calculator"]
+
+
+def test_thinking_models_get_output_headroom() -> None:
+    from virtual_insanity.models.base import ModelProviderDescriptor, ModelRequest
+    from virtual_insanity.models.ollama import THINKING_TOKEN_ALLOWANCE
+
+    provider = OllamaProvider("thinker")
+    request = ModelRequest.model_construct(max_output_tokens=1024)
+    assert provider._sampling_options(request)["num_predict"] == 1024
+    provider._descriptor = ModelProviderDescriptor(
+        configured=True,
+        reachable=True,
+        operational=True,
+        provider="ollama",
+        model_id="thinker",
+        live_inference_supported=True,
+        capabilities=("thinking",),
+    )
+    assert provider._sampling_options(request)["num_predict"] == 1024 + THINKING_TOKEN_ALLOWANCE
