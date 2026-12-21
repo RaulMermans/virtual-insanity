@@ -87,7 +87,7 @@ def test_last_turn_offers_only_finish_and_keeps_the_answer(
         answer="best guess",
         disposition="answer_produced",
     )
-    provider = _RecordingProvider([_search(i) for i in range(steps - 1)] + [finish])
+    provider = _RecordingProvider([_search(i) for i in range(steps - 2)] + [finish])
     result = run_mission(
         MissionRequest(
             objective="synthetic last step check",

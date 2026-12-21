@@ -588,11 +588,14 @@ def _finish_defer_detail(code: str, state: GraphState, config: RunnableConfig) -
     return "missing evidence"
 
 
-def _last_turn(state: GraphState) -> bool:
-    """True when this model call is the last one any step, model-call or tool budget allows."""
+def _last_turn(state: GraphState, turns: int = COMPLETION_RESERVE_STEPS) -> bool:
+    """True within the last ``turns`` model calls any step, model-call or tool budget allows.
+
+    Two turns, not one: a malformed final response still leaves one call to finish.
+    """
     return (
-        int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= 1
-        or int(state["max_model_calls"]) - int(state.get("model_calls", 0)) <= 1
+        int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= turns
+        or int(state["max_model_calls"]) - int(state.get("model_calls", 0)) <= turns
         or int(state["max_tool_calls"]) - int(state.get("tool_calls", 0)) <= 0
     )
 
@@ -1048,7 +1051,7 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             pending_finalization=pending_final,
         )
         if _last_turn(state):
-            # Last turn: only finish remains, so the mission ends with an answer, not a timeout.
+            # Final turns: only finish remains, so the mission ends with an answer, not a timeout.
             visible = {}
         packed = pack_model_context(
             list(state.get("observations") or []),
