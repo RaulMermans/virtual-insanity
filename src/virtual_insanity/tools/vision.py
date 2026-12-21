@@ -15,7 +15,7 @@ from virtual_insanity.models.ollama import (
     is_local_base_url,
     ollama_json,
 )
-from virtual_insanity.tools.io import ToolContext
+from virtual_insanity.tools.io import ToolContext, unknown_file_id
 from virtual_insanity.tools.local_inference import INFERENCE_LOCK
 from virtual_insanity.workspace import FORMAT_LIMITS, read_regular_file, resolve_file
 
@@ -154,7 +154,7 @@ def image_ask_handler(payload: BaseModel, context: ToolContext | None = None) ->
         raise ToolError("workspace is required", code="workspace_error")
     record = context.workspace.files.get(data.file_id)
     if record is None:
-        raise ToolError("unknown file id", code="workspace_path_rejected")
+        raise unknown_file_id(context.workspace)
     if not str(record.name).lower().endswith(".png"):
         raise ToolError("image_ask accepts png workspace files", code="tool_error")
     path = resolve_file(context.workspace, data.file_id)

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.config import default_data_dir
 from virtual_insanity.core.errors import ToolError
-from virtual_insanity.tools.io import ToolContext
+from virtual_insanity.tools.io import ToolContext, unknown_file_id
 from virtual_insanity.tools.local_inference import INFERENCE_LOCK
 from virtual_insanity.workspace import FORMAT_LIMITS, read_regular_file, resolve_file
 
@@ -149,7 +149,7 @@ def audio_transcribe_handler(
         raise ToolError("workspace is required", code="workspace_error")
     record = context.workspace.files.get(data.file_id)
     if record is None:
-        raise ToolError("unknown file id", code="workspace_path_rejected")
+        raise unknown_file_id(context.workspace)
     if not str(record.name).lower().endswith(".mp3"):
         raise ToolError("audio_transcribe accepts mp3 workspace files", code="tool_error")
     path = resolve_file(context.workspace, data.file_id)

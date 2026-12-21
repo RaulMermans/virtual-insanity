@@ -50,3 +50,24 @@ def test_byte_limit_enforced_on_read(tmp_path: Path) -> None:
     path.write_bytes(b"abcdef")
     with pytest.raises(WorkspaceError, match="size"):
         read_regular_file(path, max_bytes=3)
+
+
+def test_unknown_file_id_lists_valid_ids(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from virtual_insanity.core.errors import ToolError
+    from virtual_insanity.tools.audio import AudioTranscribeInput, audio_transcribe_handler
+    from virtual_insanity.tools.io import ToolContext
+    from virtual_insanity.workspace import WorkspaceLimits, create_workspace
+
+    source = tmp_path / "notes.txt"
+    source.write_text("hello", encoding="utf-8")
+    workspace = create_workspace(
+        "ids00001", tmp_path / "data", [str(source)], limits=WorkspaceLimits()
+    )
+    context = ToolContext(workspace, write_allowed=False)
+    try:
+        audio_transcribe_handler(AudioTranscribeInput(file_id="recording.mp3"), context)
+    except ToolError as exc:
+        assert exc.code == "workspace_path_rejected"
+        assert all(file_id in str(exc) for file_id in workspace.files)
+    else:
+        raise AssertionError("unknown file id must be rejected")

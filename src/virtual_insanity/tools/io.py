@@ -177,12 +177,20 @@ def workspace_list_handler(payload: BaseModel, context: ToolContext | None) -> d
     return ListOutput(files=files).model_dump()
 
 
+def unknown_file_id(workspace: Any) -> ToolError:
+    """Actionable rejection: name the ids the model may use instead."""
+    valid = ", ".join(sorted(workspace.files)) or "none"
+    return ToolError(
+        f"unknown file id; valid file_id values: {valid}", code="workspace_path_rejected"
+    )
+
+
 def file_read_handler(payload: BaseModel, context: ToolContext | None) -> dict[str, Any]:
     data = FileReadInput.model_validate(payload.model_dump())
     workspace = _workspace(context)
     record = workspace.files.get(data.file_id)
     if record is None:
-        raise ToolError("unknown file id", code="workspace_path_rejected")
+        raise unknown_file_id(workspace)
     suffix = Path(record.name).suffix.lower()
     if suffix in {".png", ".mp3", ".xlsx", ".pdf"}:
         raise ToolError(
