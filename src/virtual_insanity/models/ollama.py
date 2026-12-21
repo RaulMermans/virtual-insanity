@@ -554,12 +554,15 @@ class OllamaProvider:
                 code="unsupported_execution",
             )
         cards = request.tools or [{"tool_id": item} for item in request.tool_ids]
-        remaining = {
+        remaining: dict[str, Any] = {
             "steps": request.remaining_steps,
             "tool_calls": request.remaining_tool_calls,
             "tokens": request.remaining_tokens,
             "capabilities": _compact_capabilities(request.capabilities),
         }
+        if not cards:
+            # Models otherwise keep calling tools from history that are no longer offered.
+            remaining["final_turn"] = "only finish is available: call finish now"
         payload = {
             "model": self.model_id,
             "stream": False,

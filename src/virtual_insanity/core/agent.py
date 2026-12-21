@@ -104,6 +104,8 @@ MAX_RUNTIME_INTERVENTIONS = 2
 MAX_PROTOCOL_REPAIRS = 4
 COMPLETION_RESERVE_TOKENS = 8_000
 COMPLETION_RESERVE_STEPS = 2
+# Thinking models need tens of seconds per call; keep the last quarter of the time to answer.
+FINAL_TURN_SHARE = 0.25
 BROWSER_RECOVERY_ATTEMPTS = 6
 AGENT_RECURSION_CEILING = 256
 _VISUAL_ENTRY_TOOLS = frozenset({"desktop_observe", "desktop_import_file"})
@@ -597,6 +599,8 @@ def _last_turn(state: GraphState, turns: int = COMPLETION_RESERVE_STEPS) -> bool
         int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= turns
         or int(state["max_model_calls"]) - int(state.get("model_calls", 0)) <= turns
         or int(state["max_tool_calls"]) - int(state.get("tool_calls", 0)) <= 0
+        or float(state["deadline_monotonic"]) - time.monotonic()
+        <= FINAL_TURN_SHARE * float(state.get("timeout_seconds") or 0.0)
     )
 
 
