@@ -133,8 +133,10 @@ def stage_space_package(dest: Path, *, repo: Path) -> Path:
     staged = stage_from_git(dest, repo=repo)
     space_readme = staged / "spaces" / "README.md"
     space_app = staged / "spaces" / "app.py"
-    if not space_readme.is_file() or not space_app.is_file():
+    space_requirements = staged / "spaces" / "requirements.txt"
+    if not space_readme.is_file() or not space_app.is_file() or not space_requirements.is_file():
         raise ConfigurationError("Space shell missing from git archive")
     (staged / "README.md").write_bytes(space_readme.read_bytes())
     (staged / "app.py").write_bytes(space_app.read_bytes())
+    (staged / "requirements.txt").write_bytes(space_requirements.read_bytes())
     return staged
