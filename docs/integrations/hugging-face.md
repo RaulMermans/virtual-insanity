@@ -6,9 +6,13 @@ GitHub is the engineering source of truth: https://github.com/RaulMermans/virtua
 
 Public Hub snapshot (model repo, not a Space or eval leaderboard): https://huggingface.co/RaulMermans/virtual-insanity
 
-Authorized publishes go to **both**. Use `make stage-hf` then `make push-both STAGE_DIR=...` after a local commit. Working-tree `hf upload .` with excludes is no longer the path.
+Required course Space (separate from the model repo): https://huggingface.co/spaces/RaulMermans/virtual-insanity
+
+Authorized model-repo publishes go to GitHub and the Hub model snapshot together. Use `make stage-hf` then `make push-both STAGE_DIR=...` after a local commit. Working-tree `hf upload .` with excludes is no longer the path. Space publication uses `make stage-hf-space` and is a separate upload.
 
 A Gradio Space shell lives in `spaces/`. It is not a hosted Ollama gateway.
+
+Sprint 8 found the public model repository tip still containing `.pytest_cache/`, `.virtual-insanity/`, and `evals/diagnostics/`. Further Hub publication is frozen until that exposure is remediated and re-audited. The required Space was unpublished at that audit. Do not rewrite Hub history or delete repositories without explicit owner approval.
 
 ## Publish flow
 

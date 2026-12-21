@@ -32,6 +32,7 @@ from virtual_insanity.gaia.fingerprint import (
     fingerprint_hex,
 )
 from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, PROMPT_VERSION, OllamaProvider
+from virtual_insanity.observability.events import EventType
 from virtual_insanity.observability.local_sink import MemorySink
 from virtual_insanity.profiles import QUALIFIED_DIGEST, apply_profile_env, load_execution_profile
 from virtual_insanity.workspace import ALLOWED_SUFFIXES
@@ -49,6 +50,50 @@ def _stage_file(task_id: str, filename: str, data: bytes, data_dir: Path) -> str
     path = dest_dir / name
     path.write_bytes(data)
     return str(path)
+
+
+def _mission_telemetry(sink: MemorySink, run_id: str | None) -> dict[str, object]:
+    empty = {
+        "tool_calls": 0,
+        "tool_ids": [],
+        "authorization_denials": 0,
+        "model_calls": 0,
+        "tokens_used": None,
+        "tokens_known": False,
+    }
+    if not run_id:
+        return empty
+    tool_ids: list[str] = []
+    denials = 0
+    model_calls = 0
+    tokens_used: int | None = None
+    tokens_known = False
+    for event in sink.events:
+        if event.run_id != run_id:
+            continue
+        if event.event_type is EventType.AUTH_DECISION and event.decision == "deny":
+            denials += 1
+        elif event.event_type in {EventType.TOOL_COMPLETED, EventType.TOOL_FAILED}:
+            if event.tool_id:
+                tool_ids.append(event.tool_id)
+        elif event.event_type in {EventType.MODEL_COMPLETED, EventType.MODEL_FAILED}:
+            model_calls += 1
+        elif (
+            event.event_type is EventType.BUDGET
+            and event.budget_name == "tokens"
+            and event.budget_usage_known
+            and event.budget_used is not None
+        ):
+            tokens_known = True
+            tokens_used = max(tokens_used or 0, event.budget_used)
+    return {
+        "tool_calls": len(tool_ids),
+        "tool_ids": tool_ids,
+        "authorization_denials": denials,
+        "model_calls": model_calls,
+        "tokens_used": tokens_used,
+        "tokens_known": tokens_known,
+    }
 
 
 def _classify(row: dict[str, object]) -> str:
@@ -84,6 +129,7 @@ def _submit_only(
 ) -> dict[str, object]:
     preview = json.loads(preview_path.read_text(encoding="utf-8"))
     sidecar = preview_path.with_name("run-config.json")
+    receipt_path = preview_path.with_name("submission-receipt.json")
     config = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else {}
     answers = preview.get("answers") or []
     nonempty = sum(1 for item in answers if str(item.get("submitted_answer") or "").strip())
@@ -98,6 +144,8 @@ def _submit_only(
         "submitted": False,
         "note": "submit-only does not execute missions or rewrite answers",
     }
+    if receipt_path.is_file() or config.get("submitted") is True:
+        raise ConfigurationError("duplicate GAIA submission refused")
     if not approve:
         report["blocked"] = "operator approval required; scoring endpoint not called"
         return report
@@ -120,8 +168,22 @@ def _submit_only(
         expected_task_ids=official_ids,
     )
     report["preview_hash"] = expected_hash
-    report["score_response"] = submit_answers(parsed, approved=True)
+    score_response = submit_answers(parsed, approved=True)
+    report["score_response"] = score_response
     report["submitted"] = True
+    receipt = {
+        "submitted": True,
+        "submitted_at": datetime.now(UTC).isoformat(),
+        "preview_hash": expected_hash,
+        "username": expected_username,
+        "agent_code": expected_agent_code,
+        "fingerprint": str(config.get("fingerprint") or ""),
+        "score_response": score_response,
+    }
+    receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    if sidecar.is_file():
+        config["submitted"] = True
+        sidecar.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     return report
 
 
@@ -230,6 +292,11 @@ def main() -> int:
     supported_attachments = 0
     executed = 0
     nonempty = 0
+    denial_total = 0
+    tool_call_total = 0
+    token_total = 0
+    tokens_known = True
+    started_monotonic = time.monotonic()
     for question in questions:
         ingested += 1
         inputs: list[str] = []
@@ -282,6 +349,12 @@ def main() -> int:
                 "latency_s": 0.0,
                 "steps": 0,
                 "evidence": [],
+                "tool_calls": 0,
+                "tool_ids": [],
+                "authorization_denials": 0,
+                "model_calls": 0,
+                "tokens_used": None,
+                "tokens_known": False,
             }
             tasks = manifest["tasks"]
             assert isinstance(tasks, dict)
@@ -309,11 +382,13 @@ def main() -> int:
         )
         started = time.monotonic()
         executed += 1
+        sink = MemorySink()
         try:
-            result = run_mission(request, MemorySink(), provider=provider)
+            result = run_mission(request, sink, provider=provider)
             elapsed = time.monotonic() - started
             answer = str(result.output.get("answer") or "").strip()
             refs = result.output.get("evidence_refs") or []
+            telemetry = _mission_telemetry(sink, result.run_id)
             row = {
                 "task_id": question.task_id,
                 "run_id": result.run_id,
@@ -330,6 +405,12 @@ def main() -> int:
                 "latency_s": round(elapsed, 3),
                 "steps": result.steps_executed,
                 "evidence": refs if isinstance(refs, list) else [],
+                "tool_calls": telemetry["tool_calls"],
+                "tool_ids": telemetry["tool_ids"],
+                "authorization_denials": telemetry["authorization_denials"],
+                "model_calls": telemetry["model_calls"],
+                "tokens_used": telemetry["tokens_used"],
+                "tokens_known": telemetry["tokens_known"],
             }
         except VirtualInsanityError as exc:
             elapsed = time.monotonic() - started
@@ -347,10 +428,23 @@ def main() -> int:
                 "latency_s": round(elapsed, 3),
                 "steps": 0,
                 "evidence": [],
+                "tool_calls": 0,
+                "tool_ids": [],
+                "authorization_denials": 0,
+                "model_calls": 0,
+                "tokens_used": None,
+                "tokens_known": False,
             }
             answer = ""
         if str(row.get("submitted_answer") or "").strip():
             nonempty += 1
+        denial_total += int(row.get("authorization_denials") or 0)
+        tool_call_total += int(row.get("tool_calls") or 0)
+        if row.get("run_id"):
+            if row.get("tokens_known") and row.get("tokens_used") is not None:
+                token_total += int(row.get("tokens_used") or 0)
+            else:
+                tokens_known = False
         tasks = manifest["tasks"]
         assert isinstance(tasks, dict)
         tasks[question.task_id] = row
@@ -392,6 +486,12 @@ def main() -> int:
         "nonempty_answers": nonempty,
         "answer_coverage_is_not_accuracy": True,
         "task_count": len(answers),
+        "authorization_denials": denial_total,
+        "tool_calls": tool_call_total,
+        "tokens_used": token_total if tokens_known else None,
+        "tokens_known": tokens_known and executed > 0,
+        "duration_s": round(time.monotonic() - started_monotonic, 3),
+        "model_digest": identity.digest,
     }
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     json.dump(summary, sys.stdout, indent=2)

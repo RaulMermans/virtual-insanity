@@ -16,8 +16,20 @@ EXCLUDE_PATHS = (
     "artifacts",
     "workspaces",
     ".virtual-insanity",
+    ".pytest_cache",
     "evals/diagnostics",
     "data",
+)
+
+FORBIDDEN_STAGED_PREFIXES = (
+    ".virtual-insanity/",
+    ".pytest_cache/",
+    "evals/diagnostics/",
+    "traces/",
+    "workspaces/",
+    "checkpoints/",
+    "gaia/files/",
+    "gaia/runs/",
 )
 
 _SECRET_SNIPPETS = (
@@ -42,8 +54,14 @@ def audit_staged(dest: Path) -> None:
     for path in dest.rglob("*"):
         if not path.is_file():
             continue
-        relative = str(path.relative_to(dest))
+        relative = str(path.relative_to(dest)).replace("\\", "/")
         lowered = relative.lower()
+        forbidden = any(
+            lowered == prefix[:-1] or lowered.startswith(prefix)
+            for prefix in FORBIDDEN_STAGED_PREFIXES
+        )
+        if forbidden:
+            raise ConfigurationError(f"staged tree contains private runtime data: {relative}")
         if path.name == "publishing.py":
             continue
         if "gaia/files" in lowered or "gaia/runs" in lowered:
@@ -115,8 +133,10 @@ def stage_space_package(dest: Path, *, repo: Path) -> Path:
     staged = stage_from_git(dest, repo=repo)
     space_readme = staged / "spaces" / "README.md"
     space_app = staged / "spaces" / "app.py"
-    if not space_readme.is_file() or not space_app.is_file():
+    space_requirements = staged / "spaces" / "requirements.txt"
+    if not space_readme.is_file() or not space_app.is_file() or not space_requirements.is_file():
         raise ConfigurationError("Space shell missing from git archive")
     (staged / "README.md").write_bytes(space_readme.read_bytes())
     (staged / "app.py").write_bytes(space_app.read_bytes())
+    (staged / "requirements.txt").write_bytes(space_requirements.read_bytes())
     return staged

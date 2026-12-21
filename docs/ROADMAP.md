@@ -100,3 +100,8 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Thin, locally installable Python SDK (`0.6.0a1`) with runtime-enforced capability profiles (`restricted-preview`, `experimental-visual`), workspace-bounded artifact retrieval, privacy-safe telemetry, CLI parity, and 8 public-SDK examples; no IRIS coupling in this repo.
 **Status:** Restricted SDK qualified (`SPRINT_07_RESTRICTED_SDK_QUALIFIED`) on `sprint/07-experimental-sdk`. Passed all required acceptance gates (`3/3` programmatic, `2/2` browser, `2/2` browser+programmatic, financial & browser regressions, `100%` negative/bypass rejection, `0` false-positive verified outcomes, `100%` worker cleanup, `306` deterministic tests, clean wheel install) plus separately qualified `experimental-visual` Mousepad exact-once typing. See `docs/sprints/sprint-07-implementation-report.md` and `docs/SDK.md`.
+
+## Sprint 8 — GAIA Requalification & Hugging Face Certification
+
+**Objective:** Fresh official course GAIA run, public Space publication, operator-gated scoring, and certificate eligibility without benchmark contamination.
+**Status:** Blocked (`SPRINT_08_BLOCKED_PRIVACY_AND_PUBLICATION`) on `sprint/08-gaia-certification`. Fresh private run executed all 20 official tasks with 6 nonempty answers; coverage is not a score. Public Hugging Face model-repo privacy audit failed; Space unpublished; no scoring POST. See `docs/sprints/sprint-08-implementation-report.md`.
