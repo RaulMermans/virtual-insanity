@@ -8,7 +8,7 @@ from virtual_insanity.models.base import ModelCompletion, ModelRequest
 from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.local_sink import MemorySink
 from virtual_insanity.research import gateway
-from virtual_insanity.research.gateway import MAX_TOOL_CALLS, SearchOutput
+from virtual_insanity.research.gateway import MAX_HTTP_REQUESTS, MAX_TOOL_CALLS, SearchOutput
 
 
 class _RecordingProvider(ScriptedProvider):
@@ -31,12 +31,24 @@ def _search(index: int) -> ModelCompletion:
     )
 
 
-def test_research_tools_hidden_after_budget_spent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        gateway,
-        "search_web",
-        lambda query, **_: SearchOutput(provider="wikipedia", query=query, results=[]),
-    )
+def _fake_search(http_per_call: int):  # type: ignore[no-untyped-def]
+    def search(query: str, *, on_request, **_):  # type: ignore[no-untyped-def]
+        for _ in range(http_per_call):
+            on_request()
+        return SearchOutput(provider="wikipedia", query=query, results=[])
+
+    return search
+
+
+@pytest.mark.parametrize(
+    ("http_per_call", "searches"),
+    [(0, MAX_TOOL_CALLS), (MAX_HTTP_REQUESTS // 4, 4)],
+    ids=["tool-call-budget", "http-budget"],
+)
+def test_research_tools_hidden_after_budget_spent(
+    monkeypatch: pytest.MonkeyPatch, http_per_call: int, searches: int
+) -> None:
+    monkeypatch.setattr(gateway, "search_web", _fake_search(http_per_call))
     finish = ModelCompletion(
         kind="finish",
         provider="scripted",
@@ -44,7 +56,7 @@ def test_research_tools_hidden_after_budget_spent(monkeypatch: pytest.MonkeyPatc
         answer="unknown",
         disposition="insufficient_evidence",
     )
-    provider = _RecordingProvider([_search(i) for i in range(MAX_TOOL_CALLS)] + [finish])
+    provider = _RecordingProvider([_search(i) for i in range(searches)] + [finish])
     run_mission(
         MissionRequest(
             objective="synthetic research budget check",
@@ -58,5 +70,5 @@ def test_research_tools_hidden_after_budget_spent(monkeypatch: pytest.MonkeyPatc
         provider=provider,
     )
     assert "web_search" in provider.offered[0]
-    assert len(provider.offered) == MAX_TOOL_CALLS + 1
+    assert len(provider.offered) == searches + 1
     assert not {"web_search", "web_fetch", "web_download"} & set(provider.offered[-1])

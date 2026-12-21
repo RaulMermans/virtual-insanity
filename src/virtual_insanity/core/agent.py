@@ -397,7 +397,9 @@ def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
 def _research_visible(config: RunnableConfig) -> bool:
     # Spent research calls can only fail; hide them so the model finishes from evidence.
     budget = _research_budget(config)
-    exhausted = budget is not None and budget.used >= budget.max_requests
+    exhausted = budget is not None and (
+        budget.used >= budget.max_requests or budget.http_used >= budget.max_http_requests
+    )
     return _research_enabled(config) and not exhausted
 
 

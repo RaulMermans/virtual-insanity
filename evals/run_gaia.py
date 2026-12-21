@@ -389,6 +389,8 @@ def main() -> int:
         objective = (
             "Answer the following question using authorized research tools and workspace files. "
             "Return only the exact answer with no prefix. "
+            "If the evidence stays incomplete, still put your single best answer in "
+            "finish.answer and keep the honest disposition. "
             f"Question: {question.question}"
         )
         request = MissionRequest(
