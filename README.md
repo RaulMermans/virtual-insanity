@@ -10,6 +10,8 @@ Virtual Insanity is a local-first hybrid agent execution project, developed in p
 
 **Current milestone — Sprint 7 (18 December 2026, `0.6.0a1`):** Virtual Insanity now exposes a thin, locally installable restricted experimental Python SDK (`VirtualInsanity`) with runtime-enforced capability profiles (`restricted-preview` default, `experimental-visual` opt-in), workspace-bounded artifact retrieval, read-only privacy-safe telemetry, and CLI `--profile` parity. Restricted SDK qualification passed all required gates (`SPRINT_07_RESTRICTED_SDK_QUALIFIED`); full-engine graphical round-trip and complex multi-step GUI workflows remain disabled in the public SDK.
 
+**Sprint 8 (21 December 2026):** Official GAIA certification is not claimed. A fresh private course run executed all 20 official tasks; nonempty answer coverage is not a score. The required public Space is unpublished. Further Hugging Face publication is frozen pending remediation of runtime artifacts found on the public model repository.
+
 [SDK Guide](docs/SDK.md) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
 ## Problem
@@ -169,6 +171,7 @@ Do not install Git hooks globally unless you choose to run `pre-commit install`.
 5. Visual computer use
 6. Adaptive hybrid routing
 7. Integration and SDK
+8. GAIA requalification and Hugging Face certification (blocked; no official score)
 
 Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 

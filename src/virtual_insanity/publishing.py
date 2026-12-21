@@ -16,8 +16,20 @@ EXCLUDE_PATHS = (
     "artifacts",
     "workspaces",
     ".virtual-insanity",
+    ".pytest_cache",
     "evals/diagnostics",
     "data",
+)
+
+FORBIDDEN_STAGED_PREFIXES = (
+    ".virtual-insanity/",
+    ".pytest_cache/",
+    "evals/diagnostics/",
+    "traces/",
+    "workspaces/",
+    "checkpoints/",
+    "gaia/files/",
+    "gaia/runs/",
 )
 
 _SECRET_SNIPPETS = (
@@ -42,8 +54,14 @@ def audit_staged(dest: Path) -> None:
     for path in dest.rglob("*"):
         if not path.is_file():
             continue
-        relative = str(path.relative_to(dest))
+        relative = str(path.relative_to(dest)).replace("\\", "/")
         lowered = relative.lower()
+        forbidden = any(
+            lowered == prefix[:-1] or lowered.startswith(prefix)
+            for prefix in FORBIDDEN_STAGED_PREFIXES
+        )
+        if forbidden:
+            raise ConfigurationError(f"staged tree contains private runtime data: {relative}")
         if path.name == "publishing.py":
             continue
         if "gaia/files" in lowered or "gaia/runs" in lowered:
