@@ -15,7 +15,10 @@ from urllib.parse import urljoin
 from virtual_insanity.core.errors import ToolError
 from virtual_insanity.research.ssrf import MAX_REDIRECTS, Destination, resolve_destination
 
-USER_AGENT = "VirtualInsanity/0.4 research-gateway"
+# Wikimedia throttles (HTTP 429) user agents without contact info; see Sprint 8A RCA.
+USER_AGENT = (
+    "VirtualInsanity/0.6 (https://github.com/RaulMermans/virtual-insanity) research-gateway"
+)
 DEFAULT_MAX_BYTES = 2_000_000
 REDIRECT_BODY_LIMIT = 4_096
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -222,7 +225,10 @@ def retrieve(
             if status >= 400:
                 _read_limited(response, min(2048, max_bytes))
                 conn.close()
-                raise ToolError(f"retrieval failed with HTTP {status}", code="tool_error")
+                raise ToolError(
+                    f"retrieval failed with HTTP {status}",
+                    code="rate_limited" if status == 429 else "tool_error",
+                )
             payload, truncated = _read_limited(response, max_bytes)
             conn.close()
             if declared is not None:

@@ -100,3 +100,16 @@ def test_unsafe_download_rejected(tmp_path) -> None:  # type: ignore[no-untyped-
             data=b"MZ",
             content_type="application/octet-stream",
         )
+
+
+def test_out_of_range_fetch_arguments_denied_with_repairable_detail() -> None:
+    action = ActionRequest(
+        action_id="fetch-oversize",
+        tool_id="web_fetch",
+        modality=ExecutionMode.PROGRAMMATIC,
+        arguments={"url": "https://en.wikipedia.org/wiki/Gold", "max_chars": 50_000},
+    )
+    with pytest.raises(AuthorizationError, match="max_chars") as caught:
+        authorize_action(action, load_policy(), research_enabled=True)
+    assert caught.value.code == "invalid_tool_arguments"
+    assert "50000" not in str(caught.value)

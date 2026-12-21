@@ -394,6 +394,13 @@ def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
     return budget if isinstance(budget, ResearchBudget) else None
 
 
+def _research_visible(config: RunnableConfig) -> bool:
+    # Spent research calls can only fail; hide them so the model finishes from evidence.
+    budget = _research_budget(config)
+    exhausted = budget is not None and budget.used >= budget.max_requests
+    return _research_enabled(config) and not exhausted
+
+
 def _runtime_evaluator_enabled(config: RunnableConfig) -> bool:
     configurable = config.get("configurable") or {}
     if "runtime_evaluator" in configurable:
@@ -522,7 +529,7 @@ def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         write_allowed=_write_allowed(config),
         allow_workspace_write=policy.allow_workspace_write,
         enabled_modalities=_enabled_modalities(config),
-        research_enabled=_research_enabled(config),
+        research_enabled=_research_visible(config),
         desktop_transfer_enabled=_desktop_transfer_enabled(config),
         workspace_suffixes=suffixes,
     )

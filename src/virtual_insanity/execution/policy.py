@@ -19,6 +19,7 @@ from virtual_insanity.tools.registry import (
     ToolSpec,
     get_registry,
 )
+from virtual_insanity.tools.schema import format_validation_error
 
 _PERMISSION_RANK = {
     PermissionClass.READ_ONLY: 0,
@@ -131,7 +132,10 @@ def authorize_action(
     try:
         spec.input_schema.model_validate(action.arguments)
     except ValidationError as exc:
-        raise AuthorizationError("invalid tool arguments") from exc
+        # Still refused; the code and detail let the model repair its arguments.
+        raise AuthorizationError(
+            format_validation_error(exc), code="invalid_tool_arguments"
+        ) from exc
 
 
 def require_dry_run(dry_run: bool, policy: ExecutionPolicy | None = None) -> None:
