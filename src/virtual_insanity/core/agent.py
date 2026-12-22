@@ -104,6 +104,8 @@ MAX_RUNTIME_INTERVENTIONS = 2
 MAX_PROTOCOL_REPAIRS = 4
 COMPLETION_RESERVE_TOKENS = 8_000
 COMPLETION_RESERVE_STEPS = 2
+# Thinking models need tens of seconds per call; keep the last quarter of the time to answer.
+FINAL_TURN_SHARE = 0.25
 BROWSER_RECOVERY_ATTEMPTS = 6
 AGENT_RECURSION_CEILING = 256
 _VISUAL_ENTRY_TOOLS = frozenset({"desktop_observe", "desktop_import_file"})
@@ -394,6 +396,15 @@ def _research_budget(config: RunnableConfig) -> ResearchBudget | None:
     return budget if isinstance(budget, ResearchBudget) else None
 
 
+def _research_visible(config: RunnableConfig) -> bool:
+    # Spent research calls can only fail; hide them so the model finishes from evidence.
+    budget = _research_budget(config)
+    exhausted = budget is not None and (
+        budget.used >= budget.max_requests or budget.http_used >= budget.max_http_requests
+    )
+    return _research_enabled(config) and not exhausted
+
+
 def _runtime_evaluator_enabled(config: RunnableConfig) -> bool:
     configurable = config.get("configurable") or {}
     if "runtime_evaluator" in configurable:
@@ -522,7 +533,7 @@ def _visible_tools(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         write_allowed=_write_allowed(config),
         allow_workspace_write=policy.allow_workspace_write,
         enabled_modalities=_enabled_modalities(config),
-        research_enabled=_research_enabled(config),
+        research_enabled=_research_visible(config),
         desktop_transfer_enabled=_desktop_transfer_enabled(config),
         workspace_suffixes=suffixes,
     )
@@ -579,9 +590,25 @@ def _finish_defer_detail(code: str, state: GraphState, config: RunnableConfig) -
     return "missing evidence"
 
 
+def _last_turn(state: GraphState, turns: int = COMPLETION_RESERVE_STEPS) -> bool:
+    """True within the last ``turns`` model calls any step, model-call or tool budget allows.
+
+    Two turns, not one: a malformed final response still leaves one call to finish.
+    """
+    return (
+        int(state["max_steps"]) - int(state.get("steps_executed", 0)) <= turns
+        or int(state["max_model_calls"]) - int(state.get("model_calls", 0)) <= turns
+        or int(state["max_tool_calls"]) - int(state.get("tool_calls", 0)) <= 0
+        or float(state["deadline_monotonic"]) - time.monotonic()
+        <= FINAL_TURN_SHARE * float(state.get("timeout_seconds") or 0.0)
+    )
+
+
 def _should_defer_finish(
     state: GraphState, proposal: dict[str, Any], config: RunnableConfig
 ) -> bool:
+    if _last_turn(state):
+        return False  # a deferred last turn would end the mission with no answer at all
     counts = dict(state.get("recovery_counts") or {})
     required = set((config.get("configurable") or {}).get("required_capabilities") or ())
     unused = _unused_content_tools(state, config)
@@ -1027,6 +1054,9 @@ def reason(state: GraphState, config: RunnableConfig) -> GraphState:
             reserve_active=reserve_active,
             pending_finalization=pending_final,
         )
+        if _last_turn(state):
+            # Final turns: only finish remains, so the mission ends with an answer, not a timeout.
+            visible = {}
         packed = pack_model_context(
             list(state.get("observations") or []),
             trajectory_pairs=_conversation_continuity(config),

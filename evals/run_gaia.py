@@ -60,6 +60,11 @@ def _mission_telemetry(sink: MemorySink, run_id: str | None) -> dict[str, object
         "model_calls": 0,
         "tokens_used": None,
         "tokens_known": False,
+        "recovery_classes": [],
+        "tool_failure_classes": [],
+        "denied_tool_ids": [],
+        "runtime_interventions": 0,
+        "tool_schema_tokens": None,
     }
     if not run_id:
         return empty
@@ -68,14 +73,28 @@ def _mission_telemetry(sink: MemorySink, run_id: str | None) -> dict[str, object
     model_calls = 0
     tokens_used: int | None = None
     tokens_known = False
+    recovery_classes: list[str] = []
+    tool_failure_classes: list[str] = []
+    denied_tool_ids: list[str] = []
+    interventions = 0
+    schema_tokens: int | None = None
     for event in sink.events:
         if event.run_id != run_id:
             continue
+        if event.tool_schema_tokens is not None:
+            schema_tokens = max(schema_tokens or 0, event.tool_schema_tokens)
         if event.event_type is EventType.AUTH_DECISION and event.decision == "deny":
             denials += 1
+            denied_tool_ids.append(event.tool_id or "unknown")
+        elif event.event_type is EventType.RECOVERY:
+            recovery_classes.append(event.error_class or "unknown")
+        elif event.event_type is EventType.RUNTIME_INTERVENTION:
+            interventions += 1
         elif event.event_type in {EventType.TOOL_COMPLETED, EventType.TOOL_FAILED}:
             if event.tool_id:
                 tool_ids.append(event.tool_id)
+            if event.event_type is EventType.TOOL_FAILED:
+                tool_failure_classes.append(f"{event.tool_id}:{event.error_class or 'unknown'}")
         elif event.event_type in {EventType.MODEL_COMPLETED, EventType.MODEL_FAILED}:
             model_calls += 1
         elif (
@@ -93,6 +112,11 @@ def _mission_telemetry(sink: MemorySink, run_id: str | None) -> dict[str, object
         "model_calls": model_calls,
         "tokens_used": tokens_used,
         "tokens_known": tokens_known,
+        "recovery_classes": recovery_classes,
+        "tool_failure_classes": tool_failure_classes,
+        "denied_tool_ids": denied_tool_ids,
+        "runtime_interventions": interventions,
+        "tool_schema_tokens": schema_tokens,
     }
 
 
@@ -365,6 +389,8 @@ def main() -> int:
         objective = (
             "Answer the following question using authorized research tools and workspace files. "
             "Return only the exact answer with no prefix. "
+            "If the evidence stays incomplete, still put your single best answer in "
+            "finish.answer and keep the honest disposition. "
             f"Question: {question.question}"
         )
         request = MissionRequest(
@@ -411,6 +437,11 @@ def main() -> int:
                 "model_calls": telemetry["model_calls"],
                 "tokens_used": telemetry["tokens_used"],
                 "tokens_known": telemetry["tokens_known"],
+                "recovery_classes": telemetry["recovery_classes"],
+                "tool_failure_classes": telemetry["tool_failure_classes"],
+                "denied_tool_ids": telemetry["denied_tool_ids"],
+                "runtime_interventions": telemetry["runtime_interventions"],
+                "tool_schema_tokens": telemetry["tool_schema_tokens"],
             }
         except VirtualInsanityError as exc:
             elapsed = time.monotonic() - started

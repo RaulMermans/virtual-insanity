@@ -16,6 +16,7 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "provider_redirect",
         "invalid_model_response",
         "tool_error",
+        "rate_limited",
         "invalid_tool_arguments",
         "tool_timeout",
         "tool_div_zero",

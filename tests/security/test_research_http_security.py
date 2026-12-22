@@ -123,3 +123,16 @@ def test_research_http_budget_distinct_from_tool_calls() -> None:
         budget.consume_http()
     with pytest.raises(ToolError, match="tool-call"):
         budget.consume()
+
+
+def test_rate_limit_is_classified_and_user_agent_has_contact(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Wikimedia throttles agents without contact info; 429 must not hide as tool_error.
+    conn = _FakeConn([_FakeResponse(429, b"slow down", {"Content-Type": "text/plain"})])
+    monkeypatch.setattr(research_http, "resolve_destination", lambda url: _dest(url, "example.com"))
+    monkeypatch.setattr(research_http, "_connection", lambda dest, timeout: conn)
+    with pytest.raises(ToolError) as caught:
+        retrieve("https://example.com/w/api.php", timeout_seconds=5)
+    assert caught.value.code == "rate_limited"
+    assert "(https://" in conn.requests[0]["headers"]["User-Agent"]

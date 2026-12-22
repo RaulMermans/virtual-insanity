@@ -12,6 +12,7 @@ from virtual_insanity.tools.io import (
     CsvPredicate,
     ToolContext,
     _match,
+    unknown_file_id,
 )
 from virtual_insanity.workspace import FORMAT_LIMITS, read_regular_file, resolve_file
 
@@ -85,7 +86,7 @@ def _require_xlsx(context: ToolContext | None, file_id: str) -> tuple[Any, bytes
     workspace = _workspace(context)
     record = workspace.files.get(file_id)
     if record is None:
-        raise ToolError("unknown file id", code="workspace_path_rejected")
+        raise unknown_file_id(workspace)
     if not str(record.name).lower().endswith(".xlsx"):
         raise ToolError("file is not an xlsx workbook", code="tool_error")
     path = resolve_file(workspace, file_id)

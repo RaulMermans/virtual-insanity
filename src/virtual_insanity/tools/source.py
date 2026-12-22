@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.core.errors import ToolError
-from virtual_insanity.tools.io import ToolContext
+from virtual_insanity.tools.io import ToolContext, unknown_file_id
 from virtual_insanity.workspace import FORMAT_LIMITS, read_regular_file, resolve_file
 
 MAX_SOURCE_CHARS = 8_000
@@ -42,7 +42,7 @@ def python_inspect_handler(
         raise ToolError("workspace is required", code="workspace_error")
     record = context.workspace.files.get(data.file_id)
     if record is None:
-        raise ToolError("unknown file id", code="workspace_path_rejected")
+        raise unknown_file_id(context.workspace)
     if not str(record.name).lower().endswith(".py"):
         raise ToolError("file is not python source", code="tool_error")
     path = resolve_file(context.workspace, data.file_id)
