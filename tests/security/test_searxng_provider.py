@@ -61,3 +61,10 @@ def test_text_signals_and_assignment_paths_are_contaminated() -> None:
     assert hit_is_contaminated("https://x.example/p", "My GAIA level 1 solutions", "")
     assert not hit_is_contaminated("https://x.example/p", "Gaia (mythology)", "Greek goddess")
     assert url_is_contaminated("https://huggingface.co/spaces/someone/Final_Assignment_Template")
+
+
+def test_settings_accept_searxng(monkeypatch: pytest.MonkeyPatch) -> None:
+    from virtual_insanity.config import load_settings
+
+    monkeypatch.setenv("VI_SEARCH_PROVIDER", "searxng")
+    assert load_settings().search_provider == "searxng"

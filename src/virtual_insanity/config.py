@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     execution_strategy: Literal["react", "plan_execute"] = "react"
     experimental_conversation_continuity: bool = False
     experimental_progress_recovery: bool = False
-    search_provider: Literal["wikipedia", "mediawiki", "brave"] = "wikipedia"
+    search_provider: Literal["wikipedia", "mediawiki", "searxng", "brave"] = "wikipedia"
     max_workspace_files: int = Field(default=32, ge=1, le=256)
     max_file_bytes: int = Field(default=20_000_000, ge=1)
     max_workspace_bytes: int = Field(default=32_000_000, ge=1)
