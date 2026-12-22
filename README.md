@@ -10,7 +10,11 @@ Virtual Insanity is a local-first hybrid agent execution project, developed in p
 
 **Current milestone — Sprint 7 (18 December 2026, `0.6.0a1`):** Virtual Insanity now exposes a thin, locally installable restricted experimental Python SDK (`VirtualInsanity`) with runtime-enforced capability profiles (`restricted-preview` default, `experimental-visual` opt-in), workspace-bounded artifact retrieval, read-only privacy-safe telemetry, and CLI `--profile` parity. Restricted SDK qualification passed all required gates (`SPRINT_07_RESTRICTED_SDK_QUALIFIED`); full-engine graphical round-trip and complex multi-step GUI workflows remain disabled in the public SDK.
 
-**Sprint 8 (21 December 2026):** Official GAIA certification is not claimed. A fresh private course run executed all 20 official tasks; nonempty answer coverage is not a score. The required public Space is unpublished. Further Hugging Face publication is frozen pending remediation of runtime artifacts found on the public model repository.
+**Sprint 8B (22 December 2026):** Virtual Insanity scored **30% (6/20)** on the official Hugging Face Agents Course Unit 4 GAIA evaluation, the course's certification threshold. The agent ran fully local (`qwen3.6:35b` on Ollama, with a loopback-only SearXNG search provider), and the evaluated code is published in the [Space](https://huggingface.co/spaces/RaulMermans/virtual-insanity). Details are in the [Sprint 8B report](docs/sprints/sprint-08b-implementation-report.md).
+
+<p align="center">
+  <img src="docs/assets/hf-agents-course-certificate.webp" alt="Hugging Face Agents Course certificate of excellence, 22 December 2026" width="640" />
+</p>
 
 [SDK Guide](docs/SDK.md) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation strategy](docs/evals/evaluation-strategy.md) · [Roadmap](docs/ROADMAP.md) · [Hugging Face snapshot](https://huggingface.co/RaulMermans/virtual-insanity)
 
