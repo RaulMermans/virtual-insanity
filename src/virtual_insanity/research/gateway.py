@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import html
+import http.client
+import json
 import os
 import re
 import threading
@@ -14,7 +16,7 @@ from urllib.parse import quote, urlencode, urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from virtual_insanity.core.errors import ToolError
-from virtual_insanity.research.contamination import reject_contaminated_url, url_is_contaminated
+from virtual_insanity.research.contamination import hit_is_contaminated, reject_contaminated_url
 from virtual_insanity.research.http import readable_text, retrieve, retrieve_json
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.workspace import ingest_download
@@ -25,6 +27,9 @@ MAX_HTTP_REQUESTS = 24
 MAX_FETCH_CHARS = 4_000
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 BRAVE_API = "https://api.search.brave.com/res/v1/web/search"
+SEARXNG_DEFAULT_URL = "http://127.0.0.1:8888"
+SEARXNG_MAX_BYTES = 1_000_000
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _TAGS = re.compile(r"<[^>]+>")
 _SAFE_DOWNLOAD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SUFFIX_TYPES = {
@@ -112,7 +117,7 @@ def search_provider_status() -> dict[str, object]:
         "availability": availability,
         "max_tool_calls": MAX_TOOL_CALLS,
         "max_http_requests": MAX_HTTP_REQUESTS,
-        "note": "wikipedia and brave are never mixed in one search call",
+        "note": "providers are never mixed in one search call; searxng is loopback-only",
     }
 
 
@@ -287,6 +292,53 @@ def _brave_search(
     return hits
 
 
+def _searxng_search(
+    query: str, max_results: int, timeout: float, on_request: Callable[[], None]
+) -> list[SearchHit]:
+    """Operator-run SearXNG on loopback. The endpoint is configuration, never model input,
+    so this is the one research client that may reach loopback; it sends GET /search only."""
+    base = urlparse((os.environ.get("VI_SEARXNG_URL") or SEARXNG_DEFAULT_URL).strip())
+    if base.scheme != "http" or base.hostname not in _LOOPBACK_HOSTS or base.username:
+        raise ToolError("searxng must be an http loopback endpoint", code="search_unconfigured")
+    on_request()
+    params = urlencode({"q": query, "format": "json", "language": "en", "safesearch": 1})
+    conn = http.client.HTTPConnection(base.hostname, base.port or 80, timeout=timeout)
+    try:
+        conn.request("GET", f"/search?{params}", headers={"Accept": "application/json"})
+        response = conn.getresponse()
+        raw = response.read(SEARXNG_MAX_BYTES + 1)
+    except OSError as exc:
+        raise ToolError("searxng is unreachable", code="search_unconfigured") from exc
+    finally:
+        conn.close()
+    if response.status != 200 or len(raw) > SEARXNG_MAX_BYTES:
+        raise ToolError(f"searxng returned HTTP {response.status}", code="tool_error")
+    try:
+        rows = json.loads(raw).get("results")
+    except (ValueError, AttributeError) as exc:
+        raise ToolError("searxng returned invalid JSON", code="tool_error") from exc
+    hits: list[SearchHit] = []
+    for row in rows if isinstance(rows, list) else []:
+        if len(hits) >= max_results:
+            break
+        if not isinstance(row, dict):
+            continue
+        href = str(row.get("url") or "").strip()
+        title = _clean(str(row.get("title") or ""), 200)
+        if not href.startswith(("http://", "https://")) or not title:
+            continue
+        hits.append(
+            SearchHit(
+                source_id=f"searxng:{len(hits)}",
+                title=title,
+                url=href,
+                snippet=_clean(str(row.get("content") or "")),
+                published=str(row.get("publishedDate")) if row.get("publishedDate") else None,
+            )
+        )
+    return hits
+
+
 def search_web(
     query: str,
     *,
@@ -300,15 +352,17 @@ def search_web(
         hits = _brave_search(query, max_results, timeout_seconds, hook)
     elif provider in {"wikipedia", "mediawiki"}:
         hits = _wikipedia_search(query, max_results, timeout_seconds, hook)
+    elif provider == "searxng":
+        hits = _searxng_search(query, max_results, timeout_seconds, hook)
     else:
         raise ToolError(
-            f"unknown search provider {provider!r}; use wikipedia or brave",
+            f"unknown search provider {provider!r}; use wikipedia, searxng or brave",
             code="search_unconfigured",
         )
     kept: list[SearchHit] = []
     filtered = 0
     for hit in hits:
-        if url_is_contaminated(hit.url):
+        if hit_is_contaminated(hit.url, hit.title, hit.snippet):
             filtered += 1
             continue
         kept.append(hit)
