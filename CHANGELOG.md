@@ -12,6 +12,7 @@
 
 ## Unreleased
 
+- Sprint 10: live sessions are reachable through `VirtualInsanity.create_live_session`, `vi-agent live`, and an authenticated loopback bridge (`LiveBridge`, `vi-agent live-serve`). `dry_run` is the default in all three. Added `examples/sdk_09_live_session.py`, a scripted live-session eval suite, and ADR 0016; `make live-smoke` now runs over the bridge. Existing missions, commands, and examples are unchanged. No live-model or real-desktop results yet.
 - License: released under Apache 2.0 with the owner's approval on 24 December 2026. Added `NOTICE`.
 - Sprint 9: offline foundation for an interactive agent: browser attachment modes, autonomy modes with single-use approvals, `LiveSession` with a zero-model fast path, a host desktop driver contract with `FakeHostDriver`, and `make live-smoke`. Not exposed by the SDK or CLI. No native host driver and no live-model results yet. New policy fields default to the previous behavior, except that password-manager apps are excluded.
 - Sprint 5: opt-in isolated visual desktop on the existing LangGraph agent (`desktop_*` tools, visual-only profile). Host desktop control is not implemented. Historical eval JSON is unchanged.

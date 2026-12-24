@@ -27,7 +27,7 @@ def test_scripted_smoke_passes() -> None:
     result = run()
     assert result.returncode == 0, result.stdout + result.stderr
     assert "[FAIL]" not in result.stdout
-    assert result.stdout.count("[PASS]") >= 6  # Only the browser check may be skipped.
+    assert result.stdout.count("[PASS]") >= 8  # Only the browser check may be skipped.
 
 
 def test_ollama_mode_needs_a_model_and_reports_an_unreachable_server() -> None:

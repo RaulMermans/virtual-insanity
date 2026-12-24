@@ -11,6 +11,7 @@ Sprint 4 keeps Sprint 3 / 3.1 / 3.2 suites unchanged. Independent grading is **c
 | Adversarial verification | `tests/eval/test_adversarial_verification.py` | False-positive verified outcomes |
 | Scripted agent | `evals/cases/agent-scripted.jsonl` | Planner loop with trusted acceptance |
 | Scripted programmatic | `evals/cases/programmatic.jsonl` | File/CSV/JSON/PDF/artifact runtime paths |
+| Scripted live session | `evals/cases/live-scripted.jsonl` (`evals/run_live_scripted.py`) | Autonomy modes, approvals, takeover, fast path, and refusal of injected actions, through the SDK |
 | Competence v1 (dev) | `evals/competence/v1/dev.jsonl` | ~20 independently graded tasks |
 | Held-out | `evals/competence/v1/heldout.jsonl` | Different financial values and simple tasks |
 | Live financial | `evals/cases/financial-dev.jsonl` | Independent financial grader |

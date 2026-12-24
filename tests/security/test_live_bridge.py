@@ -146,8 +146,7 @@ def play(
     async def main() -> Rig:
         rig = Rig(script or [BOLD, SEND, DONE], **options)
         async with rig.bridge:
-            address = rig.bridge._server.sockets[0].getsockname()[:2]  # type: ignore[union-attr]
-            await scene(rig, address)
+            await scene(rig, rig.bridge.address)
         return rig
 
     rig = asyncio.run(asyncio.wait_for(main(), 60))

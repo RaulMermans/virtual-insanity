@@ -22,6 +22,7 @@ smoke:
 	uv run vi-agent doctor
 	uv run vi-agent run "Hello World" --dry-run
 
+# Runs live sessions through the SDK and the loopback bridge, with an in-memory desktop.
 # VI_LIVE_SMOKE_PROVIDER=ollama VI_MODEL_ID=<tag> uses local Ollama for the model checks.
 live-smoke:
 	uv run python scripts/live_smoke.py

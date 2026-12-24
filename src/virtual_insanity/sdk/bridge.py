@@ -173,6 +173,15 @@ class LiveBridge:
 
         return self._token
 
+    @property
+    def address(self) -> tuple[str, int]:
+        """Where the bridge is listening."""
+
+        if self._server is None or not self._server.sockets:
+            raise ConfigurationError("the bridge is not listening")
+        host, port = self._server.sockets[0].getsockname()[:2]
+        return str(host), int(port)
+
     async def __aenter__(self) -> Self:
         await self.start()
         return self
@@ -198,8 +207,7 @@ class LiveBridge:
             raise ConfigurationError(
                 f"cannot listen on {self._host} port {self._port}", code="bridge_bind_failed"
             ) from exc
-        host, port = self._server.sockets[0].getsockname()[:2]
-        return str(host), int(port)
+        return self.address
 
     async def close(self) -> None:
         """Stop listening, cancel the active session, and disconnect everyone."""

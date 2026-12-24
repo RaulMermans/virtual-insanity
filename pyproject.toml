@@ -65,6 +65,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B018"]
 "evals/run_*.py" = ["E402", "I001"]
+"scripts/live_smoke.py" = ["E402", "I001"]
 
 [tool.ruff.format]
 quote-style = "double"

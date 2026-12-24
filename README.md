@@ -50,6 +50,7 @@ Implemented:
 - Opt-in visual tools (`--enable-visual`, `--visual-only`); Docker worker, not the host GUI
 - Typed routing decisions and a three-switch ceiling; `allowed_modalities` limits execution, while `adaptive_routing` keeps enabled modalities optional unless listed in `required_capabilities`
 - Restricted experimental Python SDK (`0.6.0a1`, `VirtualInsanity`, `restricted-preview` / `experimental-visual`, `vi-agent run --profile`, workspace-bounded `read_artifact()`, privacy-safe `telemetry()`) — see [docs/SDK.md](docs/SDK.md)
+- Interactive live sessions with approvals, steering, and takeover: `create_live_session`, `vi-agent live`, and a loopback bridge (`vi-agent live-serve`). Tested offline with an in-memory desktop only
 
 Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 

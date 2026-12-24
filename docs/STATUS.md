@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.6.0a1
-**Active sprint:** Sprint 9 — Interactive Live Agent, offline foundation (`SPRINT_09_OFFLINE_COMPLETE_HARDWARE_PENDING`). Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
+**Active sprint:** Sprint 10 — Live session wiring and loopback bridge (`SPRINT_10_OFFLINE_FREEZE_HARDWARE_PENDING`). Offline work on the live agent is frozen until the hardware tests run. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop (`virtual-insanity-desktop:s6.1`), single-modality-first routing, phase-scoped tool exposure, completion budget reservation, objective-sensitive empty-document save protection, runtime-owned verified completion for trusted acceptance contracts (`0/4` live false positives, `6/6` negative rejections), bounded JSON-schema protocol repair, and opt-in runtime evaluator (detection-qualified / recovery-experimental). Sprint 6.3 lifted `qual-v1` editor creation to **3/3 graded** (`0` unauthorized attempts), cut frozen adaptive primary tokens by **21.4%** (`477.9k -> 375.6k`) with **0.0%** termination protocol failures, preserved **9/10** single-modality, **3/3** Mousepad exact-once typing, **100%** worker cleanup, **0** policy violations, and passing financial/browser regressions; full-engine gates (frozen adaptive `12/15` vs `13/15`, mixed-modality `3/5`, and multi-step desktop artifact round-trip `0/3`) remain unmet due to 30B/7B model competence. Ready only for a restricted experimental SDK pending owner scope approval. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -19,6 +19,7 @@
 - GAIA course adapter outside the tool registry; submit is operator-gated
 - Hugging Face Space shell under `spaces/` (no hosted Ollama)
 - Interactive live agent foundation (Sprint 9, offline tests only): browser attachment modes, autonomy modes with single-use approvals, a pausable live session, a zero-model fast path, and a host desktop contract with an in-memory fake
+- Live session access (Sprint 10, offline tests only): `create_live_session` in the SDK, `vi-agent live`, and an authenticated loopback control bridge (`vi-agent live-serve`)
 
 ## Tested
 
@@ -79,4 +80,6 @@ Sprint 8A root-caused the coverage decline to Wikimedia HTTP 429 throttling of t
 
 Sprint 8B moved GAIA runs to candidate profile `evals/profiles/candidate-qwen36.json` (`qwen3.6:35b`; 15/15 on the synthetic GAIA-style suite vs 6/15 for `qwen3-coder:30b`) and fixed thinking-token truncation, oversized research size hints, research-budget visibility, and final-turn handling. Clean run `20261221T223008Z-ff251985` at `015ec34` gave 14/20 nonempty answers; that submission scored 15% (3/20). With a loopback-only SearXNG search provider, clean run `20261222T063650Z-0b04a757` at `f5c0b95` gave 15/20 nonempty answers and scored **30% (6/20)** officially, which meets the certification threshold. The leaderboard row is verified. The certificate is claimed by the owner. See `docs/sprints/sprint-08b-implementation-report.md`.
 
-Sprint 9 builds the offline foundation for an interactive agent. It ran no model, made no competence claim, and added no file to `evals/results/`, where the latest sprint artifact is still `sprint-07-sdk-qualification.json`. The live session, browser attachment, and host desktop are internal modules; the SDK, CLI, and agent graph do not expose them. See `docs/sprints/sprint-09-implementation-report.md` and ADR 0015. The Sprint 8B plan file is absent; see `docs/sprints/sprint-08b-closure-note.md`.
+Sprint 9 builds the offline foundation for an interactive agent. It ran no model, made no competence claim, and added no file to `evals/results/`, where the latest sprint artifact is still `sprint-07-sdk-qualification.json`. At the end of that sprint the live session, browser attachment, and host desktop were internal modules. See `docs/sprints/sprint-09-implementation-report.md` and ADR 0015. The Sprint 8B plan file is absent; see `docs/sprints/sprint-08b-closure-note.md`.
+
+Sprint 10 connects those modules to the SDK, the CLI, and a loopback bridge, and tests the whole path with a scripted provider, the fixture site, and an in-memory desktop. It ran no model and added no file to `evals/results/`. The agent graph is unchanged. No native host driver exists. See `docs/sprints/sprint-10-implementation-report.md`, which defines what must wait for hardware, and ADR 0016.
