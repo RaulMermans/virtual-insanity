@@ -47,3 +47,22 @@ supported_tools:
   - desktop_scroll
   - desktop_import_file
   - desktop_export_file
+# Autonomy: dry_run | guide | ask_risky | drive. drive is the pre-Sprint-9 behavior.
+autonomy_mode: drive
+allow_credential_access: false
+# Control of the operator's own desktop. Separate from the isolated container desktop.
+allow_host_desktop: false
+# Matched on whole words of the application name; "*" makes the entry a glob.
+excluded_apps:
+  - 1Password
+  - Bitwarden
+  - KeePass
+  - KeePassXC
+  - LastPass
+  - Dashlane
+  - Keychain Access
+# Hosts, matched with their subdomains. Example: bank.example
+excluded_domains: []
+redact_sensitive_fields: true
+# Extra field labels to treat as credentials, on top of the built-in list.
+sensitive_field_patterns: []

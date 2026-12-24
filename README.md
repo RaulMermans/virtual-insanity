@@ -51,7 +51,7 @@ Implemented:
 - Typed routing decisions and a three-switch ceiling; `allowed_modalities` limits execution, while `adaptive_routing` keeps enabled modalities optional unless listed in `required_capabilities`
 - Restricted experimental Python SDK (`0.6.0a1`, `VirtualInsanity`, `restricted-preview` / `experimental-visual`, `vi-agent run --profile`, workspace-bounded `read_artifact()`, privacy-safe `telemetry()`) — see [docs/SDK.md](docs/SDK.md)
 
-Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints. License still pending owner approval.
+Not implemented: unrestricted browser internet, host desktop control, cloud inference, OSWorld, FastAPI, MCP, Reeprov ingestion, durable checkpoints.
 
 See [docs/STATUS.md](docs/STATUS.md).
 
@@ -191,7 +191,9 @@ Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-Apache 2.0 is **proposed** and **pending owner approval**. Until approval, the project is not published under that license. See `LICENSE`.
+Virtual Insanity is open source under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+The license does not cover the Hugging Face course certificate image in `docs/assets/`, or trademark rights in the project name and logo. Models, Chromium, Ollama, and SearXNG are not bundled and have their own licenses.
 
 - GitHub: https://github.com/RaulMermans/virtual-insanity
 - Hugging Face snapshot: https://huggingface.co/RaulMermans/virtual-insanity

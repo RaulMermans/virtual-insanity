@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.core.errors import ToolError, WorkspaceError
+from virtual_insanity.execution.autonomy import ActionTarget
 from virtual_insanity.tools.io import ToolContext
 from virtual_insanity.workspace import ingest_download
 
@@ -122,6 +124,31 @@ def download_handler(payload: BaseModel, context: ToolContext | None) -> dict[st
         size_bytes=record.size_bytes,
         sha256=record.sha256,
     ).model_dump()
+
+
+def resolve_browser_target(
+    session: Any, tool_id: str, arguments: dict[str, Any]
+) -> ActionTarget | None:
+    """Describe what a browser action touches, from the last snapshot and not from the model.
+
+    None means the element is unknown, which the classifier treats as irreversible.
+    """
+
+    host = urlsplit(str(session.origin or "")).hostname
+    if tool_id not in {"browser_click", "browser_download", "browser_extract"}:
+        return ActionTarget(domain=host)
+    element = session.elements.get(str(arguments.get("ref") or ""))
+    if element is None:
+        return None
+    href = element.get("href")
+    if isinstance(href, str) and "://" in href:
+        host = urlsplit(href).hostname
+    return ActionTarget(
+        label=str(element.get("name") or ""),
+        role=str(element.get("role") or ""),
+        domain=host,
+        is_link=isinstance(href, str) and bool(href),
+    )
 
 
 BROWSER_TOOL_IDS: tuple[str, ...] = (
