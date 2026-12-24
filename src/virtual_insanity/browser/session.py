@@ -1,8 +1,9 @@
-"""Isolated per-mission Chromium session. Fresh context; no user profile."""
+"""Per-mission Chromium session. Default: isolated fresh context, no user profile."""
 
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 import multiprocessing
 import socket
@@ -12,6 +13,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from virtual_insanity.browser.attachment import (
+    AttachmentMode,
+    BrowserAttachment,
+    resolve_cdp_endpoint,
+    validate_user_data_dir,
+)
 from virtual_insanity.core.errors import ToolError, UnsupportedExecutionError
 
 FIXTURE_HOST = "vi.fixtures.test"
@@ -140,16 +147,33 @@ def _bind(handler: type[BaseHTTPRequestHandler], extra: dict[str, Any]) -> Threa
     return server
 
 
-def _worker(command: Any, result: Any, fixture: str) -> None:
+def _connect_cdp(playwright: Any, endpoint: str, timeout_seconds: float) -> Any:
+    connect = playwright.chromium.connect_over_cdp
+    options: dict[str, Any] = {"timeout": timeout_seconds * 1000}
+    # Leave the operator's own tabs, downloads, and media settings alone where supported.
+    if "no_defaults" in inspect.signature(connect).parameters:
+        options["no_defaults"] = True
+    return connect(endpoint, **options)
+
+
+def _worker(
+    command: Any,
+    result: Any,
+    fixture: str,
+    attachment: BrowserAttachment,
+    cdp_target: str | None,
+) -> None:
     from playwright.sync_api import sync_playwright
 
     root = Path(fixture).resolve()
+    attached = attachment.mode is AttachmentMode.CDP_ATTACH
     import threading
 
     fixture_http = _bind(_FixtureHandler, {"fixture_root": root})
     fixture_port = int(fixture_http.server_address[1])
     threading.Thread(target=fixture_http.serve_forever, daemon=True).start()
-    origin = f"http://{FIXTURE_HOST}:{fixture_port}"
+    # An attached browser was launched without the resolver rule for FIXTURE_HOST.
+    origin = f"http://{'127.0.0.1' if attached else FIXTURE_HOST}:{fixture_port}"
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         try:
@@ -162,27 +186,43 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
     playwright = None
     browser = None
     context = None
+    owns_context = not attached
     page = None
     try:
         playwright = sync_playwright().start()
         # shortcut: no extra netns; fixture bind + resolver + route bind the network.
-        browser = playwright.chromium.launch(
-            headless=True,
-            args=[
+        launch_options: dict[str, Any] = {
+            "headless": attachment.headless,
+            "args": [
                 f"--host-resolver-rules=MAP {FIXTURE_HOST} 127.0.0.1, MAP * ~NOTFOUND",
                 "--disable-extensions",
                 "--disable-sync",
                 "--no-first-run",
                 "--disable-popup-blocking=false",
             ],
-        )
-        context = browser.new_context(
-            accept_downloads=True,
-            service_workers="block",
-            java_script_enabled=True,
-            bypass_csp=False,
-        )
-        context.set_default_timeout(8_000)
+        }
+        context_options: dict[str, Any] = {
+            "accept_downloads": True,
+            "service_workers": "block",
+            "java_script_enabled": True,
+            "bypass_csp": False,
+        }
+        if attached:
+            browser = _connect_cdp(playwright, str(cdp_target), attachment.cdp_timeout_seconds)
+            if browser.contexts:
+                context = browser.contexts[0]
+            else:
+                owns_context = True
+                context = browser.new_context(**context_options)
+        elif attachment.mode is AttachmentMode.PERSISTENT_PROFILE:
+            context = playwright.chromium.launch_persistent_context(
+                str(attachment.user_data_dir), **launch_options, **context_options
+            )
+        else:
+            browser = playwright.chromium.launch(**launch_options)
+            context = browser.new_context(**context_options)
+        if owns_context:
+            context.set_default_timeout(8_000)
 
         def _route(route: Any) -> None:
             request = route.request
@@ -207,14 +247,20 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
                 return
             route.abort("blockedbyclient")
 
-        context.route("**/*", _route)
-
         def _on_page(extra: Any) -> None:
             if page is not None and extra is not page:
                 extra.close()
 
-        context.on("page", _on_page)
-        page = context.new_page()
+        if owns_context:
+            context.route("**/*", _route)
+            context.on("page", _on_page)
+            page = context.new_page()
+        else:
+            # Bind only the tab this session opened; the operator's tabs stay untouched.
+            page = context.new_page()
+            page.set_default_timeout(8_000)
+            page.route("**/*", _route)
+            page.on("popup", _on_page)
         generation += 1
         home = page.goto(origin + "/index.html", wait_until="domcontentloaded")
         if home is not None and home.status >= 400:
@@ -292,6 +338,12 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
                         {"ok": True, "result": _observe(page, refs, generation, replace=True)}
                     )
                 elif op == "download":
+                    if attached:
+                        raise ToolError(
+                            "downloads are not available in cdp_attach; they would be saved "
+                            "by the attached browser",
+                            code="download_rejected",
+                        )
                     data = _download(
                         page,
                         refs,
@@ -309,11 +361,17 @@ def _worker(command: Any, result: Any, fixture: str) -> None:
         result.put({"ok": False, "error": str(exc)[:200], "code": "browser_isolation_blocked"})
     finally:
         try:
-            if context is not None:
+            if page is not None and not owns_context:
+                page.close()
+        except Exception:
+            pass
+        try:
+            if context is not None and owns_context:
                 context.close()
         except Exception:
             pass
         try:
+            # For a CDP connection this disconnects; the external browser keeps running.
             if browser is not None:
                 browser.close()
         except Exception:
@@ -570,7 +628,8 @@ def _download(
 
 
 class BrowserSession:
-    def __init__(self) -> None:
+    def __init__(self, attachment: BrowserAttachment | None = None) -> None:
+        self.attachment = attachment or BrowserAttachment()
         self._process: Any = None
         self._command: Any = None
         self._result: Any = None
@@ -582,10 +641,22 @@ class BrowserSession:
     def start(self, fixture_root: str, *, timeout_seconds: float) -> dict[str, Any]:
         global LAUNCH_COUNT
         root = validate_fixture_root(fixture_root)
+        attachment = self.attachment
+        cdp_target: str | None = None
+        if attachment.mode is AttachmentMode.CDP_ATTACH:
+            cdp_target = resolve_cdp_endpoint(attachment)
+        elif attachment.user_data_dir is not None:
+            profile = validate_user_data_dir(attachment.user_data_dir)
+            profile.mkdir(mode=0o700, exist_ok=True)
+            attachment = attachment.model_copy(update={"user_data_dir": profile})
         ctx = multiprocessing.get_context("spawn")
         command: Any = ctx.Queue()
         result: Any = ctx.Queue()
-        proc = ctx.Process(target=_worker, args=(command, result, str(root)), name="vi-browser")
+        proc = ctx.Process(
+            target=_worker,
+            args=(command, result, str(root), attachment, cdp_target),
+            name="vi-browser",
+        )
         LAUNCH_COUNT += 1
         proc.start()
         self._process = proc
@@ -658,7 +729,9 @@ class BrowserSession:
                     self._result.get_nowait()
         proc = self._process
         if proc is not None and proc.is_alive():
-            proc.join(2.0)
+            # A real profile must finish flushing before the worker may be killed.
+            isolated = self.attachment.mode is AttachmentMode.ISOLATED
+            proc.join(2.0 if isolated else 10.0)
             if proc.is_alive():
                 proc.kill()
                 proc.join(1.0)
