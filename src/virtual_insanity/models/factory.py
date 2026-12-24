@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from virtual_insanity.config import Settings
 from virtual_insanity.core.errors import ConfigurationError
-from virtual_insanity.models.base import ModelProvider, UnconfiguredModelProvider
+from virtual_insanity.models.base import ModelCompletion, ModelProvider, UnconfiguredModelProvider
 from virtual_insanity.models.ollama import DEFAULT_OLLAMA_URL, OllamaProvider
 from virtual_insanity.models.scripted import ScriptedProvider
 
@@ -14,8 +14,13 @@ CLOUD_PROVIDERS = frozenset(
 
 
 def provider_from_settings(
-    settings: Settings, *, provider_name: str | None = None
+    settings: Settings,
+    *,
+    provider_name: str | None = None,
+    script: list[ModelCompletion] | None = None,
 ) -> ModelProvider:
+    """Build the configured provider. ``script`` is only used by ``scripted``."""
+
     name = (provider_name or settings.model_provider or "").strip().lower() or None
     model_id = settings.model_id
     if name is None:
@@ -25,7 +30,7 @@ def provider_from_settings(
             raise ConfigurationError("cloud inference is disabled")
         raise ConfigurationError("cloud inference is not implemented")
     if name == "scripted":
-        return ScriptedProvider()
+        return ScriptedProvider(script)
     if name == "ollama":
         if not model_id:
             raise ConfigurationError("VI_MODEL_ID is required for the ollama provider")

@@ -27,6 +27,10 @@ from virtual_insanity.browser.attachment import (
 from virtual_insanity.browser.runtime import probe_attachment, probe_browser
 from virtual_insanity.browser.session import BrowserSession
 from virtual_insanity.core.errors import ToolError, UnsupportedExecutionError
+from virtual_insanity.core.live_session import LiveSession, SessionState
+from virtual_insanity.execution.policy import load_policy
+from virtual_insanity.execution.tool_actuator import ToolActuator
+from virtual_insanity.models.scripted import ScriptedProvider
 
 SITE = Path(__file__).resolve().parents[2] / "evals/fixtures/browser/site"
 needs_chromium = pytest.mark.skipif(
@@ -387,3 +391,25 @@ def test_cdp_attach_uses_one_tab_and_leaves_the_browser_running(
     assert external.api("GET", "/json/version")["webSocketDebuggerUrl"]
     remaining = external.tabs()
     assert set(remaining) == {*before, operator_tab}
+
+
+@needs_chromium
+def test_a_live_session_works_in_an_attached_browser(
+    external: _ExternalBrowser, tmp_path: Path
+) -> None:
+    before = external.tabs()
+    attachment = BrowserAttachment(
+        mode="cdp_attach", cdp_endpoint=f"http://127.0.0.1:{external.port}"
+    )
+    browser = BrowserSession(attachment)
+    policy = load_policy()
+    session = LiveSession(
+        provider=ScriptedProvider([]),
+        actuator=ToolActuator(policy=policy, browser=browser),
+        policy=policy,
+        prepare=lambda: browser.start(str(SITE), timeout_seconds=30),
+    )
+    result = session.run("open http://vi.fixtures.test/metrics.html")
+    assert result.state is SessionState.COMPLETED
+    assert browser.closed and external.process.poll() is None
+    assert external.tabs() == before

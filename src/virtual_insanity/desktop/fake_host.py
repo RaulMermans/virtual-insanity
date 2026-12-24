@@ -1,4 +1,4 @@
-"""In-memory host desktop for tests and ``make live-smoke``. Never touches a real screen."""
+"""In-memory host desktop for tests, demos, and ``make live-smoke``. Never touches a screen."""
 
 from __future__ import annotations
 
@@ -129,3 +129,33 @@ class FakeHostDriver:
 
     def close(self) -> None:
         self.closed = True
+
+
+def demo_desktop() -> FakeHostDriver:
+    """A notes app with a harmless button, a Send button, and an excluded password manager."""
+
+    def node(
+        node_id: str, role: str, label: str, top: int, value: str | None = None
+    ) -> AccessibilityNode:
+        return AccessibilityNode(
+            node_id=node_id,
+            window_id="notes",
+            app="Notes",
+            role=role,
+            label=label,
+            value=value,
+            bounds=(40, top, 200, 40),
+            interactive=True,
+        )
+
+    return FakeHostDriver(
+        windows=[
+            HostWindow(window_id="notes", app="Notes", title="Draft", bounds=(0, 0, 800, 600)),
+            HostWindow(window_id="vault", app="1Password", bounds=(850, 0, 400, 600)),
+        ],
+        nodes=[
+            node("body", "textbox", "Note body", 100, ""),
+            node("bold", "button", "Bold", 160),
+            node("send", "button", "Send", 220),
+        ],
+    )

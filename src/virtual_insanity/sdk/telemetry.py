@@ -11,6 +11,9 @@ from virtual_insanity.core.errors import TraceStorageError
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import LocalJsonlSink
 
+# The agent graph writes "deny"; live sessions write the policy outcome or the operator's answer.
+_DENIALS = frozenset({"deny", "block", "declined", "expired"})
+
 
 class ToolCallSummary(BaseModel):
     """Redacted summary of a single tool invocation."""
@@ -125,6 +128,9 @@ def summarize_trace_events(
             terminal_status = event.status
         elif event.event_type is EventType.MISSION_FAILED:
             terminal_status = terminal_status or event.status
+        elif event.event_type is EventType.OPERATION_CANCELLED and event.status == "canceled":
+            # A live session ends here. The agent graph writes "cancelled" and then its result.
+            terminal_status = event.status
         elif event.event_type is EventType.MODEL_COMPLETED:
             model_calls += 1
             if event.duration_ms is not None:
@@ -134,7 +140,7 @@ def summarize_trace_events(
         elif event.event_type is EventType.AUTH_DECISION:
             if event.action_id and event.decision:
                 auth_decisions[event.action_id] = event.decision
-            if event.decision == "deny":
+            if event.decision in _DENIALS:
                 auth_denials += 1
         elif event.event_type in {EventType.TOOL_COMPLETED, EventType.TOOL_FAILED}:
             total_tool_calls += 1
