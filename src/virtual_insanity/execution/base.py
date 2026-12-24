@@ -37,6 +37,14 @@ class LiveActuator(Protocol):
 
     def user_took_over(self) -> bool: ...
 
+    def origins(self) -> frozenset[str]:
+        """Origins a fast ``open`` command may use beyond public https."""
+        ...
+
+    def view(self) -> dict[str, Any] | None:
+        """Current screen for the next model call, or None to use the observations."""
+        ...
+
     def fast_action(self, name: str, argument: str | None) -> tuple[str, dict[str, Any]] | None:
         """Translate a parsed operator command, or None when it does not apply here."""
         ...

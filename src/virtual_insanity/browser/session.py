@@ -636,6 +636,7 @@ class BrowserSession:
         self.origin: str | None = None
         self.closed = False
         self.initial_snapshot: dict[str, Any] | None = None
+        self.elements: dict[str, dict[str, Any]] = {}
         self._epoch = 0
 
     def start(self, fixture_root: str, *, timeout_seconds: float) -> dict[str, Any]:
@@ -680,7 +681,15 @@ class BrowserSession:
         self.origin = str(started.get("origin") or "")
         snapshot = started.get("snapshot")
         self.initial_snapshot = snapshot if isinstance(snapshot, dict) else None
+        self._remember_elements(self.initial_snapshot or {})
         return started
+
+    def _remember_elements(self, snapshot: dict[str, Any]) -> None:
+        """Keep the latest listed controls so an action's target can be classified."""
+
+        elements = snapshot.get("elements")
+        if isinstance(elements, list):
+            self.elements = {str(item["ref"]): item for item in elements}
 
     def call(self, op: str, payload: dict[str, Any], *, timeout_seconds: float) -> dict[str, Any]:
         if self.closed or self._process is None or not self._process.is_alive():
@@ -705,6 +714,7 @@ class BrowserSession:
         result = message.get("result")
         if not isinstance(result, dict):
             raise ToolError("browser produced invalid output", code="tool_invalid_output")
+        self._remember_elements(result)
         if op == "download":
             raw = result.get("bytes")
             if isinstance(raw, list):
