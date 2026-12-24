@@ -58,7 +58,6 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 - Native finish requires `disposition`; free-form assistant content is not a finish.
 - Runtime verification remains off in the qualification runner; false-positive verified rate is unknown.
 - Token consumption often unknown.
-- License pending owner approval.
 
 ## Current engineering work
 

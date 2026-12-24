@@ -7,7 +7,7 @@ sdk: gradio
 sdk_version: "4.44.1"
 app_file: app.py
 pinned: false
-license: other
+license: apache-2.0
 ---
 
 # Virtual Insanity (Space)
@@ -34,4 +34,4 @@ The official Unit 4 GAIA evaluation scored **30% (6/20)** on 22 December 2026, t
 
 Official GAIA submission is an operator action, not an automatic Space side effect.
 
-License remains pending owner approval; do not treat this project as Apache-licensed until that approval exists.
+Licensed under the Apache License 2.0. See `LICENSE` and `NOTICE`.
