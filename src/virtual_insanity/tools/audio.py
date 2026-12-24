@@ -139,20 +139,20 @@ def audio_transcribe_handler(
     payload: BaseModel, context: ToolContext | None = None
 ) -> dict[str, Any]:
     data = AudioTranscribeInput.model_validate(payload.model_dump())
+    if context is None or context.workspace is None:
+        raise ToolError("workspace is required", code="workspace_error")
+    record = context.workspace.files.get(data.file_id)
+    if record is None:
+        raise unknown_file_id(context.workspace)
+    path = resolve_file(context.workspace, data.file_id)
     status = audio_status()
     if not status.get("ready"):
         raise ToolError(
             str(status.get("reason") or "local transcription is unavailable"),
             code="capability_unavailable",
         )
-    if context is None or context.workspace is None:
-        raise ToolError("workspace is required", code="workspace_error")
-    record = context.workspace.files.get(data.file_id)
-    if record is None:
-        raise unknown_file_id(context.workspace)
     if not str(record.name).lower().endswith(".mp3"):
         raise ToolError("audio_transcribe accepts mp3 workspace files", code="tool_error")
-    path = resolve_file(context.workspace, data.file_id)
     read_regular_file(path, max_bytes=FORMAT_LIMITS[".mp3"])
     duration = _ffprobe_duration(str(path))
     if duration is None:

@@ -71,3 +71,25 @@ def test_unknown_file_id_lists_valid_ids(tmp_path) -> None:  # type: ignore[no-u
         assert all(file_id in str(exc) for file_id in workspace.files)
     else:
         raise AssertionError("unknown file id must be rejected")
+
+
+def test_valid_audio_id_without_weights_is_capability_unavailable(  # type: ignore[no-untyped-def]
+    tmp_path, monkeypatch
+) -> None:
+    from virtual_insanity.core.errors import ToolError
+    from virtual_insanity.tools.audio import AudioTranscribeInput, audio_transcribe_handler
+    from virtual_insanity.tools.io import ToolContext
+    from virtual_insanity.workspace import WorkspaceLimits, create_workspace
+
+    monkeypatch.setenv("VI_AUDIO_WEIGHTS", str(tmp_path / "missing-weights"))
+    source = tmp_path / "recording.mp3"
+    source.write_bytes(b"ID3" + b"\x00" * 64)
+    workspace = create_workspace(
+        "ids00002", tmp_path / "data", [str(source)], limits=WorkspaceLimits()
+    )
+    file_id = next(iter(workspace.files))
+    with pytest.raises(ToolError) as caught:
+        audio_transcribe_handler(
+            AudioTranscribeInput(file_id=file_id), ToolContext(workspace, write_allowed=False)
+        )
+    assert caught.value.code == "capability_unavailable"
