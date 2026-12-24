@@ -184,6 +184,13 @@ def intersect_policy_with_profile(
             mode for mode in base_policy.supported_modalities if mode in profile_modes
         ],
         supported_tools=[tool for tool in base_policy.supported_tools if tool in profile_tools],
+        autonomy_mode=base_policy.autonomy_mode,
+        allow_credential_access=False,
+        allow_host_desktop=False,
+        excluded_apps=list(base_policy.excluded_apps),
+        excluded_domains=list(base_policy.excluded_domains),
+        redact_sensitive_fields=base_policy.redact_sensitive_fields,
+        sensitive_field_patterns=list(base_policy.sensitive_field_patterns),
     )
 
 

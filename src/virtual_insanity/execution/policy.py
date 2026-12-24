@@ -5,13 +5,23 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from virtual_insanity.core.contracts import ActionRequest, ExecutionMode, PermissionClass
 from virtual_insanity.core.errors import (
     AuthorizationError,
     ConfigurationError,
     UnsupportedExecutionError,
+)
+from virtual_insanity.execution.autonomy import (
+    ActionTarget,
+    AutonomyMode,
+    Outcome,
+    classify_action,
+    decide,
+    normalize_domain,
+    normalize_text,
+    registry_action_kind,
 )
 from virtual_insanity.tools.registry import (
     DESKTOP_TRANSFER_TOOLS,
@@ -44,6 +54,26 @@ class ExecutionPolicy(BaseModel):
     allow_desktop_transfer: bool = False
     supported_modalities: list[ExecutionMode] = Field(default_factory=list)
     supported_tools: list[str] = Field(default_factory=list)
+    # ``drive`` is the behavior that existed before autonomy modes.
+    autonomy_mode: AutonomyMode = AutonomyMode.DRIVE
+    allow_credential_access: bool = False
+    allow_host_desktop: bool = False
+    excluded_apps: list[str] = Field(default_factory=list)
+    excluded_domains: list[str] = Field(default_factory=list)
+    redact_sensitive_fields: bool = True
+    sensitive_field_patterns: list[str] = Field(default_factory=list)
+
+    @field_validator("excluded_apps", "sensitive_field_patterns")
+    @classmethod
+    def terms_must_match_something(cls, value: list[str]) -> list[str]:
+        if any(not normalize_text(item) for item in value):
+            raise ValueError("entries must contain at least one letter or digit")
+        return value
+
+    @field_validator("excluded_domains")
+    @classmethod
+    def domains_must_be_hosts(cls, value: list[str]) -> list[str]:
+        return [normalize_domain(item) for item in value]
 
 
 def load_policy(path: Path | None = None) -> ExecutionPolicy:
@@ -62,6 +92,27 @@ def load_policy(path: Path | None = None) -> ExecutionPolicy:
         return ExecutionPolicy.model_validate(raw)
     except Exception as exc:
         raise ConfigurationError(f"invalid policy: {exc}") from exc
+
+
+def _authorize_autonomy(action: ActionRequest, spec: ToolSpec, policy: ExecutionPolicy) -> None:
+    """Apply the policy's mode and exclusions to a path that has no human to ask."""
+
+    url = action.arguments.get("url")
+    target = ActionTarget(domain=url) if isinstance(url, str) else None
+    descriptor = classify_action(
+        action.tool_id,
+        action.arguments,
+        registry_action_kind(action.tool_id, spec.permission.value),
+        target,
+    )
+    # In drive the permission checks above already ran; only exclusions remain. A click whose
+    # target is unknown here keeps its existing behavior instead of being reclassified.
+    decision = decide(descriptor, policy, policy.autonomy_mode, approved=False)
+    if decision.outcome is Outcome.EXECUTE or (
+        policy.autonomy_mode is AutonomyMode.DRIVE and decision.code == "autonomy_restricted"
+    ):
+        return
+    raise AuthorizationError(decision.reason, code=decision.code or "autonomy_restricted")
 
 
 def authorize_action(
@@ -136,6 +187,7 @@ def authorize_action(
         raise AuthorizationError(
             format_validation_error(exc), code="invalid_tool_arguments"
         ) from exc
+    _authorize_autonomy(action, spec, policy)
 
 
 def require_dry_run(dry_run: bool, policy: ExecutionPolicy | None = None) -> None:
