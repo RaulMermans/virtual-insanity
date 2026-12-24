@@ -111,3 +111,9 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Objective:** Browser attachment, autonomy and approval, a cancellable live session with a zero-model fast path, and a host desktop driver contract, all testable without a model or GPU.
 **Dependencies:** Sprint 8B closure.
 **Status:** Offline work complete (`SPRINT_09_OFFLINE_COMPLETE_HARDWARE_PENDING`). Real-model, real-Chrome, latency, and native-driver validation are pending. See `docs/sprints/sprint-09-implementation-report.md`.
+
+## Sprint 10 — Live session wiring and loopback bridge (offline)
+
+**Objective:** Reach the live session from the SDK, the CLI, and a separate local interface, without weakening policy or changing existing missions.
+**Dependencies:** Sprint 9.
+**Status:** Offline work complete (`SPRINT_10_OFFLINE_FREEZE_HARDWARE_PENDING`). The next step is the hardware checklist in `docs/sprints/sprint-10-implementation-report.md`, not more offline features.

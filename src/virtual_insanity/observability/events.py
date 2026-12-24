@@ -95,6 +95,8 @@ class EventType(StrEnum):
     MODALITY = "modality.transition"
     ROUTING_RECOMMENDED = "routing.recommended"
     RUNTIME_INTERVENTION = "runtime.intervention"
+    SESSION_STATE = "session.state"
+    SESSION_HINT = "session.hint"
     MISSION_COMPLETED = "mission.completed"
     MISSION_FAILED = "mission.failed"
 

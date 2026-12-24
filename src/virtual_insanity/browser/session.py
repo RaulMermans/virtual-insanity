@@ -677,6 +677,12 @@ class BrowserSession:
                 str(payload.get("error") or "browser isolation failed"),
                 code=str(payload.get("code") or "browser_isolation_blocked"),
             )
+        if self.closed:
+            # Another thread closed the session while the browser was launching.
+            self.close()
+            raise UnsupportedExecutionError(
+                "browser session was closed during startup", code="browser_isolation_blocked"
+            )
         started = payload.get("result") if isinstance(payload.get("result"), dict) else {}
         self.origin = str(started.get("origin") or "")
         snapshot = started.get("snapshot")

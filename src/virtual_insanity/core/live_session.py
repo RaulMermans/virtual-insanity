@@ -26,7 +26,11 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity.core.context import pack_model_context
-from virtual_insanity.core.contracts import MAX_OBJECTIVE_LENGTH, FinishDisposition
+from virtual_insanity.core.contracts import (
+    MAX_OBJECTIVE_LENGTH,
+    RUN_ID_PATTERN,
+    FinishDisposition,
+)
 from virtual_insanity.core.errors import (
     AuthorizationError,
     MissionValidationError,
@@ -51,7 +55,7 @@ from virtual_insanity.execution.autonomy import (
 )
 from virtual_insanity.execution.base import LiveActuator
 from virtual_insanity.execution.policy import ExecutionPolicy
-from virtual_insanity.models.base import ModelProvider, ModelRequest
+from virtual_insanity.models.base import ModelCompletion, ModelProvider, ModelRequest
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
@@ -142,6 +146,15 @@ class _GraphState(TypedDict, total=False):
     failure: list[str] | None
 
 
+def _modality(tool_id: str | None) -> str:
+    """Surface a tool acts on, as reported in telemetry."""
+
+    for prefix, name in (("host_", "host_desktop"), ("browser_", "browser")):
+        if tool_id is not None and tool_id.startswith(prefix):
+            return name
+    return "programmatic"
+
+
 def _session_error(message: str) -> VirtualInsanityError:
     return VirtualInsanityError(message, code="session_state_error")
 
@@ -165,11 +178,17 @@ class LiveSession:
         escape_window_seconds: float = 0.6,
         approval_ttl_seconds: float = 300.0,
         clock: Callable[[], float] = time.monotonic,
+        session_id: str | None = None,
+        prepare: Callable[[], None] | None = None,
     ) -> None:
+        """``prepare`` acquires slow resources, such as a browser, once ``run`` is called."""
+
         apply_external_telemetry_restrictions()
         if max_steps < 1 or timeout_seconds <= 0 or escape_window_seconds <= 0:
             raise MissionValidationError("live session limits must be positive")
-        self.session_id = str(uuid.uuid4())
+        self.session_id = session_id or str(uuid.uuid4())
+        if not RUN_ID_PATTERN.fullmatch(self.session_id):
+            raise MissionValidationError("invalid session id")
         # A caller can narrow the policy's mode, never widen it.
         self.mode = stricter_mode(policy.autonomy_mode, mode)
         self.events: list[LiveEvent] = []
@@ -189,12 +208,15 @@ class LiveSession:
         self._cancel = threading.Event()
         self._cancel_reason = "operator"
         self._pause = threading.Event()
+        self._yielded = threading.Event()
+        self._prepare = prepare
         self._steers: deque[str] = deque()
         self._fast: deque[tuple[str, dict[str, Any]]] = deque()
         self._last_escape: float | None = None
         self._state = SessionState.IDLE
         self._active = False
         self._torn_down = False
+        self._ended = False
         self._used_seconds = 0.0
         self._segment_started: float | None = None
         self._step = 0
@@ -217,16 +239,45 @@ class LiveSession:
         text = objective.strip()
         if not text or len(text) > MAX_OBJECTIVE_LENGTH:
             raise MissionValidationError("objective is empty or too long")
-        if self._state is not SessionState.IDLE:
-            raise _session_error(f"session is {self._state.value}, not idle")
+        if not self._open():
+            return self.result()
         command = parse_fast_command(text, allowed_origins=self._actuator.origins())
         if command is not None and command.name is FastCommandName.CANCEL:
             self.cancel()
             return self.result()
         fast_only = False
-        if command is not None and command.name is not FastCommandName.PAUSE:
+        if command is not None and command.name is FastCommandName.PAUSE:
+            self._finish(
+                SessionState.FAILED, code="session_state_error", message="nothing is running yet"
+            )
+            return self.result()
+        if command is not None:
             fast_only = self._queue_fast(command)
         return self._drive({"objective": text, "fast_only": fast_only})
+
+    def _open(self) -> bool:
+        """Acquire resources. Returns whether the session may continue."""
+
+        with self._lock:
+            if self._active or self._state is not SessionState.IDLE:
+                raise _session_error(f"session is {self._state.value}, not idle")
+            self._active = True
+        try:
+            self._trace_event(EventType.MISSION_STARTED, status="started", decision=self.mode.value)
+            if self._prepare is not None and not self._cancel.is_set():
+                self._prepare()
+        except VirtualInsanityError as exc:
+            if not self._cancel.is_set():
+                self._finish(SessionState.FAILED, code=exc.code, message=str(exc))
+        except BaseException as exc:
+            self._finish(SessionState.FAILED, code="classified_error", message=type(exc).__name__)
+            raise
+        finally:
+            with self._lock:
+                self._active = False
+        if self._cancel.is_set():
+            self._finish(SessionState.CANCELED)
+        return self._state not in TERMINAL_STATES
 
     def resume(self) -> LiveResult:
         """Continue after a pause or a user takeover."""
@@ -235,20 +286,39 @@ class LiveSession:
             if self._active or self._state is not SessionState.PAUSED:
                 raise _session_error(f"session is {self._state.value}, not paused")
             self._pause.clear()
+            self._yielded.clear()
         return self._drive(Command(resume="resume"))
 
-    def resolve_approval(self, approval_id: str, decision: ApprovalDecision) -> LiveResult:
-        """Answer the pending approval. Only the operator's interface may call this."""
+    def answer_approval(self, approval_id: str, decision: ApprovalDecision) -> ApprovalState:
+        """Record the operator's answer without continuing. Follow with ``proceed``."""
 
         with self._lock:
             if self._active or self._state is not SessionState.AWAITING_APPROVAL:
                 raise _session_error(f"session is {self._state.value}, not awaiting approval")
-            self._approval_state = self._gate.resolve(approval_id, decision)
+            answer = self._gate.resolve(approval_id, decision)
+            self._approval_state = answer
             self._approval_id = None
-        if self._approval_state is ApprovalState.CANCELED:
+        self._trace_event(
+            EventType.AUTH_DECISION, status="approval_resolved", decision=answer.value, step=True
+        )
+        if answer is ApprovalState.CANCELED:
             self.cancel("approval_canceled")
+        return answer
+
+    def proceed(self) -> LiveResult:
+        """Continue after ``answer_approval``."""
+
+        if self._state in TERMINAL_STATES:
             return self.result()
+        if self._state is not SessionState.AWAITING_APPROVAL or self._approval_state is None:
+            raise _session_error("the approval has not been answered")
         return self._drive(Command(resume="resolved"))
+
+    def resolve_approval(self, approval_id: str, decision: ApprovalDecision) -> LiveResult:
+        """Answer the pending approval. Only the operator's interface may call this."""
+
+        self.answer_approval(approval_id, decision)
+        return self.proceed()
 
     def cancel(self, reason: str = "operator") -> None:
         """Stop before the next action. A call already in flight finishes first."""
@@ -262,6 +332,20 @@ class LiveSession:
             if self._active:
                 return
         self._finish(SessionState.CANCELED)
+
+    def abort(self, reason: str = "operator") -> None:
+        """Cancel and release resources now, even while a model or tool call is running.
+
+        The call's own thread finishes later and its outcome is discarded.
+        """
+
+        self.cancel(reason)
+        self._finish(SessionState.CANCELED)
+
+    def yield_to_user(self) -> None:
+        """The operator's interface saw the user take over. Hold before the next action."""
+
+        self._yielded.set()
 
     def pause(self) -> None:
         """Hold before the next step."""
@@ -297,6 +381,8 @@ class LiveSession:
     def command(self, text: str) -> FastCommand | None:
         """Handle operator input mid-session: a fast command, otherwise steering."""
 
+        if self._state in TERMINAL_STATES:
+            raise _session_error(f"session is {self._state.value}")
         command = parse_fast_command(text, allowed_origins=self._actuator.origins())
         if command is not None:
             if command.name is FastCommandName.CANCEL:
@@ -328,6 +414,8 @@ class LiveSession:
         if action is None:
             return False
         with self._lock:
+            if len(self._fast) >= MAX_PENDING_STEERS:
+                raise _session_error("too many pending commands")
             self._fast.append(action)
         return True
 
@@ -467,6 +555,9 @@ class LiveSession:
         if fields.get("reason") is not None:
             fields["reason"] = redact_text(str(fields["reason"]))
         with self._lock:
+            if self._ended:
+                return  # An aborted call may still report; nothing follows the final event.
+            self._ended = event_type.value in TERMINAL_STATES
             event = LiveEvent(
                 sequence=len(self.events) + 1,
                 type=event_type,
@@ -483,11 +574,11 @@ class LiveSession:
     def _trace(self, event: LiveEvent) -> None:
         """Mirror to the local trace without arguments, labels, or answers."""
 
-        if self._sink is None:
-            return
         kinds = {
+            LiveEventType.STATE_CHANGED: EventType.SESSION_STATE,
             LiveEventType.ACTION_PROPOSED: EventType.AUTH_DECISION,
             LiveEventType.APPROVAL_REQUIRED: EventType.AUTH_DECISION,
+            LiveEventType.OVERLAY_HINT: EventType.SESSION_HINT,
             LiveEventType.STEP_COMPLETED: (
                 EventType.TOOL_COMPLETED if event.ok else EventType.TOOL_FAILED
             ),
@@ -495,17 +586,31 @@ class LiveSession:
             LiveEventType.FAILED: EventType.MISSION_FAILED,
             LiveEventType.COMPLETED: EventType.MISSION_COMPLETED,
         }
-        kind = kinds.get(event.type)
-        if kind is None:
+        changed = event.type is LiveEventType.STATE_CHANGED
+        ran = event.type is LiveEventType.STEP_COMPLETED
+        self._trace_event(
+            kinds[event.type],
+            status=event.state.value if changed else event.type.value,
+            step=event.tool_id is not None,
+            tool_id=event.tool_id,
+            modality=_modality(event.tool_id) if ran else None,
+            decision=None if event.outcome is None else event.outcome.value,
+            error_class=event.code,
+        )
+
+    def _trace_event(
+        self, kind: EventType, *, status: str, step: bool = False, **fields: Any
+    ) -> None:
+        if self._sink is None:
             return
+        action_id = f"act-{self._step:04d}" if step else None
         self._sink.emit(
             TraceEvent(
                 run_id=self.session_id,
                 event_type=kind,
-                status=event.type.value,
-                tool_id=event.tool_id,
-                decision=None if event.outcome is None else event.outcome.value,
-                error_class=event.code,
+                status=status,
+                action_id=action_id,
+                **fields,
             )
         )
 
@@ -542,7 +647,7 @@ class LiveSession:
         return self._timeout - self._used_seconds - current
 
     def _wanted_hold(self) -> str | None:
-        if self._actuator.user_took_over():
+        if self._yielded.is_set() or self._actuator.user_took_over():
             return "user_takeover"
         return "paused" if self._pause.is_set() else None
 
@@ -590,28 +695,34 @@ class LiveSession:
         cards = self._actuator.tools()
         used = int(state.get("tokens") or 0)
         remaining_tokens = max(1, self._max_tokens - used)
-        completion = self._provider.complete(
-            ModelRequest(
-                run_id=self.session_id,
-                objective=objective,
-                timeout_seconds=max(0.1, self._remaining_seconds()),
-                tool_ids=[str(card["tool_id"]) for card in cards],
-                tools=cards,
-                observations=packed.observations,
-                last_error_class=state.get("error_class"),
-                last_error_detail=state.get("error_detail"),
-                max_output_tokens=min(1024, remaining_tokens),
-                remaining_tokens=remaining_tokens,
-                remaining_steps=self._max_steps - steps + 1,
-                remaining_tool_calls=self._max_steps - steps + 1,
-                capabilities=self._capabilities,
-                current_page=self._redact(self._actuator.view()) or packed.current_page,
-                retained_facts=packed.facts,
-            )
+        request = ModelRequest(
+            run_id=self.session_id,
+            objective=objective,
+            timeout_seconds=max(0.1, self._remaining_seconds()),
+            tool_ids=[str(card["tool_id"]) for card in cards],
+            tools=cards,
+            observations=packed.observations,
+            last_error_class=state.get("error_class"),
+            last_error_detail=state.get("error_detail"),
+            max_output_tokens=min(1024, remaining_tokens),
+            remaining_tokens=remaining_tokens,
+            remaining_steps=self._max_steps - steps + 1,
+            remaining_tool_calls=self._max_steps - steps + 1,
+            capabilities=self._capabilities,
+            current_page=self._redact(self._actuator.view()) or packed.current_page,
+            retained_facts=packed.facts,
         )
+        completion = self._ask(request)
         if completion.usage_known:
-            update["tokens"] = (
-                used + (completion.prompt_tokens or 0) + (completion.completion_tokens or 0)
+            used += (completion.prompt_tokens or 0) + (completion.completion_tokens or 0)
+            update["tokens"] = used
+            self._trace_event(
+                EventType.BUDGET,
+                status="consumed",
+                budget_name="tokens",
+                budget_used=used,
+                budget_limit=self._max_tokens,
+                budget_usage_known=True,
             )
         if self._cancel.is_set():
             return {**update, "route": "end"}
@@ -644,6 +755,22 @@ class LiveSession:
             "error_detail": "return one listed tool call, or finish with a disposition",
             "route": "checkpoint",
         }
+
+    def _ask(self, request: ModelRequest) -> ModelCompletion:
+        started = self._clock()
+        try:
+            completion = self._provider.complete(request)
+        except VirtualInsanityError as exc:
+            self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
+            raise
+        self._trace_event(
+            EventType.MODEL_COMPLETED,
+            status="completed",
+            provider=completion.provider,
+            model_id=completion.model_id,
+            duration_ms=max(0.0, (self._clock() - started) * 1000),
+        )
+        return completion
 
     def _review(self, state: _GraphState) -> _GraphState:
         """Validate, classify, and decide the proposal."""

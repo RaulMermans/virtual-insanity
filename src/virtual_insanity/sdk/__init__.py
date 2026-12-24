@@ -8,6 +8,7 @@ from virtual_insanity.sdk.client import (
     SDKMissionResult,
     VirtualInsanity,
 )
+from virtual_insanity.sdk.live import LiveSessionHandle
 from virtual_insanity.sdk.profiles import (
     SDK_PROFILES,
     SDKProfileName,
@@ -30,6 +31,7 @@ __all__ = [
     "ArtifactContent",
     "CapabilityReport",
     "CompletionAuthority",
+    "LiveSessionHandle",
     "RecoveryAction",
     "ResourceUsage",
     "RunTelemetry",
