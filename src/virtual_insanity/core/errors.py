@@ -54,6 +54,7 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "approval_invalid",
         "autonomy_restricted",
         "excluded_app",
+        "host_desktop_not_authorized",
         "excluded_domain",
         "browser_profile_rejected",
         "cdp_endpoint_rejected",
