@@ -6,12 +6,14 @@ import json
 import os
 import sys
 from importlib import import_module
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from pydantic import ValidationError
 
 from virtual_insanity import __version__
-from virtual_insanity.config import load_settings
+from virtual_insanity.config import Settings, load_settings
 from virtual_insanity.core.agent import compile_agent_graph
 from virtual_insanity.core.contracts import parse_mission_request
 from virtual_insanity.core.errors import (
@@ -23,9 +25,12 @@ from virtual_insanity.core.errors import (
     VirtualInsanityError,
 )
 from virtual_insanity.core.graph import compile_graph, run_mission
+from virtual_insanity.core.live_session import LiveEvent, LiveEventType, SessionState
+from virtual_insanity.execution.autonomy import ApprovalState, AutonomyMode
 from virtual_insanity.models.factory import provider_from_settings
 from virtual_insanity.observability.local_sink import LocalJsonlSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
+from virtual_insanity.sdk.live import LiveSessionHandle, SessionFactory, SessionOptions
 
 app = typer.Typer(
     add_completion=False,
@@ -547,6 +552,268 @@ def run(
             typer.echo(message)
     if result.error is not None or result.status.value in {"failed", "rejected", "blocked"}:
         raise typer.Exit(1)
+
+
+AutonomyOption = Annotated[
+    str, typer.Option("--mode", help="dry_run (default), guide, ask_risky, or drive")
+]
+BrowserModeOption = Annotated[
+    str,
+    typer.Option("--browser-mode", help="isolated (default), persistent_profile, or cdp_attach"),
+]
+CdpUrlOption = Annotated[
+    str | None, typer.Option("--cdp-url", help="Loopback debugging URL for cdp_attach")
+]
+ProfileDirOption = Annotated[
+    str | None, typer.Option("--profile-dir", help="Dedicated directory for persistent_profile")
+]
+FixtureOption = Annotated[
+    str | None,
+    typer.Option("--browser-fixture", help="Synthetic site directory; enables the browser"),
+]
+HeadedOption = Annotated[bool, typer.Option("--headed", help="Show the launched browser window")]
+FakeDesktopOption = Annotated[
+    bool,
+    typer.Option("--fake-desktop", help="Add an in-memory demo desktop. Nothing real is touched."),
+]
+ExcludeAppOption = Annotated[
+    list[str] | None, typer.Option("--exclude-app", help="Never view or act on this app; repeat")
+]
+ExcludeDomainOption = Annotated[
+    list[str] | None, typer.Option("--exclude-domain", help="Never use this domain; repeat")
+]
+InputOption = Annotated[
+    list[str] | None, typer.Option("--input", help="File copied into the session workspace")
+]
+LiveProviderOption = Annotated[
+    str | None, typer.Option("--provider", help="scripted (offline) or ollama (local)")
+]
+ScriptOption = Annotated[
+    Path | None, typer.Option("--script", help="JSON Lines of completions for --provider scripted")
+]
+LiveModelOption = Annotated[str | None, typer.Option("--model", help="Provider model identity")]
+ProtocolOption = Annotated[
+    str | None, typer.Option("--protocol", help="json_v1, json_v2, or ollama_tools")
+]
+StepsOption = Annotated[int, typer.Option("--max-steps", min=1, max=64)]
+TimeoutOption = Annotated[float, typer.Option("--timeout", min=1.0, max=3600.0)]
+
+
+def _live_factory(
+    *,
+    browser_mode: str,
+    cdp_url: str | None,
+    profile_dir: str | None,
+    browser_fixture: str | None,
+    headed: bool,
+    fake_desktop: bool,
+    exclude_app: list[str] | None,
+    exclude_domain: list[str] | None,
+    inputs: list[str] | None,
+    provider_name: str | None,
+    script: Path | None,
+    model: str | None,
+    protocol: str | None,
+    max_steps: int,
+    timeout: float,
+) -> SessionFactory:
+    """Turn command-line options into a function that creates a fresh session each time."""
+
+    from virtual_insanity.desktop.fake_host import demo_desktop
+    from virtual_insanity.models.scripted import load_script
+    from virtual_insanity.sdk.client import VirtualInsanity
+
+    if script is not None and provider_name != "scripted":
+        raise ConfigurationError("--script needs --provider scripted")
+    completions = None if script is None else load_script(script)
+    updates = {
+        "model_provider": provider_name,
+        "model_id": model,
+        "action_protocol": protocol,
+    }
+    chosen = {key: value for key, value in updates.items() if value is not None}
+    try:
+        settings = Settings.model_validate({**load_settings().model_dump(), **chosen})
+    except ValidationError as exc:
+        raise ConfigurationError("--protocol, --provider, or --model is invalid") from exc
+    if settings.model_provider is None:
+        raise ConfigurationError(
+            "a live session requires --provider (never falls back to cloud)",
+            code="provider_required",
+        )
+    engine = VirtualInsanity(trace_enabled=settings.trace_enabled)
+
+    def create(options: SessionOptions) -> LiveSessionHandle:
+        return engine.create_live_session(
+            autonomy_mode=options.mode,
+            fixture_root=browser_fixture,
+            browser_attachment=browser_mode,
+            profile_dir=profile_dir,
+            cdp_url=cdp_url,
+            headless=not headed,
+            host_driver=demo_desktop() if fake_desktop else None,
+            excluded_apps=[*(exclude_app or []), *options.excluded_apps],
+            excluded_domains=[*(exclude_domain or []), *options.excluded_domains],
+            input_paths=inputs or [],
+            provider=provider_from_settings(settings, script=completions),
+            max_steps=max_steps,
+            timeout_seconds=timeout,
+        )
+
+    return create
+
+
+def _printable(text: object) -> str:
+    """Labels can come from a web page; keep them from writing terminal control codes."""
+
+    return "".join(char if char.isprintable() else " " for char in str(text))
+
+
+def _show_event(event: LiveEvent, *, json_events: bool) -> None:
+    if json_events:
+        typer.echo(event.model_dump_json(exclude_none=True))
+        return
+    parts = [f"[{event.sequence}]", event.type.value]
+    if event.type is LiveEventType.STATE_CHANGED:
+        parts.append(event.state.value)
+    for value in (event.tool_id, event.target_label, event.outcome, event.code, event.reason):
+        if value:
+            parts.append(str(value))
+    if event.overlay is not None:
+        parts.append(str(event.overlay.get("text", "")))
+    typer.echo(_printable(" ".join(parts)))
+
+
+def _ask_operator(question: str, choices: tuple[str, ...]) -> str:
+    """Ask on stderr so machine-readable output stays clean. End of input means cancel."""
+
+    while True:
+        try:
+            raw = typer.prompt(f"{question} [{'/'.join(choices)}]", err=True)
+        except (typer.Abort, EOFError):
+            return "cancel"
+        answer = str(raw).strip().lower()
+        if answer in choices:
+            return answer
+        typer.echo(f"answer one of: {', '.join(choices)}", err=True)
+
+
+def _operate(handle: LiveSessionHandle, *, interactive: bool, json_events: bool) -> int:
+    """Show events and answer holds until the session ends. Returns unattended declines."""
+
+    declined = 0
+    for event in handle.events():
+        _show_event(event, json_events=json_events)
+        if event.type is LiveEventType.APPROVAL_REQUIRED and event.approval_id is not None:
+            answer = "decline"
+            if interactive:
+                what = f"{event.tool_id} {event.target_label or ''}".strip()
+                question = f"Allow {what} {json.dumps(event.arguments)}? ({event.reason})"
+                answer = _ask_operator(_printable(question), ("accept", "decline", "cancel"))
+            else:
+                declined += 1
+            if answer == "accept":
+                if handle.approve(event.approval_id) is ApprovalState.EXPIRED:
+                    typer.echo("the approval expired; the action was not run", err=True)
+            elif answer == "decline":
+                handle.decline(event.approval_id)
+            else:
+                handle.cancel()
+        elif event.state is SessionState.PAUSED:
+            resume = (
+                interactive
+                and _ask_operator(f"Session held ({event.reason}).", ("resume", "cancel"))
+                == "resume"
+            )
+            if resume:
+                handle.resume()
+            else:
+                handle.cancel()
+    return declined
+
+
+@app.command()
+def live(
+    objective: Annotated[str, typer.Argument(help="Objective, or a fast command")],
+    mode: AutonomyOption = "dry_run",
+    browser_mode: BrowserModeOption = "isolated",
+    cdp_url: CdpUrlOption = None,
+    profile_dir: ProfileDirOption = None,
+    browser_fixture: FixtureOption = None,
+    headed: HeadedOption = False,
+    fake_desktop: FakeDesktopOption = False,
+    exclude_app: ExcludeAppOption = None,
+    exclude_domain: ExcludeDomainOption = None,
+    inputs: InputOption = None,
+    provider_name: LiveProviderOption = None,
+    script: ScriptOption = None,
+    model: LiveModelOption = None,
+    protocol: ProtocolOption = None,
+    max_steps: StepsOption = 16,
+    timeout: TimeoutOption = 300.0,
+    json_events: Annotated[
+        bool, typer.Option("--json-events", help="One JSON event per line, then the result")
+    ] = False,
+    interactive: Annotated[
+        bool | None,
+        typer.Option(
+            "--interactive/--no-interactive",
+            help="Ask for approvals. Default: only at a terminal; otherwise they are declined.",
+        ),
+    ] = None,
+) -> None:
+    """Run an interactive session. The default mode only shows what it would do."""
+
+    asking = sys.stdin.isatty() if interactive is None else interactive
+    try:
+        create = _live_factory(
+            browser_mode=browser_mode,
+            cdp_url=cdp_url,
+            profile_dir=profile_dir,
+            browser_fixture=browser_fixture,
+            headed=headed,
+            fake_desktop=fake_desktop,
+            exclude_app=exclude_app,
+            exclude_domain=exclude_domain,
+            inputs=inputs,
+            provider_name=provider_name,
+            script=script,
+            model=model,
+            protocol=protocol,
+            max_steps=max_steps,
+            timeout=timeout,
+        )
+        with create(SessionOptions(mode=_autonomy_mode(mode))) as handle:
+            handle.start(objective)
+            try:
+                declined = _operate(handle, interactive=asking, json_events=json_events)
+            except KeyboardInterrupt:
+                handle.close()
+                raise typer.Exit(130) from None
+            result = handle.wait()
+    except VirtualInsanityError as exc:
+        _fail(str(exc), json_output=json_events, code=exc.code)
+        return
+    if json_events:
+        payload = result.model_dump(mode="json", exclude_none=True)
+        typer.echo(json.dumps({"type": "result", "auto_declined": declined, **payload}))
+    else:
+        detail = result.answer or result.error_message or result.hold_reason or ""
+        typer.echo(
+            _printable(f"{result.state.value} session_id={result.session_id} {detail}").rstrip()
+        )
+        if declined:
+            typer.echo(f"{declined} approval(s) declined: no operator was present", err=True)
+    if result.state is not SessionState.COMPLETED:
+        raise typer.Exit(1)
+
+
+def _autonomy_mode(value: str) -> AutonomyMode:
+    try:
+        return AutonomyMode(value)
+    except ValueError as exc:
+        valid = ", ".join(AutonomyMode)
+        raise MissionValidationError(f"--mode must be one of: {valid}") from exc
 
 
 def _fail(message: str, *, json_output: bool, code: str) -> None:

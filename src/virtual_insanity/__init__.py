@@ -26,6 +26,13 @@ from virtual_insanity.core.errors import (
     VirtualInsanityError,
     WorkspaceError,
 )
+from virtual_insanity.core.live_session import (
+    LiveEvent,
+    LiveEventType,
+    LiveResult,
+    SessionState,
+)
+from virtual_insanity.execution.autonomy import ApprovalState, AutonomyMode
 from virtual_insanity.sdk.client import (
     ArtifactContent,
     CapabilityReport,
@@ -34,14 +41,17 @@ from virtual_insanity.sdk.client import (
     SDKMissionResult,
     VirtualInsanity,
 )
+from virtual_insanity.sdk.live import LiveSessionHandle
 from virtual_insanity.sdk.profiles import SDKProfileName, SDKProfileSpec
 from virtual_insanity.sdk.telemetry import ResourceUsage, RunTelemetry, ToolCallSummary
 
 __all__ = [
     "AnswerAcceptance",
+    "ApprovalState",
     "ArtifactContent",
     "ArtifactRef",
     "AuthorizationError",
+    "AutonomyMode",
     "BudgetExceededError",
     "CapabilityManifest",
     "CapabilityReport",
@@ -50,6 +60,10 @@ __all__ = [
     "ConfigurationError",
     "ExecutionMode",
     "FinishDisposition",
+    "LiveEvent",
+    "LiveEventType",
+    "LiveResult",
+    "LiveSessionHandle",
     "MissionError",
     "MissionRequest",
     "MissionResult",
@@ -62,6 +76,7 @@ __all__ = [
     "SDKMissionResult",
     "SDKProfileName",
     "SDKProfileSpec",
+    "SessionState",
     "TerminalStatus",
     "ToolCallSummary",
     "TraceStorageError",

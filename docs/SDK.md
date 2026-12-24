@@ -83,6 +83,57 @@ Profiles are enforced at both mission intake (`validate_request_for_profile`) an
   - `telemetry(target, *, include_events=True) -> RunTelemetry`: Read privacy-safe execution telemetry derived exclusively from redacted local JSONL traces (`trace:<run_id>`). Never exposes raw prompts, objectives, screenshots, credentials, or tool arguments.
   - `list_runs(*, limit=50) -> list[str]`: List recent local run IDs.
 
+## Live Sessions
+
+`run()` starts a mission and waits for it. A live session runs in the background while an operator watches, steers, approves, or takes over. It uses its own LangGraph graph ([ADR 0015](adr/0015-interactive-live-agent.md)); missions are unaffected.
+
+```python
+from virtual_insanity import LiveEventType, VirtualInsanity
+from virtual_insanity.desktop.fake_host import demo_desktop
+
+engine = VirtualInsanity(provider_name="ollama", model="qwen3-coder:30b")
+with engine.create_live_session(
+    autonomy_mode="ask_risky", host_driver=demo_desktop()
+) as session:
+    session.start("Make the note bold, then send it.")
+    for event in session.events():
+        if event.type is LiveEventType.APPROVAL_REQUIRED:
+            session.decline(event.approval_id)  # Or approve(). Ask a person here.
+    print(session.result().state.value)
+```
+
+`examples/sdk_09_live_session.py` runs the same thing offline with a scripted provider.
+
+**Autonomy modes**
+
+| Mode | What happens |
+| --- | --- |
+| `dry_run` (default) | Shows each proposed action. Runs nothing and launches no browser. |
+| `guide` | Emits an overlay hint for each action. The person does the work. |
+| `ask_risky` | Runs low-risk actions and asks before risky ones. |
+| `drive` | Runs without asking, except for actions the policy always blocks. |
+
+**`create_live_session` options**
+
+- `fixture_root` adds the fixture browser. `browser_attachment` is `isolated` (default), `persistent_profile` (needs `profile_dir`), or `cdp_attach` (needs `cdp_url`). Every mode stays inside the fixture origin.
+- `host_driver` adds a desktop. `FakeHostDriver` is in memory. A real driver also needs `allow_host_desktop: true` in the policy; none ships yet.
+- `excluded_apps` and `excluded_domains` are added to the policy's lists.
+- `max_steps`, `timeout_seconds`, `max_tokens`, and `approval_ttl_seconds` bound the session.
+
+Options only narrow the policy: if the two disagree on the mode, the stricter one applies. The `experimental-visual` profile does not offer live sessions.
+
+**`LiveSessionHandle`**
+
+- `events()` yields events until the session ends; `events_since(sequence)` does not block. `on_event=` is a callback alternative.
+- `wait()` returns when the session ends, pauses, or needs approval.
+- `steer(text)` adds guidance for the next model turn. `submit_input(text)` first tries a fast command such as `scroll down`, `pause`, or `cancel`, which needs no model.
+- `approve(id)` and `decline(id)` answer the pending approval. A wrong or used id raises an error. A late one returns `expired` and runs nothing.
+- `pause()`, `user_takeover()`, and `resume()` hold and continue. `cancel()` and two quick `register_escape_press()` calls stop the session.
+- `close()` cancels and releases everything; the `with` block calls it.
+- `result()` is the final state. `telemetry()` and `engine.artifacts(session.session_id)` work as they do for missions.
+
+**Limits.** Live answers are always `unverified`. Cancel takes effect before the next action; a model or tool call already running finishes first, and `close()` abandons it after a grace period. Sessions live in memory and do not survive a restart. Risk labels are heuristics, so use `drive` only where a wrong label is acceptable.
+
 ## CLI Parity
 
 `vi-agent run` enforces the exact same profiles via `--profile`:
@@ -90,6 +141,17 @@ Profiles are enforced at both mission intake (`validate_request_for_profile`) an
 ```bash
 vi-agent run "Smoke check" --dry-run --profile restricted-preview --json
 ```
+
+`vi-agent live` runs a live session. This one is offline and shows what would happen:
+
+```bash
+vi-agent live "scroll down" --provider scripted --fake-desktop
+```
+
+- `--mode` defaults to `dry_run`. `--browser-mode`, `--cdp-url`, `--profile-dir`, `--exclude-app`, and `--exclude-domain` match the SDK options.
+- `--provider ollama` uses the local model. `--provider scripted --script steps.jsonl` replays recorded steps.
+- At a terminal, approvals are asked for (`accept`, `decline`, `cancel`). Otherwise they are declined, and the command says how many. `--interactive` forces the prompt, for example to pipe answers in.
+- `--json-events` prints one JSON event per line, then a `result` line. The exit code is 0 only when the session completes.
 
 ## Examples
 
@@ -103,10 +165,11 @@ Runnable public-SDK examples are located in `examples/`:
 6. `examples/sdk_06_trusted_verification.py` — Trusted runtime verification (`AnswerAcceptance`)
 7. `examples/sdk_07_rejected_mission.py` — Unsupported mission rejection
 8. `examples/sdk_08_failed_mission_consumer.py` — Consuming failed/blocked missions with recovery guidance
+9. `examples/sdk_09_live_session.py` — Interactive live session with approval (offline)
 
 ## Known Limitations
 
-- Pre-release (`0.6.0a1`), synchronous interface only.
+- Pre-release (`0.6.0a1`), synchronous missions. Live sessions run on a background thread.
 - Providing an `AnswerAcceptance` contract enables trusted runtime verification; it never guarantees that a model will succeed.
 - Multi-step desktop artifact round-trips, unqualified visual+programmatic workflows, open-internet browsing, and `python_execute` remain disabled.
 - Token counts depend on the local model provider reporting usage metadata.

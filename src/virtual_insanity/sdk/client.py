@@ -6,7 +6,8 @@ import contextlib
 import hashlib
 import json
 import os
-from collections.abc import Iterator
+import uuid
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -15,6 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_insanity import __version__
+from virtual_insanity.browser.attachment import BrowserAttachment
 from virtual_insanity.config import Settings, load_settings
 from virtual_insanity.core.capabilities import (
     CapabilityManifest,
@@ -44,12 +46,21 @@ from virtual_insanity.core.errors import (
     WorkspaceError,
 )
 from virtual_insanity.core.graph import run_mission
+from virtual_insanity.core.live_session import LiveEvent, LiveSession
+from virtual_insanity.desktop.host_driver import HostDesktopDriver
+from virtual_insanity.execution.autonomy import AutonomyMode
 from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
 from virtual_insanity.models.base import ModelProvider
 from virtual_insanity.models.factory import provider_from_settings
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import LocalJsonlSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
+from virtual_insanity.sdk.live import (
+    LiveSessionHandle,
+    build_live_session,
+    live_policy,
+    resolve_attachment,
+)
 from virtual_insanity.sdk.profiles import (
     SDKProfileName,
     SDKProfileSpec,
@@ -63,7 +74,13 @@ from virtual_insanity.sdk.telemetry import (
     read_run_telemetry,
     redacted_trace_ref,
 )
-from virtual_insanity.workspace import WorkspaceLimits, contained_path, read_regular_file
+from virtual_insanity.workspace import (
+    WorkspaceLimits,
+    close_workspace,
+    contained_path,
+    create_workspace,
+    read_regular_file,
+)
 
 
 class CompletionAuthority(StrEnum):
@@ -281,6 +298,7 @@ class VirtualInsanity:
         base_policy = (
             policy if policy is not None else load_policy(self._settings.resolved_policy_path())
         )
+        self._base_policy: ExecutionPolicy = base_policy
         self._effective_policy: ExecutionPolicy = intersect_policy_with_profile(
             base_policy,
             self._profile,
@@ -483,6 +501,91 @@ class VirtualInsanity:
         with contextlib.suppress(TraceStorageError):
             telemetry = read_run_telemetry(run_id, self.traces_dir, include_events=False)
         return self._build_sdk_result(raw, telemetry=telemetry)
+
+    def create_live_session(
+        self,
+        *,
+        autonomy_mode: AutonomyMode | str = AutonomyMode.DRY_RUN,
+        fixture_root: Path | str | None = None,
+        browser_attachment: BrowserAttachment | str = "isolated",
+        profile_dir: Path | str | None = None,
+        cdp_url: str | None = None,
+        headless: bool = True,
+        host_driver: HostDesktopDriver | None = None,
+        excluded_apps: Iterable[str] = (),
+        excluded_domains: Iterable[str] = (),
+        input_paths: Iterable[Path | str] = (),
+        workspace_write: bool = False,
+        provider: ModelProvider | None = None,
+        on_event: Callable[[LiveEvent], None] | None = None,
+        max_steps: int = 16,
+        timeout_seconds: float = 300.0,
+        max_tokens: int = 100_000,
+        approval_ttl_seconds: float = 300.0,
+    ) -> LiveSessionHandle:
+        """Prepare an interactive session. Nothing launches until ``start``.
+
+        Options can only narrow the policy: the stricter mode wins and exclusions are added.
+        The browser is available only with ``fixture_root``.
+        """
+
+        apply_external_telemetry_restrictions()
+        if self._profile.name is not SDKProfileName.RESTRICTED_PREVIEW:
+            raise UnsupportedExecutionError(
+                f"live sessions are not available in profile '{self._profile.name.value}'",
+                code="profile_restriction",
+            )
+        try:
+            mode = AutonomyMode(autonomy_mode)
+        except ValueError as exc:
+            valid = ", ".join(AutonomyMode)
+            raise MissionValidationError(f"autonomy_mode must be one of: {valid}") from exc
+        attachment = resolve_attachment(
+            browser_attachment, profile_dir=profile_dir, cdp_url=cdp_url, headless=headless
+        )
+        if fixture_root is None and attachment != BrowserAttachment(headless=attachment.headless):
+            raise MissionValidationError("browser options need a fixture_root")
+        policy = live_policy(
+            self._effective_policy,
+            self._base_policy,
+            host_driver=host_driver,
+            excluded_apps=excluded_apps,
+            excluded_domains=excluded_domains,
+        )
+        if workspace_write and not policy.allow_workspace_write:
+            raise AuthorizationError("workspace writes are blocked by the effective policy")
+        model = provider or self._resolve_provider()
+        workspace = create_workspace(
+            str(uuid.uuid4()),
+            self.data_dir,
+            [str(path) for path in input_paths],
+            limits=WorkspaceLimits(**self._settings.workspace_limits()),
+        )
+        sink = LocalJsonlSink(self.traces_dir) if self._settings.trace_enabled else None
+
+        def build(notify: Callable[[LiveEvent], None]) -> LiveSession:
+            return build_live_session(
+                provider=model,
+                policy=policy,
+                mode=mode,
+                workspace=workspace,
+                workspace_write=workspace_write,
+                attachment=attachment,
+                fixture_root=None if fixture_root is None else str(fixture_root),
+                host_driver=host_driver,
+                on_event=notify,
+                trace_sink=sink,
+                max_steps=max_steps,
+                timeout_seconds=timeout_seconds,
+                max_tokens=max_tokens,
+                approval_ttl_seconds=approval_ttl_seconds,
+            )
+
+        try:
+            return LiveSessionHandle(build, on_event=on_event, read_telemetry=self.telemetry)
+        except BaseException:
+            close_workspace(workspace)
+            raise
 
     def _build_sdk_result(
         self,
