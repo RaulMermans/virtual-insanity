@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from virtual_insanity.browser.attachment import BrowserAttachment
 from virtual_insanity.browser.session import BrowserSession, validate_fixture_root
+from virtual_insanity.core.contracts import MAX_OBJECTIVE_LENGTH
 from virtual_insanity.core.errors import (
     AuthorizationError,
     MissionValidationError,
@@ -174,6 +175,8 @@ class LiveSessionHandle:
     def start(self, objective: str) -> None:
         """Begin in the background. Browser start-up failures end the session as ``failed``."""
 
+        if not objective.strip() or len(objective.strip()) > MAX_OBJECTIVE_LENGTH:
+            raise MissionValidationError("objective is empty or too long")
         with self._changed:
             if self._worker is not None or self.state is not SessionState.IDLE:
                 raise VirtualInsanityError("session already started", code="session_state_error")

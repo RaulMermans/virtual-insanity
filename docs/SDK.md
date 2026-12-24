@@ -134,6 +134,57 @@ Options only narrow the policy: if the two disagree on the mode, the stricter on
 
 **Limits.** Live answers are always `unverified`. Cancel takes effect before the next action; a model or tool call already running finishes first, and `close()` abandons it after a grace period. Sessions live in memory and do not survive a restart. Risk labels are heuristics, so use `drive` only where a wrong label is acceptable.
 
+## Loopback Control Bridge
+
+`LiveBridge` lets a separate local program, such as an overlay, drive live sessions. From the command line:
+
+```bash
+vi-agent live-serve --provider scripted --fake-desktop --mode ask_risky
+```
+
+The first line printed is JSON with `host`, `port`, and `token`. Read it through a pipe and do not log it: whoever has the token can control the session. SIGINT or SIGTERM cancels the session and stops the bridge.
+
+From Python, pass a function that creates a session:
+
+```python
+from virtual_insanity import AutonomyMode
+from virtual_insanity.sdk.bridge import LiveBridge
+
+def create(options):
+    return engine.create_live_session(
+        autonomy_mode=options.mode,
+        excluded_apps=options.excluded_apps,
+        excluded_domains=options.excluded_domains,
+        host_driver=demo_desktop(),
+    )
+
+async with LiveBridge(create, max_mode=AutonomyMode.ASK_RISKY) as bridge:
+    ...
+```
+
+**Protocol (version 1).** One JSON object per line, in each direction, at most 64 KiB. The first line must be `{"type":"auth","token":"..."}`; the reply is `hello`. Any command may carry an `id`, which its `ack` or `error` repeats.
+
+| Command | Fields | Who |
+| --- | --- | --- |
+| `start_session` | `objective`; optional `mode`, `excluded_apps`, `excluded_domains` | Any client, when no session is running |
+| `steer` | `text` (a fast command or guidance) | Owner |
+| `approve`, `decline` | `approval_id` | Owner |
+| `resume` | | Owner |
+| `cancel`, `escape_press`, `user_takeover`, `status` | | Any authenticated client |
+
+The connection that starts a session owns it and receives its events:
+
+```json
+{"protocol_version":1,"type":"event","event":"approval_required","seq":7,"session_id":"...","approval_id":"...","target_label":"Send"}
+```
+
+`event` is one of `state_changed`, `action_proposed`, `approval_required`, `overlay_hint`, `step_completed`, `canceled`, `failed`, or `completed`.
+
+- `--mode` is a ceiling. A client gets `dry_run` unless it asks for more, and never more than the ceiling.
+- If the owner disconnects, the session is canceled.
+- `user_takeover` holds the session until `resume` or `cancel`.
+- Only `127.0.0.1` and `::1` are accepted as hosts ([ADR 0016](adr/0016-live-session-exposure-and-loopback-bridge.md)).
+
 ## CLI Parity
 
 `vi-agent run` enforces the exact same profiles via `--profile`:

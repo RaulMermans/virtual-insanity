@@ -2,7 +2,7 @@
 
 Three numbers were used more than once: `0009` (2 files), `0010` (2), and `0011` (4). The files keep their names, because sprint reports link to those paths. **Cite a colliding ADR by its canonical ID below**, not by its number alone.
 
-New ADRs take the next free number: `0016`.
+New ADRs take the next free number: `0017`.
 
 | Canonical ID | File | Decision | Status |
 | --- | --- | --- | --- |
@@ -24,7 +24,8 @@ New ADRs take the next free number: `0016`.
 | **0011-D** | [0011-isolated-visual-desktop.md](0011-isolated-visual-desktop.md) | Isolated visual desktop | Accepted (Sprint 5) |
 | 0012 | [0012-workspace-and-verification.md](0012-workspace-and-verification.md) | Workspace isolation, independent verification | Accepted |
 | 0013 | [0013-research-gateway.md](0013-research-gateway.md) | Controlled Research Gateway | Accepted |
-| 0014 | [0014-restricted-experimental-sdk.md](0014-restricted-experimental-sdk.md) | Restricted experimental Python SDK | Accepted |
-| 0015 | [0015-interactive-live-agent.md](0015-interactive-live-agent.md) | Interactive live agent: attachment, autonomy, live session, host desktop | Accepted (Sprint 9); not hardware-validated |
+| 0014 | [0014-restricted-experimental-sdk.md](0014-restricted-experimental-sdk.md) | Restricted experimental Python SDK | Accepted; amended by 0016 |
+| 0015 | [0015-interactive-live-agent.md](0015-interactive-live-agent.md) | Interactive live agent: attachment, autonomy, live session, host desktop | Accepted (Sprint 9); not hardware-validated; amended by 0016 |
+| 0016 | [0016-live-session-exposure-and-loopback-bridge.md](0016-live-session-exposure-and-loopback-bridge.md) | Live sessions in the SDK and CLI, loopback control bridge | Accepted (Sprint 10); not hardware-validated |
 
 Older text that says only "ADR 0011" means: 0011-A in the Sprint 1 report, 0011-D in Sprint 9 desktop code and documents.

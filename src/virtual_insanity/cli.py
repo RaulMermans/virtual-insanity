@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import signal
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -806,6 +808,90 @@ def live(
             typer.echo(f"{declined} approval(s) declined: no operator was present", err=True)
     if result.state is not SessionState.COMPLETED:
         raise typer.Exit(1)
+
+
+@app.command("live-serve")
+def live_serve(
+    host: Annotated[str, typer.Option("--host", help="127.0.0.1 or ::1")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", min=0, max=65535, help="0 picks one")] = 0,
+    mode: Annotated[
+        str, typer.Option("--mode", help="Loosest mode a client may ask for")
+    ] = "dry_run",
+    browser_mode: BrowserModeOption = "isolated",
+    cdp_url: CdpUrlOption = None,
+    profile_dir: ProfileDirOption = None,
+    browser_fixture: FixtureOption = None,
+    headed: HeadedOption = False,
+    fake_desktop: FakeDesktopOption = False,
+    exclude_app: ExcludeAppOption = None,
+    exclude_domain: ExcludeDomainOption = None,
+    inputs: InputOption = None,
+    provider_name: LiveProviderOption = None,
+    script: ScriptOption = None,
+    model: LiveModelOption = None,
+    protocol: ProtocolOption = None,
+    max_steps: StepsOption = 16,
+    timeout: TimeoutOption = 300.0,
+) -> None:
+    """Let a local interface drive live sessions over loopback.
+
+    The first line on standard output is JSON with the address and this process's token.
+    Read it through a pipe; anyone who has the token can control the session.
+    """
+
+    from virtual_insanity.sdk.bridge import PROTOCOL_VERSION, LiveBridge
+
+    try:
+        bridge = LiveBridge(
+            _live_factory(
+                browser_mode=browser_mode,
+                cdp_url=cdp_url,
+                profile_dir=profile_dir,
+                browser_fixture=browser_fixture,
+                headed=headed,
+                fake_desktop=fake_desktop,
+                exclude_app=exclude_app,
+                exclude_domain=exclude_domain,
+                inputs=inputs,
+                provider_name=provider_name,
+                script=script,
+                model=model,
+                protocol=protocol,
+                max_steps=max_steps,
+                timeout=timeout,
+            ),
+            host=host,
+            port=port,
+            max_mode=_autonomy_mode(mode),
+        )
+
+        async def serve() -> None:
+            stop = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            for name in (signal.SIGINT, signal.SIGTERM):
+                try:
+                    loop.add_signal_handler(name, stop.set)
+                except NotImplementedError:  # Windows: Ctrl+C still ends asyncio.run cleanly.
+                    break
+            try:
+                bound_host, bound_port = await bridge.start()
+                hello = {
+                    "type": "listening",
+                    "protocol_version": PROTOCOL_VERSION,
+                    "host": bound_host,
+                    "port": bound_port,
+                    "token": bridge.token,
+                }
+                typer.echo(json.dumps(hello))
+                await stop.wait()
+            finally:
+                await bridge.close()
+
+        asyncio.run(serve())
+    except KeyboardInterrupt:
+        raise typer.Exit(130) from None
+    except VirtualInsanityError as exc:
+        _fail(str(exc), json_output=True, code=exc.code)
 
 
 def _autonomy_mode(value: str) -> AutonomyMode:

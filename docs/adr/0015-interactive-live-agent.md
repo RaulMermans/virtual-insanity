@@ -3,6 +3,7 @@
 - **Status:** Accepted (Sprint 9). Offline tests only; not validated on real hardware.
 - **Amends:** 0011-B (browser execution), for the "never attach a user profile" rule.
 - **Related:** 0009-A (state persistence), 0011-D (isolated desktop, unchanged).
+- **Amended by:** 0016, which exposes the live session through the SDK, the CLI, and a loopback bridge.
 
 ## Context
 

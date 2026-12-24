@@ -21,6 +21,7 @@
 | Host desktop takeover | Visual worker has no host X11/Wayland socket, no `/dev/input`, no Docker socket, no home bind | Same |
 | Desktop command injection | xdotool argv templates; typed text charset; key allowlist | Same |
 | Unapproved live action | Risk decided by the runtime, not the model; approvals bound to one action and target, single use, expiring; immediate yield on user takeover | Risk labels are heuristic |
+| Control of the live bridge | Loopback addresses only; random token per process, checked first; approvals only from the connection that owns the session, with the exact pending id; clients cannot loosen the launch settings; disconnect cancels | Programs running as the same user are trusted; traffic is not encrypted |
 | Private windows on the host desktop | Off by default; excluded or private active window blocks capture and input; background ones masked; no native driver | Per-adapter masking tests |
 | Misgrounded or stale visual action | Experimental click references bind to an observation and a fresh screenshot; scene text stays untrusted | Visual ambiguity remains possible |
 

@@ -158,6 +158,8 @@ def test_takeover_double_escape_and_restart_rules() -> None:
     handle, host = create([BOLD, DONE], autonomy_mode="drive")
     with pytest.raises(VirtualInsanityError):
         next(handle.events())
+    with pytest.raises(VirtualInsanityError):
+        handle.start(" ")
     handle.user_takeover()
     handle.start("click")
     assert handle.wait(20).hold_reason == "user_takeover"
