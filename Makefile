@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test smoke check doctor eval qualify eval-research stage-hf stage-hf-space push-github push-hf push-both
+.PHONY: setup lint format typecheck test smoke live-smoke check doctor eval qualify eval-research stage-hf stage-hf-space push-github push-hf push-both
 
 HF_REPO ?= RaulMermans/virtual-insanity
 STAGE_DIR ?=
@@ -21,6 +21,10 @@ test:
 smoke:
 	uv run vi-agent doctor
 	uv run vi-agent run "Hello World" --dry-run
+
+# VI_LIVE_SMOKE_PROVIDER=ollama VI_MODEL_ID=<tag> uses local Ollama for the model checks.
+live-smoke:
+	uv run python scripts/live_smoke.py
 
 doctor:
 	uv run python scripts/doctor.py

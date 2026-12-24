@@ -105,3 +105,9 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Fresh official course GAIA run, public Space publication, operator-gated scoring, and certificate eligibility without benchmark contamination.
 **Status:** Blocked (`SPRINT_08_BLOCKED_PRIVACY_AND_PUBLICATION`) on `sprint/08-gaia-certification`. Fresh private run executed all 20 official tasks with 6 nonempty answers; coverage is not a score. Public Hugging Face model-repo privacy audit failed; Space unpublished; no scoring POST. See `docs/sprints/sprint-08-implementation-report.md`.
+
+## Sprint 9 — Interactive Live Agent (offline foundation)
+
+**Objective:** Browser attachment, autonomy and approval, a cancellable live session with a zero-model fast path, and a host desktop driver contract, all testable without a model or GPU.
+**Dependencies:** Sprint 8B closure.
+**Status:** Offline work complete (`SPRINT_09_OFFLINE_COMPLETE_HARDWARE_PENDING`). Real-model, real-Chrome, latency, and native-driver validation are pending. See `docs/sprints/sprint-09-implementation-report.md`.

@@ -1,6 +1,6 @@
 # ADR 0011 — Bounded fixture browser execution
 
-- **Status:** Accepted for Sprint 3
+- **Status:** Accepted for Sprint 3; the user-profile rule is amended by [ADR 0015](0015-interactive-live-agent.md)
 - **Context:** Sprint 2.2 closed programmatic competence. Browser work requires an explicit capability, isolation, and no silent “I browsed” finishes.
 - **Decision:** Enable Playwright Chromium only per mission (`enable_browser` + fixture root). Serve synthetic fixtures on loopback, map a dedicated hostname, abort other origins, and never attach a user profile. Browser tools share the existing LangGraph authorize/execute loop.
 - **Alternatives:** Open-internet browsing; a second browser agent; screenshot/vision control.
