@@ -13,12 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VI_ENV: test
-      VI_DATA_DIR: ${{ runner.temp }}/virtual-insanity
       LANGCHAIN_TRACING_V2: "false"
       LANGSMITH_TRACING: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set isolated runtime data directory
+        run: echo "VI_DATA_DIR=$RUNNER_TEMP/virtual-insanity" >> "$GITHUB_ENV"
 
       - name: Install uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
