@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.6.0a1
-**Active sprint:** Sprint 10 — Live session wiring and loopback bridge (`SPRINT_10_OFFLINE_FREEZE_HARDWARE_PENDING`). Offline work on the live agent is frozen until the hardware tests run. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
+**Active sprint:** Sprint 10.1 — Execution architecture and hardware campaign (`SPRINT_10_1_EXECUTION_ARCHITECTURE_READY_HARDWARE_PENDING`). Offline work on the live agent is frozen until the hardware tests run. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop (`virtual-insanity-desktop:s6.1`), single-modality-first routing, phase-scoped tool exposure, completion budget reservation, objective-sensitive empty-document save protection, runtime-owned verified completion for trusted acceptance contracts (`0/4` live false positives, `6/6` negative rejections), bounded JSON-schema protocol repair, and opt-in runtime evaluator (detection-qualified / recovery-experimental). Sprint 6.3 lifted `qual-v1` editor creation to **3/3 graded** (`0` unauthorized attempts), cut frozen adaptive primary tokens by **21.4%** (`477.9k -> 375.6k`) with **0.0%** termination protocol failures, preserved **9/10** single-modality, **3/3** Mousepad exact-once typing, **100%** worker cleanup, **0** policy violations, and passing financial/browser regressions; full-engine gates (frozen adaptive `12/15` vs `13/15`, mixed-modality `3/5`, and multi-step desktop artifact round-trip `0/3`) remain unmet due to 30B/7B model competence. Ready only for a restricted experimental SDK pending owner scope approval. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -20,6 +20,8 @@
 - Hugging Face Space shell under `spaces/` (no hosted Ollama)
 - Interactive live agent foundation (Sprint 9, offline tests only): browser attachment modes, autonomy modes with single-use approvals, a pausable live session, a zero-model fast path, and a host desktop contract with an in-memory fake
 - Live session access (Sprint 10, offline tests only): `create_live_session` in the SDK, `vi-agent live`, and an authenticated loopback control bridge (`vi-agent live-serve`)
+- Stale-target refusal on the host desktop contract (Sprint 10.1, offline tests only): a click or text entry is refused if its target changed since the model saw the screen
+- EVO X3 qualification campaign, five gates (Sprint 10.1): `evals/run_hardware_campaign.py`. Rehearsed with scripted answers; never run on the target
 
 ## Tested
 
@@ -42,7 +44,8 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 ## Blocked
 
 - Host desktop control: no native macOS, Windows, or Linux driver exists; the stub raises `NotImplementedError`
-- Live-agent competence and latency: unmeasured until the hardware checklist in the Sprint 9 report is run
+- Live-agent competence and latency: unmeasured until `docs/runbooks/evo-x3-qualification.md` is run
+- Pictures in the live session: the model receives accessibility nodes only
 - `python_execute`: no approved isolated worker
 - Unrestricted open-internet browsing (Chromium remains fixture-only)
 - Cloud inference
@@ -83,3 +86,5 @@ Sprint 8B moved GAIA runs to candidate profile `evals/profiles/candidate-qwen36.
 Sprint 9 builds the offline foundation for an interactive agent. It ran no model, made no competence claim, and added no file to `evals/results/`, where the latest sprint artifact is still `sprint-07-sdk-qualification.json`. At the end of that sprint the live session, browser attachment, and host desktop were internal modules. See `docs/sprints/sprint-09-implementation-report.md` and ADR 0015. The Sprint 8B plan file is absent; see `docs/sprints/sprint-08b-closure-note.md`.
 
 Sprint 10 connects those modules to the SDK, the CLI, and a loopback bridge, and tests the whole path with a scripted provider, the fixture site, and an in-memory desktop. It ran no model and added no file to `evals/results/`. The agent graph is unchanged. No native host driver exists. See `docs/sprints/sprint-10-implementation-report.md`, which defines what must wait for hardware, and ADR 0016.
+
+Sprint 10.1 audited the runtime, assessed NVIDIA NOCA and FlashCUA from source, shortlisted local models, and prepared the hardware campaign. It ran no model, installed neither project, and added no file to `evals/results/`. NOCA is not integrated. The capability map is in `docs/sprints/sprint-10.1-implementation-report.md`.

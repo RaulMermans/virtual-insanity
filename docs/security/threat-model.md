@@ -23,6 +23,8 @@
 | Unapproved live action | Risk decided by the runtime, not the model; approvals bound to one action and target, single use, expiring; immediate yield on user takeover | Risk labels are heuristic |
 | Control of the live bridge | Loopback addresses only; random token per process, checked first; approvals only from the connection that owns the session, with the exact pending id; clients cannot loosen the launch settings; disconnect cancels | Programs running as the same user are trusted; traffic is not encrypted |
 | Private windows on the host desktop | Off by default; excluded or private active window blocks capture and input; background ones masked; no native driver | Per-adapter masking tests |
+| Screen changes while the model is thinking | A host click or text entry is refused if its target differs from the last view shown to the model, and again if it changes after review | Undetected if label, role, window, and position all stay the same |
+| External execution backend with its own agent | None integrated. ADR 0017 allows only a driver behind `HostActuator`, never a second planner or approval path | Adapter tests, if one is built |
 | Misgrounded or stale visual action | Experimental click references bind to an observation and a fresh screenshot; scene text stays untrusted | Visual ambiguity remains possible |
 
 Assume the operator's user account is the trust boundary. This process is not a secure enclave.

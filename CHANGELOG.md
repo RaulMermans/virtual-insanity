@@ -12,6 +12,7 @@
 
 ## Unreleased
 
+- Sprint 10.1: the host desktop actuator refuses a target that changed since the model saw the screen (`stale_element`). Added the EVO X3 qualification campaign (`evals/run_hardware_campaign.py`), ADR 0017, the operating model, and assessments of NVIDIA NOCA, FlashCUA, and local models. CI now installs Chromium, so browser security tests run there instead of being skipped. No live-model or hardware results.
 - Sprint 10: live sessions are reachable through `VirtualInsanity.create_live_session`, `vi-agent live`, and an authenticated loopback bridge (`LiveBridge`, `vi-agent live-serve`). `dry_run` is the default in all three. Added `examples/sdk_09_live_session.py`, a scripted live-session eval suite, and ADR 0016; `make live-smoke` now runs over the bridge. Existing missions, commands, and examples are unchanged. No live-model or real-desktop results yet.
 - License: released under Apache 2.0 with the owner's approval on 24 December 2026. Added `NOTICE`.
 - Sprint 9: offline foundation for an interactive agent: browser attachment modes, autonomy modes with single-use approvals, `LiveSession` with a zero-model fast path, a host desktop driver contract with `FakeHostDriver`, and `make live-smoke`. Not exposed by the SDK or CLI. No native host driver and no live-model results yet. New policy fields default to the previous behavior, except that password-manager apps are excluded.

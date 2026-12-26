@@ -313,6 +313,55 @@ def test_a_window_on_top_of_the_target_stops_the_click() -> None:
         HostActuator(fake, POLICY).describe("host_click", {"node_id": "bold"})
 
 
+@pytest.mark.parametrize("arguments", [{"node_id": "bold"}, {"x": 200, "y": 120}])
+@pytest.mark.parametrize("changes", [{"label": "Archive"}, {"bounds": (100, 90, 200, 40)}])
+def test_a_target_that_changed_while_the_model_was_thinking_is_not_clicked(
+    arguments: dict[str, Any], changes: dict[str, Any]
+) -> None:
+    fake = desktop()
+
+    def change(turn: int) -> None:
+        if turn == 1:
+            fake.update_node("bold", **changes)
+
+    script = [tool("host_click", **arguments), tool("host_click", **arguments), DONE]
+    session, _ = start(fake, script, hook=change)
+    session.run("make it bold")
+    assert "stale_element" in errors(session)
+    # The model then saw the new screen, so the same click is a fresh decision.
+    assert len(fake.actions) == 1
+
+
+@pytest.mark.parametrize("arguments", [{"node_id": "new"}, {"x": 200, "y": 520}])
+def test_a_target_that_was_not_there_when_viewed_is_not_clicked(arguments: dict[str, Any]) -> None:
+    fake = desktop()
+    actuator = HostActuator(fake, POLICY)
+    actuator.view()
+    fake.nodes.append(node("new", "button", "Install", 500))
+    with pytest.raises(ToolError) as caught:
+        actuator.describe("host_click", arguments)
+    assert caught.value.code == "stale_element"
+
+
+def test_a_window_that_opened_since_the_view_stops_a_coordinate_click() -> None:
+    fake = desktop()
+    actuator = HostActuator(fake, POLICY)
+    actuator.view()
+    fake.windows.insert(0, window("Popup", bounds=(500, 100, 200, 200)))
+    with pytest.raises(ToolError) as caught:
+        actuator.describe("host_click", {"x": 600, "y": 150})
+    assert caught.value.code == "stale_element"
+
+
+def test_a_change_elsewhere_does_not_stop_the_click() -> None:
+    fake = desktop()
+    actuator = HostActuator(fake, POLICY)
+    actuator.view()
+    fake.update_node("send", label="Send now")
+    fake.update_node("bold", value="on")
+    assert actuator.describe("host_click", {"node_id": "bold"}).target is not None
+
+
 def test_action_that_opens_an_excluded_app_does_not_leak_the_new_screen() -> None:
     fake = desktop()
     fake.on_click["bold"] = lambda host: host.activate("Bitwarden")

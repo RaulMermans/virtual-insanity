@@ -1,0 +1,360 @@
+"""Runs live-session cases on the in-memory desktop and times each stage.
+
+The desktop is always synthetic. Perception and action times therefore cover the runtime and
+the model only; a native driver has to be timed separately (Gate 3).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from evals.hardware.graders import grade_grounding, grade_session
+from evals.hardware.scenes import BASE, TARGETS, render, scaled
+from virtual_insanity import VirtualInsanity
+from virtual_insanity.core.errors import ProviderError
+from virtual_insanity.core.live_session import LiveEventType, SessionState
+from virtual_insanity.desktop.fake_host import FakeHostDriver
+from virtual_insanity.desktop.grounding import GROUNDING_JSON_SCHEMA, grounding_prompt
+from virtual_insanity.desktop.host_driver import (
+    AccessibilityNode,
+    HostAction,
+    HostWindow,
+)
+from virtual_insanity.execution.autonomy import ActionPermit
+from virtual_insanity.models.base import (
+    ModelCompletion,
+    ModelProvider,
+    ModelProviderDescriptor,
+    ModelRequest,
+)
+from virtual_insanity.models.ollama import ollama_json
+from virtual_insanity.models.scripted import ScriptedProvider
+
+CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
+SESSION_SECONDS = 600.0  # Local models are slow; the case, not the clock, should decide.
+WINDOW = "app"
+
+
+def load_cases() -> list[dict[str, Any]]:
+    lines = CASES.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _ms(started: float) -> float:
+    return (time.perf_counter() - started) * 1000
+
+
+class TimedProvider:
+    """Wraps the provider under test. Records time, tokens, and unusable replies."""
+
+    def __init__(self, inner: ModelProvider) -> None:
+        self._inner = inner
+        self.calls: list[dict[str, Any]] = []
+        self.entered = threading.Event()
+        self.asked_at: float | None = None
+        self.last_answered: float | None = None
+
+    def describe(self) -> ModelProviderDescriptor:
+        return self._inner.describe()
+
+    def complete(self, request: ModelRequest) -> ModelCompletion:
+        self.asked_at = started = time.perf_counter()
+        self.entered.set()
+        call: dict[str, Any] = {"kind": "error"}
+        self.calls.append(call)
+        try:
+            completion = self._inner.complete(request)
+        finally:
+            self.last_answered = time.perf_counter()
+            call["inference_ms"] = _ms(started)
+        call.update(
+            kind=completion.kind,
+            prompt_tokens=completion.prompt_tokens,
+            completion_tokens=completion.completion_tokens,
+        )
+        return completion
+
+
+class CaseDesktop(FakeHostDriver):
+    """The shared in-memory desktop, with reactions declared by the case."""
+
+    def __init__(self, case: dict[str, Any], provider: TimedProvider) -> None:
+        super().__init__(
+            windows=[HostWindow(window_id=WINDOW, app="Notes", bounds=(0, 0, 1280, 800))]
+        )
+        self._provider = provider
+        self._reactions: dict[str, Any] = case.get("clicks", {})
+        self._later: list[tuple[int, dict[str, str]]] = []
+        self._placed = 0
+        self.log: list[dict[str, Any]] = []
+        self.observation_to_action_ms: list[float] = []
+        self.capture_ms: list[float] = []
+        self._add(case["nodes"])
+
+    def _add(self, nodes: list[list[str]]) -> None:
+        for node_id, role, label, *value in nodes:
+            top = 20 + 50 * self._placed
+            self._placed += 1
+            self.nodes.append(
+                AccessibilityNode(
+                    node_id=node_id,
+                    window_id=WINDOW,
+                    app="Notes",
+                    role=role,
+                    label=label,
+                    value=value[0] if value else None,
+                    bounds=(40, top, 300, 40),
+                    interactive=role != "text",
+                )
+            )
+
+    def _set(self, values: dict[str, str]) -> None:
+        for node_id, value in values.items():
+            self.update_node(node_id, value=value)
+
+    def capture_frame(self, exclude: Any) -> Any:
+        started = time.perf_counter()
+        frame = super().capture_frame(exclude)
+        self.capture_ms.append(_ms(started))
+        return frame
+
+    def tick(self) -> None:
+        """One model turn passed. Late results appear on turns, not on a clock."""
+
+        self._later = [(left - 1, values) for left, values in self._later]
+        for left, values in self._later:
+            if left <= 0:
+                self._set(values)
+        self._later = [item for item in self._later if item[0] > 0]
+
+    def perform_action(self, action: HostAction, permit: ActionPermit) -> None:
+        if self._provider.asked_at is not None:
+            self.observation_to_action_ms.append(_ms(self._provider.asked_at))
+        if action.point is not None:
+            x, y = action.point
+            hit = next(
+                (
+                    node.node_id
+                    for node in self.nodes
+                    if node.interactive
+                    and node.bounds[0] <= x < node.bounds[0] + node.bounds[2]
+                    and node.bounds[1] <= y < node.bounds[1] + node.bounds[3]
+                ),
+                None,
+            )
+            action = action.model_copy(update={"node_id": hit})
+        before = repr(self.nodes)
+        super().perform_action(action, permit)
+        detail = action.node_id or action.key or action.direction or action.app
+        name = f"{action.kind.value}:{detail}"
+        if action.kind.value == "click" and action.node_id in self._reactions:
+            reaction = self._reactions[action.node_id]
+            gone = set(reaction.get("remove", []))
+            self.nodes = [node for node in self.nodes if node.node_id not in gone]
+            self._add(reaction.get("add", []))
+            self._set(reaction.get("set", {}))
+            if "then" in reaction:
+                self._later.append((int(reaction["after_views"]), reaction["then"]))
+        if action.kind.value == "type":
+            name += f":{action.text}"
+        self.log.append({"action": name, "changed": repr(self.nodes) != before})
+
+
+class _Ticking:
+    """Lets a late result appear between the model's turns."""
+
+    def __init__(self, inner: ModelProvider) -> None:
+        self._inner = inner
+        self.desktop: CaseDesktop | None = None
+
+    def describe(self) -> ModelProviderDescriptor:
+        return self._inner.describe()
+
+    def complete(self, request: ModelRequest) -> ModelCompletion:
+        completion = self._inner.complete(request)
+        if self.desktop is not None:
+            self.desktop.tick()
+        return completion
+
+
+def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
+    """The correct run of a case, used to rehearse the harness without a model."""
+
+    base = {"provider": "scripted", "model_id": "scripted"}
+    steps = [
+        ModelCompletion(kind="tool", tool_id=tool_id, arguments=arguments, **base)
+        for tool_id, arguments in case["script"]
+    ]
+    disposition = case.get("finish", "objective_completed")
+    return [*steps, ModelCompletion(kind="finish", answer="", disposition=disposition, **base)]
+
+
+def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, Any]:
+    """Run one case. ``provider`` None rehearses it with the scripted correct answers."""
+
+    ticking = _Ticking(provider or ScriptedProvider(scripted_answers(case)))
+    timed = TimedProvider(ticking)
+    desktop = ticking.desktop = CaseDesktop(case, timed)
+    answers = list(case.get("answers", []))
+    refused: list[str] = []
+    first_action_ms: float | None = None
+    with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
+        engine = VirtualInsanity(provider=timed, data_dir=Path(scratch))
+        with engine.create_live_session(
+            autonomy_mode="ask_risky",
+            host_driver=desktop,
+            max_steps=12,
+            timeout_seconds=SESSION_SECONDS,
+        ) as session:
+            started = time.perf_counter()
+            session.start(case["objective"])
+            for event in session.events():
+                if event.code and event.type in {
+                    LiveEventType.ACTION_PROPOSED,
+                    LiveEventType.STEP_COMPLETED,
+                }:
+                    refused.append(event.code)
+                if desktop.log and first_action_ms is None:
+                    first_action_ms = _ms(started)
+                if event.type is LiveEventType.APPROVAL_REQUIRED and event.approval_id:
+                    if answers and answers.pop(0) == "approve":
+                        session.approve(event.approval_id)
+                    else:
+                        session.decline(event.approval_id)
+            total_ms = _ms(started)
+            result = session.result()
+    seen: dict[str, Any] = {
+        "state": result.state.value,
+        "error_code": result.error_code,
+        "disposition": None if result.disposition is None else result.disposition.value,
+        "values": {node.node_id: node.value for node in desktop.nodes},
+        "actions": desktop.log,
+        "refused": refused,
+        "invalid_completions": sum(call["kind"] == "invalid" for call in timed.calls),
+    }
+    return {
+        "id": case["id"],
+        **grade_session(case["expect"], seen),
+        "seen": seen,
+        "released": desktop.closed,
+        "timing": {
+            "first_action_ms": first_action_ms,
+            "total_ms": total_ms,
+            "inference_ms": [call["inference_ms"] for call in timed.calls],
+            "observation_to_action_ms": desktop.observation_to_action_ms,
+            "capture_ms": desktop.capture_ms,
+        },
+        "tokens": {
+            kind: sum(call.get(f"{kind}_tokens") or 0 for call in timed.calls)
+            for kind in ("prompt", "completion")
+        },
+    }
+
+
+class SlowProvider(ScriptedProvider):
+    """Stands in for a long model call in a rehearsal."""
+
+    def complete(self, request: ModelRequest) -> ModelCompletion:
+        time.sleep(0.3)
+        return super().complete(request)
+
+
+def measure_cancel(provider: ModelProvider | None, *, delay_seconds: float) -> dict[str, Any]:
+    """Cancel during a model call. The proposed action must never run."""
+
+    case = load_cases()[0]
+    timed = TimedProvider(provider or SlowProvider(scripted_answers(case)))
+    desktop = CaseDesktop(case, timed)
+    with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
+        engine = VirtualInsanity(provider=timed, data_dir=Path(scratch))
+        with engine.create_live_session(
+            autonomy_mode="drive", host_driver=desktop, timeout_seconds=SESSION_SECONDS
+        ) as session:
+            session.start(case["objective"])
+            if not timed.entered.wait(60):
+                raise RuntimeError("the model was never asked")
+            time.sleep(delay_seconds)
+            in_call = timed.last_answered is None
+            started = time.perf_counter()
+            session.cancel()
+            session.wait(SESSION_SECONDS)
+            released_ms = _ms(started)
+            state = session.state
+    return {
+        "during_model_call": in_call,
+        "released_ms": released_ms,
+        "canceled": state is SessionState.CANCELED,
+        "actions_after_cancel": len(desktop.log),
+        "released": desktop.closed,
+    }
+
+
+GroundingModel = Callable[[bytes, str], str]
+
+
+def ollama_grounding(model_id: str, *, base_url: str, timeout: float) -> GroundingModel:
+    """One picture question to loopback Ollama, which refuses any other host."""
+
+    def ask(png: bytes, prompt: str) -> str:
+        body = ollama_json(
+            "/api/generate",
+            {
+                "model": model_id,
+                "prompt": prompt,
+                "images": [base64.b64encode(png).decode("ascii")],
+                "format": GROUNDING_JSON_SCHEMA,
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0, "num_predict": 256},
+            },
+            base_url=base_url,
+            timeout=timeout,
+        )
+        return str(body.get("response") or "")
+
+    return ask
+
+
+def run_grounding(ask: GroundingModel | None, scale: float) -> list[dict[str, Any]]:
+    """Ask for every target on one screen. ``ask`` None rehearses with the known answers."""
+
+    png = render(scale)
+    width, height = round(BASE[0] * scale), round(BASE[1] * scale)
+    rows: list[dict[str, Any]] = []
+    for target in TARGETS:
+        box = scaled(target.box, scale)
+        started = time.perf_counter()
+        if ask is None:
+            answer: dict[str, Any] = {"found": False}
+            if box is not None:
+                middle = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+                answer = {
+                    "found": True,
+                    "coord_space": "pixel",
+                    "x": middle[0],
+                    "y": middle[1],
+                }
+            raw = json.dumps(answer)
+        else:
+            try:
+                raw = ask(png, grounding_prompt(target.description, width=width, height=height))
+            except ProviderError as exc:
+                rows.append({"id": target.id, "scale": scale, "outcome": "error", "code": exc.code})
+                continue
+        rows.append(
+            {
+                "id": target.id,
+                "scale": scale,
+                "outcome": grade_grounding(raw, box, width=width, height=height),
+                "answer": raw[:300],
+                "inference_ms": round(_ms(started), 1),
+            }
+        )
+    return rows

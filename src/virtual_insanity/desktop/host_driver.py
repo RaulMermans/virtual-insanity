@@ -242,6 +242,8 @@ class HostActuator:
         self._policy = policy
         self._terms = tuple(policy.sensitive_field_patterns)
         self._viewed_hash: str | None = None
+        # What the last view showed. None until something has been viewed.
+        self._viewed: tuple[tuple[HostWindow, ...], list[AccessibilityNode]] | None = None
 
     # --- guarded reads -----------------------------------------------------------------
 
@@ -307,7 +309,9 @@ class HostActuator:
             window = self._active_window()
             frame, nodes = self.capture(), self.nodes()
         except AuthorizationError as exc:
+            self._viewed = ((), [])
             return {"withheld": True, "reason": str(exc), "untrusted": True}
+        self._viewed = (frame.windows, nodes)
         # Internal captures also move the driver's flag, so compare with the last view instead.
         changed, self._viewed_hash = frame.sha256 != self._viewed_hash, frame.sha256
         return {
@@ -361,7 +365,17 @@ class HostActuator:
         window = self._window_at(*_center(node.bounds))
         if window is None or window.window_id != node.window_id:
             raise ToolError("node is covered or off screen", code="element_not_found")
+        if self._viewed is not None:
+            seen = next((item for item in self._viewed[1] if item.node_id == node_id), None)
+            self._require_as_viewed(seen is not None and self._target(seen) == self._target(node))
         return node
+
+    @staticmethod
+    def _require_as_viewed(unchanged: bool) -> None:
+        """A model answers a view that may be seconds old. Refuse a target that differs now."""
+
+        if not unchanged:
+            raise ToolError("the target changed since the screen was viewed", code="stale_element")
 
     def _window_at(self, x: int, y: int) -> HostWindow | None:
         """Frontmost window at a point, so input never lands in a window on top of a target."""
@@ -379,25 +393,34 @@ class HostActuator:
             bounds=node.bounds,
         )
 
-    def _point_target(self, x: int, y: int) -> ActionTarget | None:
-        """Resolve a coordinate to the frontmost window, then to its smallest node."""
+    def _resolve_point(
+        self, windows: tuple[HostWindow, ...], nodes: list[AccessibilityNode], x: int, y: int
+    ) -> tuple[HostWindow | None, ActionTarget | None]:
+        """The frontmost window at a point, and the smallest usable node of that window."""
 
-        window = self._window_at(x, y)
-        if window is None:
-            return None
-        if self._excluded(window):
-            raise AuthorizationError("the point is in an excluded window", code="excluded_app")
+        window = next((item for item in windows if _contains(item.bounds, x, y)), None)
         hits = [
             node
-            for node in self.nodes()
-            if node.window_id == window.window_id
+            for node in nodes
+            if window is not None
+            and node.window_id == window.window_id
             and node.interactive
             and node.enabled
             and _contains(node.bounds, x, y)
         ]
         if not hits:
-            return None
-        return self._target(min(hits, key=lambda node: node.bounds[2] * node.bounds[3]))
+            return window, None
+        return window, self._target(min(hits, key=lambda node: node.bounds[2] * node.bounds[3]))
+
+    def _point_target(self, x: int, y: int) -> ActionTarget | None:
+        window, target = self._resolve_point(self.capture().windows, self.nodes(), x, y)
+        if window is not None and self._excluded(window):
+            raise AuthorizationError("the point is in an excluded window", code="excluded_app")
+        if self._viewed is not None:
+            seen_window, seen_target = self._resolve_point(*self._viewed, x, y)
+            same_window = (window and window.window_id) == (seen_window and seen_window.window_id)
+            self._require_as_viewed(same_window and target == seen_target)
+        return target
 
     def describe(self, tool_id: str, arguments: dict[str, Any]) -> ActionDescriptor:
         data = self._parse(tool_id, arguments)

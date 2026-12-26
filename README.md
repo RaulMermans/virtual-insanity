@@ -177,6 +177,10 @@ Do not install Git hooks globally unless you choose to run `pre-commit install`.
 6. Adaptive hybrid routing
 7. Integration and SDK
 8. GAIA requalification and Hugging Face certification (blocked; no official score)
+9. Interactive live agent (offline)
+10. SDK, CLI, and bridge for live sessions (offline)
+10.1 Execution architecture and hardware campaign (offline)
+11. Hardware qualification and backend choice (next)
 
 Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 
