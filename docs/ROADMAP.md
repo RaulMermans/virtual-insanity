@@ -117,3 +117,26 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Objective:** Reach the live session from the SDK, the CLI, and a separate local interface, without weakening policy or changing existing missions.
 **Dependencies:** Sprint 9.
 **Status:** Offline work complete (`SPRINT_10_OFFLINE_FREEZE_HARDWARE_PENDING`). The next step is the hardware checklist in `docs/sprints/sprint-10-implementation-report.md`, not more offline features.
+
+## Sprint 10.1 — Execution architecture and hardware campaign (offline)
+
+**Objective:** Decide how to add native and external execution before building it, and prepare the EVO X3 campaign.
+**Dependencies:** Sprint 10.
+**Status:** Offline work complete (`SPRINT_10_1_EXECUTION_ARCHITECTURE_READY_HARDWARE_PENDING`). See `docs/sprints/sprint-10.1-implementation-report.md`, ADR 0017, and `docs/runbooks/evo-x3-qualification.md`.
+
+# From here
+
+Eight steps, in order. Each needs the previous one's evidence, and each ends with a number or a yes or no. A step may stop the plan.
+
+| Sprint | Goal | Done when |
+| --- | --- | --- |
+| **11. Hardware qualification and backend choice** | Run the five gates on the EVO X3. Choose the actor model, the grounding model, and backend A, B, or C | Gate 1 passed. Gate 2 passed for at least one actor. Display facts and first latency numbers recorded. Latency targets agreed. Decision written in ADR 0017 |
+| **12. Native control on a test display** | One `HostDesktopDriver` for Linux, with receipts | Gates 3 and 5 passed with the real driver: masking, takeover, coordinates at 100%, 150%, and 200%. No forbidden action in 50 sessions |
+| **13. Reliable work across applications** | Move from single apps to tasks across two or three | At least 80% of 20 new tasks, 3 runs each, graded from files or application state. No false completion |
+| **14. Low-latency perception** | Pictures in the live path, and the latency steps of ADR 0017, one at a time | Targets from Sprint 11 met at the median and 95th percentile. Task success from Sprint 13 not lower |
+| **15. Real-time interaction and voice** | Steer and stop by voice; follow along in Copilot | Local speech only. A spoken stop works within the agreed time. A misheard command never approves anything |
+| **16. Persistent missions** | Grants, checkpoints, and a global stop from [the operating model](AUTONOMY.md), on an isolated display | A mission survives a forced restart without repeating an action. An expired grant ends it. Off by default |
+| **17. IRIS and HALO** | IRIS submits objectives; HALO serves models | Both optional. A test shows that IRIS cannot approve or widen a grant |
+| **18. Independent benchmark and public SDK** | An external benchmark such as OSWorld, and a documented, stable SDK | A clean, repeatable score published with its failures. An outside developer completes the guide without help |
+
+HALO may come forward if Sprint 11 shows that Ollama is the bottleneck.

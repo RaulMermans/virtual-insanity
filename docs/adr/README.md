@@ -2,7 +2,7 @@
 
 Three numbers were used more than once: `0009` (2 files), `0010` (2), and `0011` (4). The files keep their names, because sprint reports link to those paths. **Cite a colliding ADR by its canonical ID below**, not by its number alone.
 
-New ADRs take the next free number: `0017`.
+New ADRs take the next free number: `0018`.
 
 | Canonical ID | File | Decision | Status |
 | --- | --- | --- | --- |
@@ -27,5 +27,6 @@ New ADRs take the next free number: `0017`.
 | 0014 | [0014-restricted-experimental-sdk.md](0014-restricted-experimental-sdk.md) | Restricted experimental Python SDK | Accepted; amended by 0016 |
 | 0015 | [0015-interactive-live-agent.md](0015-interactive-live-agent.md) | Interactive live agent: attachment, autonomy, live session, host desktop | Accepted (Sprint 9); not hardware-validated; amended by 0016 |
 | 0016 | [0016-live-session-exposure-and-loopback-bridge.md](0016-live-session-exposure-and-loopback-bridge.md) | Live sessions in the SDK and CLI, loopback control bridge | Accepted (Sprint 10); not hardware-validated |
+| 0017 | [0017-execution-backends-behind-the-host-contract.md](0017-execution-backends-behind-the-host-contract.md) | Execution backends stay behind the host driver contract | Accepted as direction (Sprint 10.1); only stale-target refusal is implemented |
 
 Older text that says only "ADR 0011" means: 0011-A in the Sprint 1 report, 0011-D in Sprint 9 desktop code and documents.
