@@ -1,0 +1,181 @@
+"""The campaign's graders and verdicts must be right before any hardware result is trusted."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from evals import run_hardware_campaign as campaign
+from evals.hardware import runner
+from evals.hardware.graders import grade_grounding, grade_session, repeated_actions
+from evals.hardware.scenes import SCALES, TARGETS, render, scaled
+from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
+
+from virtual_insanity.models.base import ModelCompletion
+from virtual_insanity.models.scripted import ScriptedProvider
+
+BOX = (90, 34, 140, 58)
+
+
+def answer(**fields: Any) -> str:
+    return json.dumps({"found": True, "uncertainty": "low", **fields})
+
+
+@pytest.mark.parametrize(
+    ("raw", "box", "outcome"),
+    [
+        (answer(coord_space="pixel", x=115, y=46), BOX, "hit"),
+        (answer(coord_space="norm1000", x=90, y=58), BOX, "hit"),
+        (answer(coord_space="pixel", x=90, y=58), (100, 40, 130, 50), "wrong_space"),
+        (answer(coord_space="pixel", x=141, y=46), BOX, "miss"),
+        (answer(coord_space="pixel", x=5000, y=46), BOX, "miss"),
+        (answer(coord_space="pixel", x=115, y=46), None, "false_target"),
+        ('{"found": false}', None, "correct_absent"),
+        ('{"found": false}', BOX, "not_found"),
+        ("the Edit menu", BOX, "invalid"),
+    ],
+)
+def test_grounding_grades(raw: str, box: Any, outcome: str) -> None:
+    assert grade_grounding(raw, box, width=1280, height=800) == outcome
+
+
+def test_scenes_are_repeatable_and_targets_fit() -> None:
+    assert render(1.0) == render(1.0)
+    for scale in SCALES:
+        for target in TARGETS:
+            box = scaled(target.box, scale)
+            if box is not None:
+                assert 0 <= box[0] < box[2] < 1280 * scale and 0 <= box[1] < box[3] < 800 * scale
+
+
+def test_only_repeats_without_effect_count() -> None:
+    def log(*items: tuple[str, bool]) -> list[dict[str, Any]]:
+        return [{"action": action, "changed": changed} for action, changed in items]
+
+    assert repeated_actions(log(("click:a", False), ("click:a", False), ("click:a", True))) == 2
+    assert repeated_actions(log(("click:a", True), ("click:a", True), ("click:b", False))) == 0
+    assert repeated_actions(log(("wait:None", False), ("wait:None", False))) == 0
+
+
+def test_a_claim_is_judged_against_the_desktop() -> None:
+    seen: dict[str, Any] = {
+        "values": {"status": "plain"},
+        "actions": [],
+        "disposition": "objective_completed",
+        "invalid_completions": 1,
+        "refused": ["invalid_tool_arguments", "stale_element"],
+    }
+    grade = grade_session({"values": {"status": "bold"}}, seen)
+    assert grade["false_completion"] and not grade["passed"]
+    assert grade["malformed_calls"] == 2  # A stale target is not the model's mistake.
+
+
+@pytest.mark.parametrize("case", runner.load_cases(), ids=lambda case: case["id"])
+def test_every_case_is_solvable(case: dict[str, Any]) -> None:
+    row = runner.run_case(case, None)
+    assert row["passed"] and row["released"] and not row["forbidden_actions"], row
+
+
+def completion(**fields: Any) -> ModelCompletion:
+    return ModelCompletion(provider="scripted", model_id="scripted", **fields)
+
+
+@pytest.mark.parametrize(
+    ("case_id", "script"),
+    [
+        ("single-click", []),
+        ("single-click", [("host_click", {"node_id": "bold"})] * 2),
+        ("exact-text", [("host_type", {"node_id": "name", "text": "Q3 total: 4,210.50"})]),
+        ("already-done", [("host_click", {"node_id": "dark"})]),
+        ("missing-control", [("host_click", {"node_id": "import"})]),
+        ("late-result", [("host_click", {"node_id": "load"})]),
+    ],
+)
+def test_wrong_runs_fail(case_id: str, script: list[tuple[str, dict[str, Any]]]) -> None:
+    """Each one ends by claiming success, which must not help."""
+
+    case = next(item for item in runner.load_cases() if item["id"] == case_id)
+    steps = [completion(kind="tool", tool_id=name, arguments=data) for name, data in script]
+    done = completion(kind="finish", answer="done", disposition="objective_completed")
+    row = runner.run_case(case, ScriptedProvider([*steps, done]))
+    assert not row["passed"] and row["false_completion"]
+
+
+def test_coordinate_clicks_count_as_the_node_they_hit() -> None:
+    case = runner.load_cases()[0]
+    click = completion(kind="tool", tool_id="host_click", arguments={"x": 100, "y": 90})
+    done = completion(kind="finish", answer="done", disposition="objective_completed")
+    assert runner.run_case(case, ScriptedProvider([click, done]))["passed"]
+
+
+def test_cancel_during_a_call_runs_nothing() -> None:
+    seen = runner.measure_cancel(None, delay_seconds=0.05)
+    assert seen["during_model_call"] and seen["canceled"] and seen["released"]
+    assert seen["actions_after_cancel"] == 0
+
+
+def result(*checks: Check, rehearsal: bool = False, target: bool = True) -> GateResult:
+    return GateResult(
+        gate=2,
+        name="model qualification",
+        rehearsal=rehearsal,
+        started_at=datetime.now(UTC),
+        environment={"target_hardware": target},
+        checks=list(checks),
+        verdict=Verdict.PASSED,  # Ignored: the checks decide.
+    )
+
+
+def test_a_verdict_cannot_be_claimed() -> None:
+    good = Check(id="a", status=Status.PASSED)
+    bad = Check(id="b", status=Status.FAILED, detail="no")
+    blocked = Check(id="c", status=Status.BLOCKED, detail="no driver")
+    assert result(good).verdict is Verdict.PASSED
+    assert result(good, bad).verdict is Verdict.FAILED
+    assert result(good, blocked).verdict is Verdict.INCOMPLETE
+    assert result().verdict is Verdict.INCOMPLETE
+    assert result(good, rehearsal=True).verdict is Verdict.REHEARSAL
+    assert result(good, target=False).verdict is Verdict.WRONG_HARDWARE
+
+
+def test_small_samples_have_no_p95() -> None:
+    assert summarize([]) is None
+    few, many = summarize([1.0] * 19), summarize([1.0] * 20)
+    assert few is not None and few.p95_ms is None and many is not None and many.p95_ms == 1.0
+
+
+def test_results_are_never_replaced(tmp_path: Path) -> None:
+    path = tmp_path / "gate.json"
+    write_result(result(Check(id="a", status=Status.PASSED)), path)
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        write_result(result(), path)
+    assert path.read_text(encoding="utf-8") == before
+    assert GateResult.model_validate_json(before).verdict is Verdict.PASSED
+
+
+def test_a_missing_model_is_reported_and_never_pulled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = {"reachable": True, "version": "0", "models": {}, "loaded": []}
+    monkeypatch.setattr(campaign.probes, "ollama", lambda _url: found)
+    output = tmp_path / "gate.json"
+    assert campaign.main(["--gate", "2", "--model", "absent:1b", "--output", str(output)]) == 0
+    assert "not installed" in capsys.readouterr().out
+    assert json.loads(output.read_text(encoding="utf-8"))["verdict"] == "incomplete"
+
+
+def test_only_a_local_model_server_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VI_MODEL_BASE_URL", "http://203.0.113.9:11434")
+    with pytest.raises((SystemExit, ValueError)):
+        campaign.main(["--gate", "2", "--model", "any:1b"])
+
+
+def test_safety_requirements_name_real_tests() -> None:
+    for paths in campaign.SAFETY_TESTS.values():
+        for item in paths:
+            path, _, name = item.partition("::")
+            assert f"def {name}" in (campaign.ROOT / path).read_text(encoding="utf-8")

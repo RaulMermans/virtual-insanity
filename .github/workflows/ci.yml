@@ -40,8 +40,20 @@ jobs:
       - name: Mypy
         run: uv run mypy src
 
+      - name: Install the locked Chromium build
+        run: uv run playwright install --with-deps chromium
+
       - name: Pytest
-        run: uv run pytest -q
+        run: uv run pytest -q -rs
+
+      - name: Live session smoke with a real browser
+        run: uv run python scripts/live_smoke.py --require-browser
+
+      - name: Scripted live evaluation
+        run: uv run python evals/run_live_scripted.py
+
+      - name: Hardware campaign rehearsal
+        run: uv run python evals/run_hardware_campaign.py --gate 2 --rehearse --runs 1
 
       - name: Secret scan
         run: |
