@@ -19,6 +19,8 @@
 | [MAI-UI 8B](https://huggingface.co/Tongyi-MAI/MAI-UI-8B) | Grounding | Apache 2.0 | Not stated; only third-party GGUF files | Unknown | Trained for phones; no desktop result published |
 | [Nemotron 3 Nano Omni 30B](https://huggingface.co/nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16) | Actor | NVIDIA Open Model Agreement | Third-party GGUF, size not checked | Unknown: hybrid Mamba architecture, not tried on this GPU | Tool calling in Ollama |
 
+Already installed by the HALO project, so no download is needed: `hf-nemotron-labs-cascade-3-30b-a3b-q4_k_m` (24.7 GB, hybrid Mamba, text and tool calling, no pictures). Its result as an actor is in the Sprint 11.1 report.
+
 H Company also lists a newer Holo 4 family. Its pages were not read.
 
 "Likely" is not verified. Before any download, one command must confirm the exact file list, the vision file, and the license text.

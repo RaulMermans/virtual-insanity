@@ -27,6 +27,7 @@ New ADRs take the next free number: `0018`.
 | 0014 | [0014-restricted-experimental-sdk.md](0014-restricted-experimental-sdk.md) | Restricted experimental Python SDK | Accepted; amended by 0016 |
 | 0015 | [0015-interactive-live-agent.md](0015-interactive-live-agent.md) | Interactive live agent: attachment, autonomy, live session, host desktop | Accepted (Sprint 9); not hardware-validated; amended by 0016 |
 | 0016 | [0016-live-session-exposure-and-loopback-bridge.md](0016-live-session-exposure-and-loopback-bridge.md) | Live sessions in the SDK and CLI, loopback control bridge | Accepted (Sprint 10); not hardware-validated |
-| 0017 | [0017-execution-backends-behind-the-host-contract.md](0017-execution-backends-behind-the-host-contract.md) | Execution backends stay behind the host driver contract | Accepted as direction (Sprint 10.1); only stale-target refusal is implemented |
+| 0017 | [0017-execution-backends-behind-the-host-contract.md](0017-execution-backends-behind-the-host-contract.md) | Execution backends stay behind the host driver contract | Accepted as direction (Sprint 10.1). Sprint 11.1 added a driver for the isolated display and a proposal for Wayland |
+| 0018 | [0018-halo-as-local-inference-authority.md](0018-halo-as-local-inference-authority.md) | HALO is the preferred local inference provider | Accepted in code (Sprint 11.1); live use waits for registration |
 
 Older text that says only "ADR 0011" means: 0011-A in the Sprint 1 report, 0011-D in Sprint 9 desktop code and documents.

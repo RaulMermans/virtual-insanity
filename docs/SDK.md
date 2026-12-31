@@ -119,6 +119,7 @@ with engine.create_live_session(
 - `host_driver` adds a desktop. `FakeHostDriver` is in memory. A real driver also needs `allow_host_desktop: true` in the policy; none ships yet.
 - `excluded_apps` and `excluded_domains` are added to the policy's lists.
 - `max_steps`, `timeout_seconds`, `max_tokens`, and `approval_ttl_seconds` bound the session.
+- `expect_screen` takes `ScreenCheck` items that describe the wanted end state on the desktop. It needs a `host_driver`. The runtime tests them on a fresh view, and only then is the result `verified`. Write them yourself; never fill them from model output.
 
 Options only narrow the policy: if the two disagree on the mode, the stricter one applies. The `experimental-visual` profile does not offer live sessions.
 

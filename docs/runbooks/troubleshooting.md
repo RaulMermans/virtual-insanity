@@ -4,6 +4,12 @@
 
 Live runs need `--provider scripted` or `--provider ollama` (or `VI_MODEL_PROVIDER`). There is no cloud fallback. `--dry-run` still runs the smoke graph.
 
+## HALO refuses a request
+
+- `halo_unauthorized`: the application is not registered, or the token is wrong. The HALO owner registers it. Put the token in a file only you can read and set `VI_HALO_TOKEN_FILE`.
+- `halo_request_unsupported`: the request holds a picture or exceeds a HALO limit. Nothing was sent.
+- The runtime does not switch to Ollama by itself. For a standalone run, set `VI_MODEL_PROVIDER=ollama`.
+
 ## Ollama not reachable / model not operational
 
 Doctor reports `configured`, `reachable`, and `operational` separately. List models with `ollama list`. Do not pull models unless the operator asks. Default base URL is `http://127.0.0.1:11434`.
