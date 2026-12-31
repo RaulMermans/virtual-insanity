@@ -1,0 +1,111 @@
+{
+  "schema": "computer-use-lessons-v1",
+  "version": 1,
+  "rule": "Written and reviewed by hand from recorded runs. Nothing here is loaded by the runtime, and no model output becomes a lesson by itself.",
+  "statuses": {
+    "observed": "seen in a recorded run; no fix was measured",
+    "fix_tested": "a fix exists and deterministic tests cover it",
+    "fix_measured": "the fix was also run again with the same model and cases"
+  },
+  "lessons": [
+    {
+      "id": "cap-grounding-image-width",
+      "lesson": "Send screenshots no wider than 1920 pixels to qwen2.5vl:7b. The model server shrinks larger ones, and the answer is then off by the same factor.",
+      "applies_to": {
+        "models": [
+          "qwen2.5vl:7b"
+        ],
+        "runtime": "Ollama 0.40.15",
+        "engine": "grounding"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-grounding-vl7b-1920.json"
+      ]
+    },
+    {
+      "id": "qwen36-normalized-grid",
+      "lesson": "qwen3.6:35b answers on a 0-1000 grid. Asking for that grid helps, but it still misses the limit, so it does not replace the grounding model.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "Ollama 0.40.15",
+        "engine": "grounding"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-grounding-qwen36-pixel.json",
+        "evo-x3-gate-2-grounding-qwen36-norm1000.json"
+      ]
+    },
+    {
+      "id": "challenge-success-without-effect",
+      "lesson": "After a harmless action that changed nothing, question a success claim once. Never do this after a risky action, because the model may repeat it. It helped qwen3.6:35b on the dead-button case (1 of 5 before, 4 of 5 after) but not qwen3.5:4b (0 of 5, then 0 of 3).",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen36-after.json",
+        "evo-x3-gate-2-qwen35-4b-after.json"
+      ]
+    },
+    {
+      "id": "stop-asking-after-two-declines",
+      "lesson": "Refuse an action after the operator declined it twice. A model may otherwise ask until someone accepts by mistake. The result files count proposals, not questions to the operator, so the effect with a real model is unmeasured.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_tested",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ]
+    },
+    {
+      "id": "retry-unreadable-reply",
+      "lesson": "Ask again after a reply that cannot be read, up to the existing limit, and count it as an invalid call. Ending the session loses finished work and hides the fault. With qwen3.5:4b, 15 of 50 sessions ended this way before and 0 of 30 after.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen35-4b-before.json",
+        "evo-x3-gate-2-qwen35-4b-after.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ]
+    },
+    {
+      "id": "finish-label-confusion",
+      "lesson": "qwen3.6:35b often finishes a correct text entry as answer_produced instead of objective_completed. The prompt is shared with the certified GAIA agent, so changing it needs that suite too.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json"
+      ]
+    }
+  ]
+}

@@ -46,7 +46,7 @@ Check that `target_hardware` is `true`, the graphics memory is what you configur
 To save the same facts as a capability manifest, add result files that prove its levels:
 
 ```bash
-uv run python evals/run_hardware_campaign.py --probe --manifest-gate2 <gate 2 file> --manifest-visual <desktop file> --output <new file>
+uv run python evals/run_hardware_campaign.py --probe --manifest-gate2 <gate 2 file> --manifest-grounding <grounding file> --manifest-visual <desktop file> --output <new file>
 ```
 
 Run each gate from a separate worktree at a fixed commit. Results record the commit when a run **ends**, so a commit made during a run would be named instead of the code that ran.

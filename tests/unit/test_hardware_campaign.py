@@ -264,6 +264,10 @@ def test_a_manifest_level_needs_evidence(monkeypatch: pytest.MonkeyPatch, tmp_pa
     levels = build(facts, gate2="real.json")["capabilities"]
     assert levels["visual-grounding"]["level"] == "qualified"
     assert levels["local-inference-ollama"]["level"] == "functional"
+    write_result(result(missed), tmp_path / "sessions.json")
+    levels = build(facts, gate2="sessions.json", grounding="real.json")["capabilities"]
+    assert levels["visual-grounding"]["evidence"] == "real.json"
+    assert levels["visual-grounding"]["level"] == "qualified"
     assert (
         build(facts, gate2="rehearsal.json")["capabilities"]["visual-grounding"]["level"]
         == "available"

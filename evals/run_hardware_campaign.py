@@ -562,6 +562,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     action.add_argument("--probe", action="store_true", help="print facts about this machine")
     action.add_argument("--gate", type=int, choices=sorted(GATES))
     parser.add_argument("--manifest-gate2", help="with --probe: Gate 2 result that proves levels")
+    parser.add_argument("--manifest-grounding", help="with --probe: separate grounding result")
     parser.add_argument("--manifest-visual", help="with --probe: isolated-desktop result file")
     parser.add_argument("--model", help="installed Ollama tag that proposes actions")
     parser.add_argument("--vision-model", help="installed Ollama tag that reads screenshots")
@@ -602,7 +603,12 @@ def main(argv: list[str] | None = None) -> int:
             "display": probes.display(),
             "ollama": probes.ollama(url),
         }
-        built = manifest.build(facts, gate2=args.manifest_gate2, visual=args.manifest_visual)
+        built = manifest.build(
+            facts,
+            gate2=args.manifest_gate2,
+            grounding=args.manifest_grounding,
+            visual=args.manifest_visual,
+        )
         text = json.dumps(built, indent=2)
         if args.output is None:
             print(text)

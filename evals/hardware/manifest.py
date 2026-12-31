@@ -56,12 +56,18 @@ def _image_present() -> bool:
 
 
 def build(
-    facts: dict[str, Any], *, gate2: str | None = None, visual: str | None = None
+    facts: dict[str, Any],
+    *,
+    gate2: str | None = None,
+    grounding: str | None = None,
+    visual: str | None = None,
 ) -> dict[str, Any]:
     """Combine probe output with recorded results. Names are files in ``evals/results``."""
 
     machine, display, ollama = facts["environment"], facts["display"], facts["ollama"]
     model = _checks(gate2)
+    grounding = grounding or gate2
+    located = _checks(grounding)
     actor = {key: value for key, value in model.items() if key not in {"grounding_accuracy"}}
     visual_ran = bool(visual) and (RESULTS / str(visual)).is_file()
     portals = set(display["portal_interfaces"])
@@ -78,10 +84,10 @@ def build(
         "visual-grounding": _entry(
             True,
             ollama["reachable"],
-            ran="grounding_accuracy" in model,
-            met=model.get("grounding_accuracy") == "passed",
+            ran="grounding_accuracy" in located,
+            met=located.get("grounding_accuracy") == "passed",
             note="synthetic screens at 100%, 150%, and 200%",
-            evidence=gate2 or "probe",
+            evidence=grounding or "probe",
         ),
         "gpu-rocm": _entry(
             machine["rocminfo_present"],
