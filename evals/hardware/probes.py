@@ -10,6 +10,7 @@ import os
 import platform
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,47 @@ def _gpus() -> list[dict[str, Any]]:
     return found
 
 
+class PeakMemory:
+    """Highest whole-machine memory use while a block runs. Other programs are included."""
+
+    def __init__(self, interval_seconds: float = 0.5) -> None:
+        self._interval = interval_seconds
+        self._done = threading.Event()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self.start: dict[str, int] = {}
+        self.peak: dict[str, int] = {}
+
+    @staticmethod
+    def read() -> dict[str, int]:
+        used = {}
+        for name in ("vram", "gtt"):
+            for path in Path("/sys/class/drm").glob(f"card[0-9]*/device/mem_info_{name}_used"):
+                if (value := _read(path)) is not None:
+                    used[f"{name}_used_mib"] = int(value) // 1024**2
+        total = _field(_read("/proc/meminfo"), "MemTotal", ":")
+        free = available_memory_mib()
+        if total is not None and free is not None:
+            used["system_used_mib"] = int(total.split()[0]) // 1024 - free
+        return used
+
+    def _watch(self) -> None:
+        while not self._done.wait(self._interval):
+            self._keep(self.read())
+
+    def _keep(self, seen: dict[str, int]) -> None:
+        self.peak = {key: max(value, self.peak.get(key, 0)) for key, value in seen.items()}
+
+    def __enter__(self) -> PeakMemory:
+        self.start = self.read()
+        self._keep(self.start)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._done.set()
+        self._thread.join()
+
+
 def _gfx_targets() -> list[str]:
     nodes = Path("/sys/class/kfd/kfd/topology/nodes").glob("*/properties")
     versions = [_field(_read(path), "gfx_target_version", " ") for path in sorted(nodes)]
@@ -107,6 +149,23 @@ def environment() -> dict[str, Any]:
         "git_commit": run("git", "-C", str(ROOT), "rev-parse", "HEAD"),
         "git_dirty": bool(run("git", "-C", str(ROOT), "status", "--porcelain")),
     }
+
+
+def _monitors() -> list[dict[str, str]]:
+    """Mode, scale, and position from GNOME's own tool. Names and serials are left out."""
+
+    # gdctl needs the system interpreter: the project's own has no GObject bindings.
+    text = run("/usr/bin/python3", "/usr/bin/gdctl", "show") or ""
+    modes = [line.split("──")[1] for line in text.splitlines() if "@" in line and "──" in line]
+    logical = text.partition("Logical monitors:")[2].splitlines()
+    fields = {
+        key: [line.partition(f"{key}: ")[2] for line in logical if f"{key}: " in line]
+        for key in ("Position", "Scale", "Primary")
+    }
+    return [
+        {"mode": mode, "position": position, "scale": scale, "primary": primary}
+        for mode, position, scale, primary in zip(modes, *fields.values(), strict=False)
+    ]
 
 
 def display() -> dict[str, Any]:
@@ -143,6 +202,7 @@ def display() -> dict[str, Any]:
             "org.a11y.Bus.GetAddress",
         )
         is not None,
+        "monitors": _monitors(),
         "uinput_writable": os.access("/dev/uinput", os.W_OK),
         "test_displays": [
             name for name in ("Xvfb", "Xephyr", "Xwayland", "weston") if shutil.which(name)

@@ -183,3 +183,84 @@ def test_safety_requirements_name_real_tests() -> None:
         for item in paths:
             path, _, name = item.partition("::")
             assert f"def {name}" in (campaign.ROOT / path).read_text(encoding="utf-8")
+
+
+def test_recorded_sessions_must_match_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Gate 5 may reuse Gate 2 sessions, but never those of another model or case set."""
+
+    found = {"reachable": True, "version": "0", "models": {"m:1": {"digest": "aa"}}, "loaded": []}
+    monkeypatch.setattr(campaign.probes, "ollama", lambda _url: found)
+    earlier = GateResult(
+        gate=2,
+        name="model qualification",
+        rehearsal=False,
+        started_at=datetime.now(UTC),
+        environment={},
+        models={"model": {"digest": "aa"}},
+        settings={"protocol": "ollama_tools", "cases": runner.CASES.name},
+        checks=[Check(id="sessions", status=Status.MEASURED, data={"rows": [{"id": "x"}]})],
+    )
+    path = tmp_path / "gate2.json"
+    write_result(earlier, path)
+
+    def reuse(*extra: str) -> list[dict[str, Any]]:
+        options = ["--gate", "5", "--model", "m:1", "--sessions-from", str(path), *extra]
+        run = campaign.Campaign(campaign.parse_args(options))
+        assert run.missing_model("model", "m:1") is None
+        return run._sessions()
+
+    assert reuse() == [{"id": "x"}]
+    for other in (["--heldout"], ["--protocol", "json_v2"]):
+        with pytest.raises(SystemExit):
+            reuse(*other)
+    found["models"] = {"m:1": {"digest": "bb"}}
+    with pytest.raises(SystemExit):
+        reuse()
+
+
+def test_peak_memory_is_at_least_the_start() -> None:
+    with campaign.probes.PeakMemory(interval_seconds=0.01) as memory:
+        pass
+    assert memory.start and all(memory.peak[key] >= memory.start[key] for key in memory.start)
+
+
+def test_a_manifest_level_needs_evidence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Software that merely answers is available. Only a recorded run can say more."""
+
+    monkeypatch.setattr(campaign.manifest, "RESULTS", tmp_path)
+    monkeypatch.setattr(campaign.manifest, "_image_present", lambda: True)
+    facts: dict[str, Any] = {
+        "environment": {
+            "rocminfo_present": True,
+            "kfd_gfx_target_versions": ["110501"],
+            "vulkan_devices": [],
+        },
+        "display": {
+            "portal_interfaces": ["RemoteDesktop", "ScreenCast", "Screenshot"],
+            "wayland": True,
+            "x11_display": True,
+            "uinput_writable": False,
+            "accessibility_bus": True,
+            "test_displays": ["Xwayland"],
+        },
+        "ollama": {"reachable": True, "loaded": []},
+    }
+    build = campaign.manifest.build
+    levels = build(facts)["capabilities"]
+    assert levels["visual-grounding"]["level"] == "available"
+    assert levels["wayland-input"]["level"] == "available"
+    assert levels["native-desktop-control"]["level"] == "absent"
+
+    passed = Check(id="grounding_accuracy", status=Status.PASSED)
+    missed = Check(id="task_success_rate", status=Status.FAILED, detail="low")
+    write_result(result(passed, missed), tmp_path / "real.json")
+    write_result(result(passed, rehearsal=True), tmp_path / "rehearsal.json")
+    levels = build(facts, gate2="real.json")["capabilities"]
+    assert levels["visual-grounding"]["level"] == "qualified"
+    assert levels["local-inference-ollama"]["level"] == "functional"
+    assert (
+        build(facts, gate2="rehearsal.json")["capabilities"]["visual-grounding"]["level"]
+        == "available"
+    )

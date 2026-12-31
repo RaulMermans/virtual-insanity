@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evals.hardware import probes, runner
+from evals.hardware import manifest, probes, runner
 from evals.hardware.scenes import SCALES
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
 from virtual_insanity.config import Settings
@@ -183,6 +183,7 @@ class Campaign:
         if not is_local_base_url(self.base_url):
             raise SystemExit("the campaign only talks to a model server on this machine")
         self.models: dict[str, Any] = {}
+        self.memory: dict[str, Any] = {}
 
     def provider(self) -> ModelProvider | None:
         """The model under test, or None to rehearse."""
@@ -236,6 +237,32 @@ class Campaign:
         return [*checks, Check(id="live-scripted", status=status, detail=detail, data=counts)]
 
     def _sessions(self) -> list[dict[str, Any]]:
+        if self.args.sessions_from is not None:
+            return self._recorded_sessions(self.args.sessions_from)
+        with probes.PeakMemory() as memory:
+            rows = self._run_sessions()
+        self.memory = {"start": memory.start, "peak": memory.peak}
+        return rows
+
+    def _recorded_sessions(self, path: Path) -> list[dict[str, Any]]:
+        """Sessions of an earlier Gate 2 run. They must be this model, protocol, and case set."""
+
+        earlier = GateResult.model_validate_json(path.read_text(encoding="utf-8"))
+        same = (
+            earlier.gate == 2
+            and not earlier.rehearsal
+            and earlier.models.get("model", {}).get("digest") == self.models["model"]["digest"]
+            and earlier.settings.get("protocol") == self.args.protocol
+            and earlier.settings.get("cases", runner.CASES.name) == self.cases.name
+        )
+        if not same:
+            raise SystemExit(f"{path} is not a Gate 2 run of this model, protocol, and case set")
+        data = next(check.data for check in earlier.checks if check.id == "sessions")
+        self.memory = data.get("memory", {})
+        rows: list[dict[str, Any]] = data["rows"]
+        return rows
+
+    def _run_sessions(self) -> list[dict[str, Any]]:
         provider = self.provider()
         rows = []
         for run_number in range(1, self.args.runs + 1):
@@ -290,7 +317,7 @@ class Campaign:
                     id="sessions",
                     status=Status.MEASURED,
                     required=False,
-                    data={"rows": rows},
+                    data={"rows": rows, "memory": self.memory},
                 )
             )
         checks.append(self._grounding())
@@ -397,6 +424,7 @@ class Campaign:
                         "available_mib_before": free_before,
                         "available_mib_after": probes.available_memory_mib(),
                         "loaded": probes.ollama(self.base_url).get("loaded"),
+                        "sessions": self.memory,
                     },
                 )
             )
@@ -475,6 +503,9 @@ class Campaign:
             settings={
                 "runs": self.args.runs,
                 "cases": self.cases.name,
+                "sessions_from": None
+                if self.args.sessions_from is None
+                else self.args.sessions_from.name,
                 "protocol": self.args.protocol,
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
@@ -490,6 +521,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--probe", action="store_true", help="print facts about this machine")
     action.add_argument("--gate", type=int, choices=sorted(GATES))
+    parser.add_argument("--manifest-gate2", help="with --probe: Gate 2 result that proves levels")
+    parser.add_argument("--manifest-visual", help="with --probe: isolated-desktop result file")
     parser.add_argument("--model", help="installed Ollama tag that proposes actions")
     parser.add_argument("--vision-model", help="installed Ollama tag that reads screenshots")
     parser.add_argument(
@@ -497,12 +530,19 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--runs", type=int, default=5, help="repeats of every case")
     parser.add_argument("--heldout", action="store_true", help="use the held-out session cases")
+    parser.add_argument(
+        "--sessions-from",
+        type=Path,
+        help="gates 4 and 5: reuse the sessions of this Gate 2 result instead of repeating them",
+    )
     parser.add_argument("--model-timeout", type=float, default=240.0)
     parser.add_argument("--rehearse", action="store_true", help="known answers instead of models")
     parser.add_argument("--output", type=Path, help="new result file; never replaces one")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    if args.sessions_from is not None and (args.rehearse or args.gate not in {4, 5}):
+        parser.error("--sessions-from is for real runs of gates 4 and 5")
     return args
 
 
@@ -515,7 +555,13 @@ def main(argv: list[str] | None = None) -> int:
             "display": probes.display(),
             "ollama": probes.ollama(url),
         }
-        print(json.dumps(facts, indent=2))
+        built = manifest.build(facts, gate2=args.manifest_gate2, visual=args.manifest_visual)
+        text = json.dumps(built, indent=2)
+        if args.output is None:
+            print(text)
+        else:
+            with args.output.open("x", encoding="utf-8") as handle:  # Never replaces a result.
+                handle.write(text + "\n")
         return 0
     output: Path | None = args.output
     if output is None and not args.rehearse:
