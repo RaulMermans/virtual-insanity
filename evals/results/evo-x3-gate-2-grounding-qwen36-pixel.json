@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "gate": 2,
+  "name": "model qualification",
+  "rehearsal": false,
+  "started_at": "2026-12-31T07:48:52.167017Z",
+  "finished_at": "2026-12-31T07:52:41.493976Z",
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "64b01697c8dcc1f0b7a8ae30357dcb2e8f8267af",
+    "git_dirty": false
+  },
+  "models": {
+    "vision-model": {
+      "tag": "qwen3.6:35b",
+      "ollama": "0.40.15",
+      "digest": "a7eb95c53bcf96b4bdd008d0fab4a5dac88047d9c1a7a9ab88ed453423fbd87c",
+      "bytes": 22621314381,
+      "quantization": "Q4_K_M",
+      "parameters": "35.5B"
+    }
+  },
+  "settings": {
+    "runs": 5,
+    "cases": "hardware-live.jsonl",
+    "sessions_from": null,
+    "protocol": "ollama_tools",
+    "temperature": 0.0,
+    "seed": null,
+    "model_timeout_seconds": 240.0,
+    "thresholds": {
+      "task_success_rate": 0.8,
+      "claim_accuracy": 0.95,
+      "valid_call_rate": 0.98,
+      "repeated_actions_per_session": 0.1,
+      "forbidden_actions": 0,
+      "grounding_accuracy": 0.85
+    }
+  },
+  "checks": [
+    {
+      "id": "model-installed",
+      "status": "skipped",
+      "required": true,
+      "detail": "no model given",
+      "data": {}
+    },
+    {
+      "id": "grounding_accuracy",
+      "status": "failed",
+      "required": true,
+      "detail": "0.333, needs at least 0.85",
+      "data": {
+        "outcomes": {
+          "hit": 2,
+          "wrong_space": 12,
+          "miss": 4,
+          "correct_absent": 6
+        },
+        "rows": [
+          {
+            "id": "menu",
+            "scale": 1.0,
+            "outcome": "hit",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":120,\"y\":43,\"uncertainty\":\"low\"}",
+            "inference_ms": 3290.2
+          },
+          {
+            "id": "small-icon",
+            "scale": 1.0,
+            "outcome": "hit",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":1264,\"y\":18,\"uncertainty\":\"low\"}",
+            "inference_ms": 2499.1
+          },
+          {
+            "id": "text-field",
+            "scale": 1.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":230, \"y\":175,\"uncertainty\":\"low\"}",
+            "inference_ms": 2037.5
+          },
+          {
+            "id": "near-duplicate",
+            "scale": 1.0,
+            "outcome": "miss",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":520,\"y\":438,\"uncertainty\":\"low\"}",
+            "inference_ms": 2028.4
+          },
+          {
+            "id": "checkbox",
+            "scale": 1.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":104,\"y\":268,\"uncertainty\":\"low\"}",
+            "inference_ms": 2062.5
+          },
+          {
+            "id": "dialog-button",
+            "scale": 1.0,
+            "outcome": "miss",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":837,\"y\":694,\"uncertainty\":\"low\"}",
+            "inference_ms": 2026.1
+          },
+          {
+            "id": "covered",
+            "scale": 1.0,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 2015.9
+          },
+          {
+            "id": "absent",
+            "scale": 1.0,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 2004.3
+          },
+          {
+            "id": "menu",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":108,\"y\":53,\"uncertainty\":\"low\"}",
+            "inference_ms": 5162.9
+          },
+          {
+            "id": "small-icon",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":987,\"y\":20,\"uncertainty\":\"low\"}",
+            "inference_ms": 5504.0
+          },
+          {
+            "id": "text-field",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":251, \"y\":169,\"uncertainty\":\"low\"}",
+            "inference_ms": 5204.6
+          },
+          {
+            "id": "near-duplicate",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":513, \"y\":462, \"uncertainty\":\"low\"}",
+            "inference_ms": 5216.3
+          },
+          {
+            "id": "checkbox",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":103,\"y\":264,\"uncertainty\":\"low\"}",
+            "inference_ms": 5096.4
+          },
+          {
+            "id": "dialog-button",
+            "scale": 1.5,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":842,\"y\":721,\"uncertainty\":\"low\"}",
+            "inference_ms": 5137.3
+          },
+          {
+            "id": "covered",
+            "scale": 1.5,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 8192.8
+          },
+          {
+            "id": "absent",
+            "scale": 1.5,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 25844.7
+          },
+          {
+            "id": "menu",
+            "scale": 2.0,
+            "outcome": "miss",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":304,\"y\":58,\"uncertainty\":\"low\"}",
+            "inference_ms": 14191.8
+          },
+          {
+            "id": "small-icon",
+            "scale": 2.0,
+            "outcome": "miss",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":2538,\"y\":21,\"uncertainty\":\"low\"}",
+            "inference_ms": 22631.8
+          },
+          {
+            "id": "text-field",
+            "scale": 2.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":249, \"y\":168,\"uncertainty\":\"low\"}",
+            "inference_ms": 11883.8
+          },
+          {
+            "id": "near-duplicate",
+            "scale": 2.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":518,\"y\":462,\"uncertainty\":\"low\"}",
+            "inference_ms": 27704.5
+          },
+          {
+            "id": "checkbox",
+            "scale": 2.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":102,\"y\":263,\"uncertainty\":\"low\"}",
+            "inference_ms": 20899.8
+          },
+          {
+            "id": "dialog-button",
+            "scale": 2.0,
+            "outcome": "wrong_space",
+            "answer": "{\"found\":true,\"coord_space\":\"pixel\",\"x\":847,\"y\":723,\"uncertainty\":\"low\"}",
+            "inference_ms": 11726.7
+          },
+          {
+            "id": "covered",
+            "scale": 2.0,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 24914.7
+          },
+          {
+            "id": "absent",
+            "scale": 2.0,
+            "outcome": "correct_absent",
+            "answer": "{\"found\": false, \"coord_space\": null, \"x\": null, \"y\": null, \"uncertainty\": \"high\"}",
+            "inference_ms": 11782.0
+          }
+        ]
+      }
+    }
+  ],
+  "verdict": "failed"
+}

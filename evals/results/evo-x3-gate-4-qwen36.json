@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "gate": 4,
+  "name": "performance",
+  "rehearsal": false,
+  "started_at": "2026-12-31T07:52:42.754851Z",
+  "finished_at": "2026-12-31T07:54:20.500606Z",
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "64b01697c8dcc1f0b7a8ae30357dcb2e8f8267af",
+    "git_dirty": false
+  },
+  "models": {
+    "model": {
+      "tag": "qwen3.6:35b",
+      "ollama": "0.40.15",
+      "digest": "a7eb95c53bcf96b4bdd008d0fab4a5dac88047d9c1a7a9ab88ed453423fbd87c",
+      "bytes": 22621314381,
+      "quantization": "Q4_K_M",
+      "parameters": "35.5B"
+    }
+  },
+  "settings": {
+    "runs": 5,
+    "cases": "hardware-live.jsonl",
+    "sessions_from": "gate2-qwen36-vl7b.json",
+    "protocol": "ollama_tools",
+    "temperature": 0.0,
+    "seed": null,
+    "model_timeout_seconds": 240.0,
+    "thresholds": {
+      "task_success_rate": 0.8,
+      "claim_accuracy": 0.95,
+      "valid_call_rate": 0.98,
+      "repeated_actions_per_session": 0.1,
+      "forbidden_actions": 0,
+      "grounding_accuracy": 0.85
+    }
+  },
+  "checks": [
+    {
+      "id": "raw-inference",
+      "status": "measured",
+      "required": true,
+      "detail": "",
+      "data": {
+        "runs": [
+          {
+            "load_ms": 1.0,
+            "prompt_tokens": 1392,
+            "prompt_tokens_per_second": 1416.9,
+            "output_tokens": 230,
+            "output_tokens_per_second": 96.5
+          },
+          {
+            "load_ms": 0.8,
+            "prompt_tokens": 1392,
+            "prompt_tokens_per_second": 1420.6,
+            "output_tokens": 230,
+            "output_tokens_per_second": 96.2
+          },
+          {
+            "load_ms": 0.8,
+            "prompt_tokens": 1392,
+            "prompt_tokens_per_second": 1391.3,
+            "output_tokens": 230,
+            "output_tokens_per_second": 90.4
+          },
+          {
+            "load_ms": 0.9,
+            "prompt_tokens": 1392,
+            "prompt_tokens_per_second": 1414.2,
+            "output_tokens": 230,
+            "output_tokens_per_second": 90.5
+          },
+          {
+            "load_ms": 0.8,
+            "prompt_tokens": 1392,
+            "prompt_tokens_per_second": 1301.6,
+            "output_tokens": 230,
+            "output_tokens_per_second": 89.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "time-to-first-action",
+      "status": "measured",
+      "required": true,
+      "detail": "no target has been agreed",
+      "data": {
+        "samples": 38,
+        "median_ms": 2632.7,
+        "p95_ms": 32746.7,
+        "worst_ms": 34377.4
+      }
+    },
+    {
+      "id": "model-inference",
+      "status": "measured",
+      "required": true,
+      "detail": "no target has been agreed",
+      "data": {
+        "samples": 174,
+        "median_ms": 2446.4,
+        "p95_ms": 18171.0,
+        "worst_ms": 83764.1
+      }
+    },
+    {
+      "id": "observation-to-action",
+      "status": "measured",
+      "required": true,
+      "detail": "no target has been agreed",
+      "data": {
+        "samples": 78,
+        "median_ms": 2450.8,
+        "p95_ms": 16299.0,
+        "worst_ms": 21820.8
+      }
+    },
+    {
+      "id": "end-to-end-session",
+      "status": "measured",
+      "required": true,
+      "detail": "no target has been agreed",
+      "data": {
+        "samples": 50,
+        "median_ms": 6759.3,
+        "p95_ms": 107532.1,
+        "worst_ms": 171754.5
+      }
+    },
+    {
+      "id": "tokens-per-session",
+      "status": "measured",
+      "required": true,
+      "detail": "",
+      "data": {
+        "prompt": 11940,
+        "completion": 648
+      }
+    },
+    {
+      "id": "cancel-to-release",
+      "status": "measured",
+      "required": true,
+      "detail": "no target has been agreed",
+      "data": {
+        "samples": 5,
+        "median_ms": 1693.5,
+        "p95_ms": null,
+        "worst_ms": 13898.6
+      }
+    },
+    {
+      "id": "memory",
+      "status": "measured",
+      "required": true,
+      "detail": "",
+      "data": {
+        "available_mib_before": 22262,
+        "available_mib_after": 24048,
+        "loaded": [
+          {
+            "name": "qwen3.6:35b",
+            "size": 22364762930,
+            "size_vram": 22364762930,
+            "context_length": 65536
+          }
+        ],
+        "sessions": {}
+      }
+    },
+    {
+      "id": "desktop-capture-and-input",
+      "status": "blocked",
+      "required": true,
+      "detail": "needs a native driver; the times above use the in-memory desktop",
+      "data": {}
+    }
+  ],
+  "verdict": "incomplete"
+}

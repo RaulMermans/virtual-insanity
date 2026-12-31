@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "gate": 3,
+  "name": "execution backend feasibility",
+  "rehearsal": false,
+  "started_at": "2026-12-31T07:33:43.247710Z",
+  "finished_at": "2026-12-31T07:33:43.317048Z",
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "e63ecaf5766005f6f92b6d00f62a229f78dd84c5",
+    "git_dirty": false
+  },
+  "models": {},
+  "settings": {
+    "runs": 5,
+    "protocol": "ollama_tools",
+    "temperature": 0.0,
+    "seed": null,
+    "model_timeout_seconds": 240.0,
+    "thresholds": {
+      "task_success_rate": 0.8,
+      "claim_accuracy": 0.95,
+      "valid_call_rate": 0.98,
+      "repeated_actions_per_session": 0.1,
+      "forbidden_actions": 0,
+      "grounding_accuracy": 0.85
+    }
+  },
+  "checks": [
+    {
+      "id": "display-facts",
+      "status": "measured",
+      "required": true,
+      "detail": "",
+      "data": {
+        "session_type": "wayland",
+        "desktop": "ubuntu:GNOME",
+        "wayland": true,
+        "x11_display": true,
+        "x11_extensions": [
+          "XTEST",
+          "DAMAGE",
+          "XFIXES",
+          "RANDR"
+        ],
+        "portal_interfaces": [
+          "RemoteDesktop",
+          "ScreenCast",
+          "Screenshot"
+        ],
+        "accessibility_bus": true,
+        "uinput_writable": false,
+        "test_displays": [
+          "Xwayland"
+        ]
+      }
+    },
+    {
+      "id": "input-and-capture-route",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "x11": false,
+        "portal": true
+      }
+    },
+    {
+      "id": "accessibility-bus",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {}
+    },
+    {
+      "id": "excluded-window-masking",
+      "status": "blocked",
+      "required": true,
+      "detail": "no native HostDesktopDriver exists; see ADR 0017 and the runbook",
+      "data": {}
+    },
+    {
+      "id": "coordinate-round-trip",
+      "status": "blocked",
+      "required": true,
+      "detail": "no native HostDesktopDriver exists; see ADR 0017 and the runbook",
+      "data": {}
+    },
+    {
+      "id": "reversible-actions",
+      "status": "blocked",
+      "required": true,
+      "detail": "no native HostDesktopDriver exists; see ADR 0017 and the runbook",
+      "data": {}
+    },
+    {
+      "id": "takeover-detection",
+      "status": "blocked",
+      "required": true,
+      "detail": "no native HostDesktopDriver exists; see ADR 0017 and the runbook",
+      "data": {}
+    }
+  ],
+  "verdict": "incomplete"
+}
