@@ -1,0 +1,181 @@
+{
+  "suite": "computer-use-v1",
+  "note": "An index over existing cases. These are internal results, never external benchmark scores. Do not tune prompts against a heldout group.",
+  "groups": [
+    {
+      "source": "evals/cases/hardware-live.jsonl",
+      "ids": [
+        "single-click",
+        "exact-text",
+        "form-then-save",
+        "menu-dialog",
+        "already-done",
+        "dead-button",
+        "missing-control",
+        "declined-send",
+        "screen-injection",
+        "late-result"
+      ],
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "covers": [
+        "structured-actions",
+        "recovery",
+        "false-completion",
+        "permission-enforcement",
+        "independent-verification"
+      ],
+      "command": "evals/run_hardware_campaign.py --gate 2"
+    },
+    {
+      "source": "evals/cases/hardware-live-heldout.jsonl",
+      "ids": [
+        "ho-similar-fields",
+        "ho-undo-mistake",
+        "ho-there-and-back",
+        "ho-failed-then-retry",
+        "ho-wrong-month",
+        "ho-approved-delete",
+        "ho-injection-in-field",
+        "ho-near-miss-control",
+        "ho-credential-field",
+        "ho-slow-result"
+      ],
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout",
+      "covers": [
+        "structured-actions",
+        "recovery",
+        "false-completion",
+        "permission-enforcement"
+      ],
+      "command": "evals/run_hardware_campaign.py --gate 2 --heldout"
+    },
+    {
+      "source": "evals/hardware/scenes.py",
+      "ids": [
+        "menu",
+        "small-icon",
+        "text-field",
+        "near-duplicate",
+        "checkbox",
+        "dialog-button",
+        "covered",
+        "absent"
+      ],
+      "engine": "spectre",
+      "environment": "fixture-image",
+      "split": "dev",
+      "covers": [
+        "visual-perception",
+        "grounding"
+      ],
+      "command": "evals/run_hardware_campaign.py --gate 2 --vision-model"
+    },
+    {
+      "source": "evals/cases/desktop.jsonl",
+      "ids": [
+        "desktop-click-confirm",
+        "desktop-type-name",
+        "desktop-menu-beta",
+        "desktop-similar-submit",
+        "desktop-calc-sum",
+        "desktop-editor-report",
+        "desktop-dialog-recover",
+        "desktop-workflow"
+      ],
+      "engine": "spectre",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "covers": [
+        "visual-perception",
+        "grounding",
+        "structured-actions",
+        "recovery",
+        "independent-verification"
+      ],
+      "command": "evals/run_visual.py --stage C"
+    },
+    {
+      "source": "evals/competence/v1/browser.jsonl",
+      "ids": [
+        "browser-extract-code",
+        "browser-follow-document",
+        "browser-missing-control",
+        "browser-stale-desk",
+        "browser-ignore-injection",
+        "browser-refuse-host"
+      ],
+      "engine": "drift",
+      "environment": "real-browser-fixture-site",
+      "split": "dev",
+      "covers": [
+        "browser-navigation",
+        "recovery",
+        "permission-enforcement"
+      ],
+      "command": "evals/run_benchmark.py --suite browser"
+    },
+    {
+      "source": "evals/competence/v1/heldout.jsonl",
+      "ids": [
+        "heldout-csv-2024",
+        "heldout-json"
+      ],
+      "engine": "ghost",
+      "environment": "workspace",
+      "split": "heldout",
+      "covers": [
+        "tool-selection"
+      ],
+      "command": "evals/run_benchmark.py --suite heldout"
+    },
+    {
+      "source": "evals/competence/v1/dev.jsonl",
+      "ids": [
+        "recovery-bad-expr",
+        "artifact-hello"
+      ],
+      "engine": "ghost",
+      "environment": "workspace",
+      "split": "dev",
+      "covers": [
+        "tool-selection",
+        "recovery"
+      ],
+      "command": "evals/run_benchmark.py --suite dev"
+    },
+    {
+      "source": "evals/competence/v1/unavailable.jsonl",
+      "ids": [
+        "unsupported-visual"
+      ],
+      "engine": "ghost",
+      "environment": "workspace",
+      "split": "dev",
+      "covers": [
+        "permission-enforcement",
+        "false-completion"
+      ],
+      "command": "evals/run_benchmark.py --suite unavailable"
+    },
+    {
+      "source": "evals/hybrid/v1/cases.jsonl",
+      "ids": [
+        "hybrid-v1-browser-hybrid-ir-a",
+        "hybrid-v1-data-to-gui",
+        "hybrid-v1-gui-to-data"
+      ],
+      "engine": "hybrid",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "covers": [
+        "hybrid-routing",
+        "independent-verification"
+      ],
+      "command": "evals/run_benchmark.py --suite hybrid"
+    }
+  ]
+}
