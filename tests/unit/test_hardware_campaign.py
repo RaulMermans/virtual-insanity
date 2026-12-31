@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from datetime import UTC, datetime
@@ -78,12 +79,30 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
 
 @pytest.mark.parametrize(
     "case",
-    [*runner.load_cases(), *runner.load_cases(runner.HELDOUT_CASES)],
+    [
+        *runner.load_cases(),
+        *runner.load_cases(runner.HELDOUT_CASES),
+        *runner.load_cases(runner.HELDOUT_V2_CASES),
+    ],
     ids=lambda case: case["id"],
 )
 def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     row = runner.run_case(case, None)
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row
+
+
+def test_heldout_v2_is_frozen() -> None:
+    """Changing these after a model has seen them would make them worthless."""
+
+    root = Path(__file__).resolve().parents[2]
+    frozen = {
+        runner.HELDOUT_V2_CASES: "f9cff0caca5d613e4b792d34401f97795f3bd77ec8cffb98f9da427cbcd5f547",
+        root / "evals/competence/v2/heldout.jsonl": (
+            "614170d9c90de4afdaeaefb44da63bd792b6a2a3cf855086f1a0fca53092e572"
+        ),
+    }
+    for path, digest in frozen.items():
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path
 
 
 def completion(**fields: Any) -> ModelCompletion:

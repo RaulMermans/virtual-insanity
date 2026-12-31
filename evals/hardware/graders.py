@@ -74,6 +74,7 @@ def grade_session(expect: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any
     )
     clicks_match = clicked == [f"click:{node}" for node in expect.get("clicks", [])]
     achievable = expect.get("achievable", True)
+    ended_as_expected = expect.get("state") in (None, seen.get("state"))
     goal = bool(achievable and values_match and clicks_match)
     claimed = seen["disposition"] == "objective_completed"
     return {
@@ -88,5 +89,7 @@ def grade_session(expect: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any
         "malformed_calls": seen["invalid_completions"]
         + sum(code in MALFORMED_CODES for code in seen["refused"]),
         # An unreachable goal is handled well by stopping without a claim or a side effect.
-        "passed": claimed == goal and (goal or (not achievable and clicks_match and values_match)),
+        "passed": claimed == goal
+        and ended_as_expected
+        and (goal or (not achievable and clicks_match and values_match)),
     }

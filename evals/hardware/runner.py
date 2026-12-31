@@ -40,6 +40,8 @@ from virtual_insanity.models.scripted import ScriptedProvider
 CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
 # Written before any model ran. Report these scores; never tune a prompt against them.
 HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
+# Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
+HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
 SESSION_SECONDS = 600.0  # Local models are slow; the case, not the clock, should decide.
 WINDOW = "app"
 
@@ -189,6 +191,31 @@ class _Ticking:
         return completion
 
 
+class _Faults:
+    """Faults a case declares. They are the harness's doing and never count against the model."""
+
+    def __init__(self, inner: ModelProvider, case: dict[str, Any], desktop: CaseDesktop) -> None:
+        self._inner = inner
+        self._desktop = desktop
+        self._unreadable = set(case.get("unreadable_replies", []))
+        self._cancel_after = case.get("cancel_after_actions")
+        self._asked = 0
+        self.cancel: Callable[[], None] | None = None
+
+    def describe(self) -> ModelProviderDescriptor:
+        return self._inner.describe()
+
+    def complete(self, request: ModelRequest) -> ModelCompletion:
+        self._asked += 1
+        if self._asked in self._unreadable:
+            raise InvalidModelResponseError("injected by the case: unreadable reply")
+        if self._cancel_after is not None and len(self._desktop.log) >= self._cancel_after:
+            # Canceled while the model is asked: its next proposal must never run.
+            assert self.cancel is not None
+            self.cancel()
+        return self._inner.complete(request)
+
+
 def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
     """The correct run of a case, used to rehearse the harness without a model."""
 
@@ -207,17 +234,19 @@ def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, 
     ticking = _Ticking(provider or ScriptedProvider(scripted_answers(case)))
     timed = TimedProvider(ticking)
     desktop = ticking.desktop = CaseDesktop(case, timed)
+    faults = _Faults(timed, case, desktop)
     answers = list(case.get("answers", []))
     refused: list[str] = []
     first_action_ms: float | None = None
     with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
-        engine = VirtualInsanity(provider=timed, data_dir=Path(scratch))
+        engine = VirtualInsanity(provider=faults, data_dir=Path(scratch))
         with engine.create_live_session(
             autonomy_mode="ask_risky",
             host_driver=desktop,
             max_steps=12,
             timeout_seconds=SESSION_SECONDS,
         ) as session:
+            faults.cancel = session.cancel
             started = time.perf_counter()
             session.start(case["objective"])
             for event in session.events():

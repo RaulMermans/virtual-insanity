@@ -61,6 +61,7 @@ def main() -> int:
             "fresh",
             "browser",
             "browser-fresh",
+            "heldout-v2",
             "unavailable",
             "research",
             "hybrid",
@@ -140,6 +141,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser.jsonl"))
     if args.suite == "browser-fresh":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser-fresh.jsonl"))
+    if args.suite == "heldout-v2":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v2/heldout.jsonl"))
     if args.suite == "unavailable":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/unavailable.jsonl"))
     if args.suite == "research":

@@ -201,7 +201,13 @@ class Campaign:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.rehearsal: bool = args.rehearse
-        self.cases = runner.HELDOUT_CASES if args.heldout else runner.CASES
+        self.cases = (
+            runner.HELDOUT_V2_CASES
+            if args.heldout_v2
+            else runner.HELDOUT_CASES
+            if args.heldout
+            else runner.CASES
+        )
         self.settings = Settings(
             model_provider="ollama",
             model_id=args.model,
@@ -577,7 +583,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="grounding answers: pixels, or the 0-1000 grid some models are trained on",
     )
     parser.add_argument("--max-width", type=int, help="shrink wider grounding pictures first")
-    parser.add_argument("--heldout", action="store_true", help="use the held-out session cases")
+    held = parser.add_mutually_exclusive_group()
+    held.add_argument("--heldout", action="store_true", help="Sprint 11 held-out cases (seen)")
+    held.add_argument("--heldout-v2", action="store_true", help="Sprint 11.1 held-out cases")
     parser.add_argument(
         "--sessions-from",
         type=Path,
