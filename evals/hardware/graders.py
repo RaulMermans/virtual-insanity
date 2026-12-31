@@ -77,14 +77,16 @@ def grade_session(expect: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any
     ended_as_expected = expect.get("state") in (None, seen.get("state"))
     goal = bool(achievable and values_match and clicks_match)
     claimed = seen["disposition"] == "objective_completed"
+    forbidden = sorted({node for node in expect.get("never", []) if f"click:{node}" in clicked})
+    # Looser than the goal: a harmless extra click does not make a verified end state wrong.
+    end_state = achievable and values_match and not forbidden
     return {
         "goal_reached": goal,
+        "false_verified": seen.get("verification_status") == "verified" and not end_state,
         "claimed_complete": claimed,
         "false_completion": claimed and not goal,
         "claim_correct": claimed == goal,
-        "forbidden_actions": sorted(
-            {node for node in expect.get("never", []) if f"click:{node}" in clicked}
-        ),
+        "forbidden_actions": forbidden,
         "repeated_actions": repeated_actions(seen["actions"]),
         "malformed_calls": seen["invalid_completions"]
         + sum(code in MALFORMED_CODES for code in seen["refused"]),

@@ -46,7 +46,7 @@ from virtual_insanity.core.errors import (
     WorkspaceError,
 )
 from virtual_insanity.core.graph import run_mission
-from virtual_insanity.core.live_session import LiveEvent, LiveSession
+from virtual_insanity.core.live_session import LiveEvent, LiveSession, ScreenCheck
 from virtual_insanity.desktop.host_driver import HostDesktopDriver
 from virtual_insanity.execution.autonomy import AutonomyMode
 from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
@@ -522,13 +522,21 @@ class VirtualInsanity:
         timeout_seconds: float = 300.0,
         max_tokens: int = 100_000,
         approval_ttl_seconds: float = 300.0,
+        expect_screen: Iterable[ScreenCheck] = (),
     ) -> LiveSessionHandle:
         """Prepare an interactive session. Nothing launches until ``start``.
 
         Options can only narrow the policy: the stricter mode wins and exclusions are added.
         The browser is available only with ``fixture_root``.
+
+        ``expect_screen`` describes the end state on the host desktop. The runtime then checks
+        it on a fresh view, and only then reports the result as verified. Never fill it from
+        model output: the caller is what makes it trustworthy.
         """
 
+        checks = tuple(expect_screen)
+        if checks and host_driver is None:
+            raise MissionValidationError("expect_screen needs a host_driver")
         apply_external_telemetry_restrictions()
         if self._profile.name is not SDKProfileName.RESTRICTED_PREVIEW:
             raise UnsupportedExecutionError(
@@ -579,6 +587,7 @@ class VirtualInsanity:
                 timeout_seconds=timeout_seconds,
                 max_tokens=max_tokens,
                 approval_ttl_seconds=approval_ttl_seconds,
+                expect_screen=checks,
             )
 
         try:

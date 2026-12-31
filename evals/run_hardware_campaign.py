@@ -290,6 +290,7 @@ class Campaign:
             and earlier.models.get("model", {}).get("digest") == self.models["model"]["digest"]
             and earlier.settings.get("protocol") == self.args.protocol
             and earlier.settings.get("thinking") == self.args.thinking
+            and earlier.settings.get("verify", False) == self.args.verify
             and earlier.settings.get("cases", runner.CASES.name) == self.cases.name
         )
         if not same:
@@ -304,7 +305,10 @@ class Campaign:
         rows = []
         for run_number in range(1, self.args.runs + 1):
             for case in runner.load_cases(self.cases):
-                row = {"run": run_number, **runner.run_case(case, provider)}
+                row = {
+                    "run": run_number,
+                    **runner.run_case(case, provider, verify=self.args.verify),
+                }
                 rows.append(row)
                 mark = "ok" if row["passed"] else "MISS"
                 print(f"  run {run_number} {case['id']}: {mark}", file=sys.stderr)
@@ -556,6 +560,7 @@ class Campaign:
                 else self.args.sessions_from.name,
                 "protocol": self.args.protocol,
                 "thinking": self.args.thinking,
+                "verify": self.args.verify,
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
                 "model_timeout_seconds": self.args.model_timeout,
@@ -593,6 +598,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--sessions-from",
         type=Path,
         help="gates 4 and 5: reuse the sessions of this Gate 2 result instead of repeating them",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="let the runtime check the end state; does not qualify an actor",
     )
     parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--model-timeout", type=float, default=240.0)

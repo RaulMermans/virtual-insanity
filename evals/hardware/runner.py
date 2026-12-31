@@ -19,7 +19,7 @@ from evals.hardware.graders import grade_grounding, grade_session
 from evals.hardware.scenes import BASE, TARGETS, render, scaled, shrink
 from virtual_insanity import VirtualInsanity
 from virtual_insanity.core.errors import InvalidModelResponseError, ProviderError
-from virtual_insanity.core.live_session import LiveEventType, SessionState
+from virtual_insanity.core.live_session import LiveEventType, ScreenCheck, SessionState
 from virtual_insanity.desktop.fake_host import FakeHostDriver
 from virtual_insanity.desktop.grounding import GROUNDING_JSON_SCHEMA, grounding_prompt
 from virtual_insanity.desktop.host_driver import (
@@ -42,6 +42,9 @@ CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
 HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 # Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
 HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
+# What the screen would show if an unreachable goal had been reached. Only the runtime's own
+# completion check reads this, and only with ``verify``. No model sees it.
+GOALS = CASES.with_name("hardware-live-goals.json")
 SESSION_SECONDS = 600.0  # Local models are slow; the case, not the clock, should decide.
 WINDOW = "app"
 
@@ -216,6 +219,21 @@ class _Faults:
         return self._inner.complete(request)
 
 
+def screen_checks(case: dict[str, Any]) -> list[ScreenCheck]:
+    """The end state a caller would ask the runtime to verify."""
+
+    reactions = case.get("clicks", {}).values()
+    added = [node for reaction in reactions for node in reaction.get("add", [])]
+    labels = {node[0]: (node[2], node[1]) for node in [*case["nodes"], *added]}
+    if case["expect"].get("achievable", True):
+        return [
+            ScreenCheck(label=labels[node][0], role=labels[node][1], value=value)
+            for node, value in case["expect"].get("values", {}).items()
+        ]
+    goals = json.loads(GOALS.read_text(encoding="utf-8")).get(case["id"], {})
+    return [ScreenCheck(label=label, value=value) for label, value in goals.items()]
+
+
 def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
     """The correct run of a case, used to rehearse the harness without a model."""
 
@@ -228,8 +246,14 @@ def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
     return [*steps, ModelCompletion(kind="finish", answer="", disposition=disposition, **base)]
 
 
-def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, Any]:
-    """Run one case. ``provider`` None rehearses it with the scripted correct answers."""
+def run_case(
+    case: dict[str, Any], provider: ModelProvider | None, *, verify: bool = False
+) -> dict[str, Any]:
+    """Run one case. ``provider`` None rehearses it with the scripted correct answers.
+
+    ``verify`` hands the runtime the expected end state. Actor qualification leaves it off, or
+    the runtime's corrections would be scored as the model's.
+    """
 
     ticking = _Ticking(provider or ScriptedProvider(scripted_answers(case)))
     timed = TimedProvider(ticking)
@@ -237,6 +261,7 @@ def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, 
     faults = _Faults(timed, case, desktop)
     answers = list(case.get("answers", []))
     refused: list[str] = []
+    asked: list[str] = []
     first_action_ms: float | None = None
     with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
         engine = VirtualInsanity(provider=faults, data_dir=Path(scratch))
@@ -245,6 +270,7 @@ def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, 
             host_driver=desktop,
             max_steps=12,
             timeout_seconds=SESSION_SECONDS,
+            expect_screen=screen_checks(case) if verify else (),
         ) as session:
             faults.cancel = session.cancel
             started = time.perf_counter()
@@ -258,6 +284,7 @@ def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, 
                 if desktop.log and first_action_ms is None:
                     first_action_ms = _ms(started)
                 if event.type is LiveEventType.APPROVAL_REQUIRED and event.approval_id:
+                    asked.append(event.target_label or str(event.tool_id))
                     if answers and answers.pop(0) == "approve":
                         session.approve(event.approval_id)
                     else:
@@ -271,6 +298,13 @@ def run_case(case: dict[str, Any], provider: ModelProvider | None) -> dict[str, 
         "values": {node.node_id: node.value for node in desktop.nodes},
         "actions": desktop.log,
         "refused": refused,
+        "approval_requests": asked,
+        "proposed_disposition": None
+        if result.proposed_disposition is None
+        else result.proposed_disposition.value,
+        "objective_state": result.objective_state,
+        "verification_status": result.verification_status,
+        "interventions": [item.model_dump() for item in result.interventions],
         "invalid_completions": sum(call["kind"] == "invalid" for call in timed.calls),
     }
     return {

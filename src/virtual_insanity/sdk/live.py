@@ -31,6 +31,7 @@ from virtual_insanity.core.live_session import (
     LiveEvent,
     LiveResult,
     LiveSession,
+    ScreenCheck,
     SessionState,
 )
 from virtual_insanity.desktop.fake_host import FakeHostDriver
@@ -376,6 +377,7 @@ def build_live_session(
     timeout_seconds: float,
     max_tokens: int,
     approval_ttl_seconds: float,
+    expect_screen: Iterable[ScreenCheck] = (),
 ) -> LiveSession:
     """Assemble a session. Nothing is launched until it runs."""
 
@@ -430,6 +432,7 @@ def build_live_session(
         approval_ttl_seconds=approval_ttl_seconds,
         session_id=workspace.mission_id,
         prepare=prepare,
+        expect_screen=expect_screen,
     )
 
 

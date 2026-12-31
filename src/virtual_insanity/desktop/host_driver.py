@@ -127,7 +127,10 @@ class HostDesktopDriver(Protocol):
         ...
 
     def perform_action(self, action: HostAction, permit: ActionPermit) -> None:
-        """Perform one authorized action. A permit proves mode and approval were checked."""
+        """Perform one authorized action. A permit proves mode and approval were checked.
+
+        TYPE focuses the field and replaces its content.
+        """
         ...
 
     def emit_overlay(self, overlay: Overlay) -> None: ...
@@ -216,7 +219,10 @@ _TOOLS: dict[str, tuple[type[_Input], str]] = {
         HostClickInput,
         "Click a node by node_id. Use x and y only when no node covers the target.",
     ),
-    "host_type": (HostTypeInput, "Type text into a text field by node_id."),
+    "host_type": (
+        HostTypeInput,
+        "Replace the content of a text field by node_id. It takes focus by itself; no click first.",
+    ),
     "host_key": (HostKeyInput, "Press one allowlisted key or tab shortcut."),
     "host_scroll": (HostScrollInput, "Scroll the active window up or down."),
     "host_focus_app": (HostFocusInput, "Bring an open application to the front."),

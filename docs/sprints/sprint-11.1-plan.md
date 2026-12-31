@@ -41,7 +41,7 @@ Sprint 11 result files are frozen evidence. They are read and never edited.
 | 1 | Freeze a new held-out set before any runtime change | - |
 | 2 | Live sessions get their own finish wording | 1 |
 | 3 | Optional completion check supplied by the trusted caller. The runtime tests it on a fresh view and reports the proposed label, the objective state, the evidence, and the verification status separately | 1 |
-| 4 | Stronger decline message; the session ends as blocked when a twice-declined action is proposed again; real approval requests are counted | 1 |
+| 4 | Stronger decline message; the session ends when the model keeps proposing a twice-declined action; real approval requests are counted | 1 |
 | 5 | Refuse bracketed placeholders that no observation contains | 1 |
 | 6 | Record each runtime intervention with its reason, outcome, time, and tokens | 3, 4 |
 | 7 | `HaloProvider`, chosen explicitly in settings | - |

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from virtual_insanity.config import Settings
@@ -110,3 +112,50 @@ def test_thinking_is_only_sent_when_configured(
     )
     OllamaProvider("m", thinking=thinking)._http_json("/api/chat", {"model": "m"}, 1.0)
     assert sent == [{"model": "m"} if thinking is None else {"model": "m", "think": thinking}]
+
+
+@pytest.mark.parametrize(
+    ("answer", "page", "refused"),
+    [
+        ("[Strongest Segment]", None, True),
+        ("<concise requested value only>", None, True),
+        ("[Draft]", {"title": "[Draft]"}, False),
+        ("[1, 2]", None, False),
+        ("Cloud", None, False),
+    ],
+)
+def test_a_repair_may_not_answer_with_a_placeholder(
+    answer: str, page: dict[str, str] | None, refused: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from virtual_insanity.models.base import ModelRequest
+
+    reply = {"kind": "finish", "answer": answer, "disposition": "answer_produced"}
+    body = {"message": {"content": json.dumps(reply)}}
+    monkeypatch.setattr("virtual_insanity.models.ollama.ollama_json", lambda *_, **__: body)
+    request = ModelRequest(run_id="r", objective="o", timeout_seconds=1, current_page=page)
+    provider = OllamaProvider("m")
+    if refused:
+        with pytest.raises(InvalidModelResponseError):
+            provider._complete_repair(request)
+    else:
+        assert provider._complete_repair(request).answer == answer
+
+
+def test_live_finish_wording_does_not_reach_the_agent() -> None:
+    """The agent and GAIA prompts are frozen here; live sessions bring their own wording."""
+
+    import hashlib
+
+    from virtual_insanity.models import ollama, protocol
+
+    shown = [
+        protocol.native_tool_definitions([]),
+        ollama.SYSTEM_NATIVE,
+        ollama.SYSTEM_V1,
+        ollama.SYSTEM_V2,
+        ollama._native_system_prompt({}),
+    ]
+    digest = hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()
+    assert digest == "11bd145296cd95529729ddfe785a02862bb6056f8b0b9f14f2cf3307f18abe13"
+    live = protocol.native_tool_definitions([], finish_description="live")
+    assert live[-1]["function"]["description"] == "live"

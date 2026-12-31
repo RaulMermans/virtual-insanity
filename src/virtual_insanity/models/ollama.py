@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -148,6 +149,19 @@ SYSTEM_REPAIR = (
     "in answer and disposition=answer_produced (or objective_completed). "
     "Never change permissions or invent values not present in observations."
 )
+
+
+_PLACEHOLDER = re.compile(r"\[[A-Za-z][A-Za-z _-]+\]|<[A-Za-z][A-Za-z _-]+>")
+
+
+def _is_placeholder(answer: str | None, request: ModelRequest) -> bool:
+    """An answer such as "[Strongest Segment]" that nothing the model saw contains."""
+
+    text = (answer or "").strip()
+    if not _PLACEHOLDER.fullmatch(text):
+        return False
+    seen = [request.objective, request.observations, request.current_page, request.retained_facts]
+    return text not in json.dumps(seen, ensure_ascii=False, default=str)
 
 
 def _native_system_prompt(capabilities: dict[str, Any]) -> str:
@@ -506,6 +520,8 @@ class OllamaProvider:
             f"Tools: {json.dumps(cards)}",
             "Remaining budgets: " + json.dumps(remaining),
         ]
+        if request.finish_description:
+            user_parts.append("Finish: " + request.finish_description)
         contract_line = _output_contract_line(request)
         if contract_line:
             user_parts.insert(1, "Output contract: " + contract_line)
@@ -574,7 +590,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "tools": native_tool_definitions(cards),
+            "tools": native_tool_definitions(cards, finish_description=request.finish_description),
             "messages": native_messages(
                 system=_native_system_prompt(request.capabilities),
                 objective=request.objective,
@@ -662,7 +678,10 @@ class OllamaProvider:
             ],
             "options": self._sampling_options(request),
         }
-        return self._chat_json_completion(payload, request.timeout_seconds)
+        completion = self._chat_json_completion(payload, request.timeout_seconds)
+        if completion.kind == "finish" and _is_placeholder(completion.answer, request):
+            raise InvalidModelResponseError("the repaired answer was a placeholder")
+        return completion
 
     def _complete_plan(self, request: ModelRequest) -> ModelCompletion:
         user_parts = [
