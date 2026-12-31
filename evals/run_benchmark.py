@@ -91,6 +91,7 @@ def main() -> int:
         choices=("json_v1", "json_v2", "ollama_tools"),
         help="Explicit action protocol. Never switched automatically.",
     )
+    parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--working-state", action="store_true")
     parser.add_argument(
         "--execution-strategy",
@@ -181,6 +182,7 @@ def main() -> int:
             "timeout_seconds": args.timeout_seconds,
         },
         "working_state": bool(args.working_state),
+        "thinking": args.thinking,
         "execution_strategy": args.execution_strategy,
         "conversation_continuity": bool(args.conversation_continuity),
         "progress_recovery": bool(args.progress_recovery),
@@ -205,6 +207,7 @@ def main() -> int:
             action_protocol=args.protocol,
             temperature=0.0,
             seed=args.seed,
+            thinking=None if args.thinking is None else args.thinking == "on",
         )
         identity = provider.describe()
         model_row: dict[str, object] = {

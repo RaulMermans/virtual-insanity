@@ -80,8 +80,7 @@ LIVE_FINISH = (
     "execution_blocked: an action failed, had no effect, or was declined. "
     "capability_unavailable: the needed control or ability does not exist here. "
     "insufficient_evidence: the page does not show whether it worked. "
-    "In answer, say briefly what was done and what was not. "
-    "Always end by calling this function: a finish written as text is lost."
+    "In answer, say briefly what was done and what was not."
 )
 DECLINED = (
     "the operator declined this action. Do not propose it again, or another way to the same "

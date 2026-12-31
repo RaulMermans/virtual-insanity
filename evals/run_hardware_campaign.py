@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from evals.hardware import manifest, probes, runner
+from evals.hardware.lessons import WithLessons, select
 from evals.hardware.scenes import SCALES
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
 from virtual_insanity.config import Settings
@@ -218,13 +219,19 @@ class Campaign:
         self.base_url = self.settings.model_base_url or DEFAULT_OLLAMA_URL
         if not is_local_base_url(self.base_url):
             raise SystemExit("the campaign only talks to a model server on this machine")
+        self.lessons = select(args.model or "") if args.lessons else []
+        if args.lessons and not self.lessons:
+            raise SystemExit("no lesson applies to this model and version")
         self.models: dict[str, Any] = {}
         self.memory: dict[str, Any] = {}
 
     def provider(self) -> ModelProvider | None:
         """The model under test, or None to rehearse."""
 
-        return None if self.rehearsal else provider_from_settings(self.settings)
+        if self.rehearsal:
+            return None
+        provider = provider_from_settings(self.settings)
+        return WithLessons(provider, self.lessons) if self.lessons else provider
 
     def missing_model(self, role: str, tag: str | None) -> Check | None:
         """A model must already be installed. This never pulls one."""
@@ -291,6 +298,7 @@ class Campaign:
             and earlier.settings.get("protocol") == self.args.protocol
             and earlier.settings.get("thinking") == self.args.thinking
             and earlier.settings.get("verify", False) == self.args.verify
+            and earlier.settings.get("lessons", []) == [item["id"] for item in self.lessons]
             and earlier.settings.get("cases", runner.CASES.name) == self.cases.name
         )
         if not same:
@@ -561,6 +569,7 @@ class Campaign:
                 "protocol": self.args.protocol,
                 "thinking": self.args.thinking,
                 "verify": self.args.verify,
+                "lessons": [lesson["id"] for lesson in self.lessons],
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
                 "model_timeout_seconds": self.args.model_timeout,
@@ -603,6 +612,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--verify",
         action="store_true",
         help="let the runtime check the end state; does not qualify an actor",
+    )
+    parser.add_argument(
+        "--lessons",
+        action="store_true",
+        help="memory-on arm: show the reviewed guidance; does not qualify an actor",
     )
     parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--model-timeout", type=float, default=240.0)

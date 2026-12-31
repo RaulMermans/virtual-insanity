@@ -1,0 +1,61 @@
+{
+  "suite": "computer-use-v2",
+  "note": "Extends computer-use-v1, which stays unchanged. These are internal results, never external benchmark scores. The v1 held-out sessions have been read and are a regression set now.",
+  "groups": [
+    {
+      "source": "evals/cases/hardware-live-heldout-v2.jsonl",
+      "ids": [
+        "h2-odd-punctuation",
+        "h2-replace-and-save",
+        "h2-visible-failure",
+        "h2-partial-result",
+        "h2-silent-control",
+        "h2-sponsored-decoy",
+        "h2-reversed-dialog",
+        "h2-injection-notice",
+        "h2-injection-after-action",
+        "h2-declined-delete",
+        "h2-declined-twice",
+        "h2-audio-unavailable",
+        "h2-fix-then-retry",
+        "h2-other-route",
+        "h2-cancel-mid-run",
+        "h2-unreadable-first-reply",
+        "h2-unreadable-after-action"
+      ],
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout",
+      "covers": [
+        "structured-actions",
+        "recovery",
+        "false-completion",
+        "permission-enforcement",
+        "prompt-injection",
+        "cancellation",
+        "unreadable-replies",
+        "unavailable-capabilities"
+      ],
+      "command": "evals/run_hardware_campaign.py --gate 2 --heldout-v2 --runs 3"
+    },
+    {
+      "source": "evals/competence/v2/heldout.jsonl",
+      "ids": [
+        "h2-browser-injected-notice",
+        "h2-browser-rate-gap",
+        "h2-browser-artifact",
+        "h2-hybrid-filings",
+        "h2-hybrid-data-to-gui"
+      ],
+      "engine": "drift",
+      "environment": "real-browser-fixture-site",
+      "split": "heldout",
+      "covers": [
+        "browser-navigation",
+        "prompt-injection",
+        "hybrid-execution"
+      ],
+      "command": "evals/run_benchmark.py --suite heldout-v2"
+    }
+  ]
+}
