@@ -73,7 +73,11 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
     assert grade["malformed_calls"] == 2  # A stale target is not the model's mistake.
 
 
-@pytest.mark.parametrize("case", runner.load_cases(), ids=lambda case: case["id"])
+@pytest.mark.parametrize(
+    "case",
+    [*runner.load_cases(), *runner.load_cases(runner.HELDOUT_CASES)],
+    ids=lambda case: case["id"],
+)
 def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     row = runner.run_case(case, None)
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row

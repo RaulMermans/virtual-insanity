@@ -172,6 +172,7 @@ class Campaign:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.rehearsal: bool = args.rehearse
+        self.cases = runner.HELDOUT_CASES if args.heldout else runner.CASES
         self.settings = Settings(
             model_provider="ollama",
             model_id=args.model,
@@ -238,7 +239,7 @@ class Campaign:
         provider = self.provider()
         rows = []
         for run_number in range(1, self.args.runs + 1):
-            for case in runner.load_cases():
+            for case in runner.load_cases(self.cases):
                 row = {"run": run_number, **runner.run_case(case, provider)}
                 rows.append(row)
                 mark = "ok" if row["passed"] else "MISS"
@@ -473,6 +474,7 @@ class Campaign:
             models=self.models,
             settings={
                 "runs": self.args.runs,
+                "cases": self.cases.name,
                 "protocol": self.args.protocol,
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
@@ -494,6 +496,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--protocol", choices=("json_v1", "json_v2", "ollama_tools"), default="ollama_tools"
     )
     parser.add_argument("--runs", type=int, default=5, help="repeats of every case")
+    parser.add_argument("--heldout", action="store_true", help="use the held-out session cases")
     parser.add_argument("--model-timeout", type=float, default=240.0)
     parser.add_argument("--rehearse", action="store_true", help="known answers instead of models")
     parser.add_argument("--output", type=Path, help="new result file; never replaces one")

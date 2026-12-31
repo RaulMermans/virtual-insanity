@@ -38,12 +38,14 @@ from virtual_insanity.models.ollama import ollama_json
 from virtual_insanity.models.scripted import ScriptedProvider
 
 CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
+# Written before any model ran. Report these scores; never tune a prompt against them.
+HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 SESSION_SECONDS = 600.0  # Local models are slow; the case, not the clock, should decide.
 WINDOW = "app"
 
 
-def load_cases() -> list[dict[str, Any]]:
-    lines = CASES.read_text(encoding="utf-8").splitlines()
+def load_cases(path: Path = CASES) -> list[dict[str, Any]]:
+    lines = path.read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
 
 
