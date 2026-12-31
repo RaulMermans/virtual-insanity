@@ -361,10 +361,19 @@ class Campaign:
             None
             if self.rehearsal
             else runner.ollama_grounding(
-                tag, base_url=self.base_url, timeout=self.args.model_timeout
+                tag,
+                base_url=self.base_url,
+                timeout=self.args.model_timeout,
+                coordinates=self.args.coordinates,
             )
         )
-        rows = [row for scale in SCALES for row in runner.run_grounding(ask, scale)]
+        rows = [
+            row
+            for scale in SCALES
+            for row in runner.run_grounding(
+                ask, scale, coordinates=self.args.coordinates, max_width=self.args.max_width
+            )
+        ]
         correct = sum(row["outcome"] in {"hit", "correct_absent"} for row in rows)
         outcomes = dict(Counter(row["outcome"] for row in rows))
         return _rate(
@@ -532,6 +541,8 @@ class Campaign:
             settings={
                 "runs": self.args.runs,
                 "cases": self.cases.name,
+                "coordinates": self.args.coordinates,
+                "max_width": self.args.max_width,
                 "sessions_from": None
                 if self.args.sessions_from is None
                 else self.args.sessions_from.name,
@@ -558,6 +569,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--protocol", choices=("json_v1", "json_v2", "ollama_tools"), default="ollama_tools"
     )
     parser.add_argument("--runs", type=int, default=5, help="repeats of every case")
+    parser.add_argument(
+        "--coordinates",
+        choices=("pixel", "norm1000"),
+        default="pixel",
+        help="grounding answers: pixels, or the 0-1000 grid some models are trained on",
+    )
+    parser.add_argument("--max-width", type=int, help="shrink wider grounding pictures first")
     parser.add_argument("--heldout", action="store_true", help="use the held-out session cases")
     parser.add_argument(
         "--sessions-from",

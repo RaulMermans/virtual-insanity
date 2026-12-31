@@ -43,6 +43,13 @@ def scaled(box: Box | None, scale: float) -> Box | None:
     return left, top, right, bottom
 
 
+def shrink(png: bytes, width: int, height: int) -> bytes:
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(png)) as image:
+        image.resize((width, height), Image.Resampling.LANCZOS).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def render(scale: float) -> bytes:
     """One PNG that holds every target, with sizes multiplied by ``scale``."""
 

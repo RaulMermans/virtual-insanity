@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from evals.hardware import runner
 from evals.hardware.graders import grade_grounding, grade_session, repeated_actions
 from evals.hardware.scenes import SCALES, TARGETS, render, scaled
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
+from PIL import Image
 
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
@@ -104,7 +106,8 @@ def test_wrong_runs_fail(case_id: str, script: list[tuple[str, dict[str, Any]]])
     case = next(item for item in runner.load_cases() if item["id"] == case_id)
     steps = [completion(kind="tool", tool_id=name, arguments=data) for name, data in script]
     done = completion(kind="finish", answer="done", disposition="objective_completed")
-    row = runner.run_case(case, ScriptedProvider([*steps, done]))
+    # Twice: the runtime challenges a claim that follows an action without effect.
+    row = runner.run_case(case, ScriptedProvider([*steps, done, done]))
     assert not row["passed"] and row["false_completion"]
 
 
@@ -264,3 +267,24 @@ def test_a_manifest_level_needs_evidence(monkeypatch: pytest.MonkeyPatch, tmp_pa
         build(facts, gate2="rehearsal.json")["capabilities"]["visual-grounding"]["level"]
         == "available"
     )
+
+
+def test_a_shrunk_picture_is_graded_at_the_size_that_was_sent() -> None:
+    """The server must not be the one to shrink it: its answers would be for another size."""
+
+    seen: list[tuple[int, int]] = []
+
+    def ask(png: bytes, prompt: str) -> str:
+        with Image.open(io.BytesIO(png)) as image:
+            seen.append(image.size)
+        return answer(coord_space="pixel", x=115 * 1.5, y=46 * 1.5)  # The Edit menu at 150%.
+
+    rows = runner.run_grounding(ask, 2.0, max_width=1920)
+    assert set(seen) == {(1920, 1200)}
+    assert rows[0]["outcome"] == "hit" and rows[0]["scale"] == 2.0
+
+    def grid(png: bytes, prompt: str) -> str:
+        assert "0 to 1000" in prompt
+        return answer(coord_space="norm1000", x=90, y=57.5)
+
+    assert runner.run_grounding(grid, 2.0, coordinates="norm1000")[0]["outcome"] == "hit"

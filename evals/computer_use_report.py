@@ -59,7 +59,8 @@ def session_failure(row: dict[str, Any]) -> str | None:
 def center_error(row: dict[str, Any]) -> float | None:
     """Distance from the target's center, as a share of the screen diagonal."""
 
-    box = scaled(BOXES.get(row["id"]), row["scale"])
+    scale = row.get("sent_scale", row["scale"])
+    box = scaled(BOXES.get(row["id"]), scale)
     try:
         answer = json.loads(row.get("answer") or "")
         x, y = float(answer["x"]), float(answer["y"])
@@ -67,7 +68,7 @@ def center_error(row: dict[str, Any]) -> float | None:
         return None
     if box is None or not answer.get("found"):
         return None
-    width, height = BASE[0] * row["scale"], BASE[1] * row["scale"]
+    width, height = BASE[0] * scale, BASE[1] * scale
     unit = {"norm1000": 1000.0, "norm1": 1.0}.get(answer.get("coord_space"))
     if unit is not None:
         x, y = x / unit * width, y / unit * height
@@ -113,7 +114,8 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             split="dev",
             provider="ollama",
             model=data["models"]["vision-model"]["tag"],
-            variant=settings.get("coordinates", "pixel"),
+            variant=settings.get("coordinates", "pixel")
+            + (f"-max{settings['max_width']}" if settings.get("max_width") else ""),
             commit=commit,
             id=f"{item['id']}@{item['scale']}",
             run=1,

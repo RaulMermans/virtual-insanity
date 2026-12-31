@@ -464,3 +464,19 @@ def test_the_clipboard_is_out_of_reach(key: str) -> None:
     assert "clipboard" not in repr(HostActuator(fake, POLICY).tools()).lower()
     session.run("Copy the note")
     assert errors(session) == ["invalid_tool_arguments"] and not fake.actions
+
+
+def test_a_success_claim_after_an_action_without_effect_is_challenged_once() -> None:
+    dead = tool("host_click", node_id="body")  # Clicking the text field changes nothing.
+    session, provider = start(desktop(), [dead, DONE, DONE])
+    assert session.run("go").state is SessionState.COMPLETED  # A repeat claim ends it.
+    assert len(provider.requests) == 3
+    assert provider.requests[2].last_error_class == "no_observed_effect"
+
+    session, provider = start(desktop(), [tool("host_click", node_id="bold"), DONE])
+    session.run("go")
+    assert len(provider.requests) == 2  # A visible change needs no second look.
+
+    session, provider = start(desktop(), [tool("host_click", node_id="send"), DONE])
+    session.run("go")
+    assert len(provider.requests) == 2  # Never nudge a model to send twice.

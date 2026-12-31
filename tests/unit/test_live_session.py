@@ -344,6 +344,29 @@ def test_decline_skips_only_that_action_and_tells_the_model() -> None:
     assert provider.requests[1].last_error_class == "approval_declined"
 
 
+def test_the_operator_is_not_asked_forever() -> None:
+    session, panel, provider = make([*[press("Send")] * 4, finish()])
+    held = session.run("send it")
+    for _ in range(2):
+        assert held.state is SessionState.AWAITING_APPROVAL and held.approval_id
+        held = session.resolve_approval(held.approval_id, DECLINE)
+    assert held.state is SessionState.COMPLETED and panel.pressed == []
+    assert provider.requests[4].last_error_class == "approval_declined"
+
+
+def test_new_guidance_lets_a_declined_action_be_asked_again() -> None:
+    session, panel, _ = make([*[press("Send")] * 3, finish()])
+    held = session.run("send it")
+    assert held.approval_id
+    held = session.resolve_approval(held.approval_id, DECLINE)
+    assert held.approval_id
+    session.steer("I changed my mind, send it")
+    held = session.resolve_approval(held.approval_id, DECLINE)
+    assert held.state is SessionState.AWAITING_APPROVAL and held.approval_id
+    session.resolve_approval(held.approval_id, ACCEPT)
+    assert panel.pressed == ["Send"]
+
+
 def test_cancel_decision_ends_the_session() -> None:
     session, panel, provider = make([press("Send"), press("Bold")])
     held = session.run("send it")
