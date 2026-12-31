@@ -4,6 +4,10 @@
 - **FlashCUA:** [Pranjal2041/FlashCUA](https://github.com/Pranjal2041/FlashCUA) at [`963db43`](https://github.com/Pranjal2041/FlashCUA/tree/963db43d376a270ca5e14d1bdd87da684d288d15) (2026-12-24), Apache-2.0, from Carnegie Mellon University.
 - **Skydive:** proprietary. Only [public statements](https://openai.com/index/meet-skydive/) and the [system card addendum](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) are used, read through search excerpts.
 
+## Update, 2026-12-31
+
+At `ab2b1b1c75` FlashCUA documents a local Linux mode without vLLM. It uses a forked inference server and was tested on one RTX 5090, so it still needs CUDA and does not run on the EVO X3. Its Linux client is X11 only. The verdict is unchanged.
+
 ## Verdict
 
 **Adopt the techniques that work on any server. Do not adopt the stack.** FlashCUA depends on a patched vLLM, custom CUDA kernels, and one NVIDIA B300 or B200. None of its times can be applied to the EVO X3, and none are used as targets here.
