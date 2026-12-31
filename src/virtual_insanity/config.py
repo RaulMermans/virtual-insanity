@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     action_protocol: Literal["json_v1", "json_v2", "ollama_tools"] = "json_v2"
     model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     model_seed: int | None = Field(default=None, ge=0)
+    model_thinking: bool | None = None
     experimental_working_state: bool = False
     execution_strategy: Literal["react", "plan_execute"] = "react"
     experimental_conversation_continuity: bool = False

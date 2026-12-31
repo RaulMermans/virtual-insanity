@@ -95,3 +95,18 @@ def test_thinking_models_get_output_headroom() -> None:
         capabilities=("thinking",),
     )
     assert provider._sampling_options(request)["num_predict"] == 1024 + THINKING_TOKEN_ALLOWANCE
+    provider.thinking = False
+    assert provider._sampling_options(request)["num_predict"] == 1024
+
+
+@pytest.mark.parametrize("thinking", [None, True, False])
+def test_thinking_is_only_sent_when_configured(
+    thinking: bool | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "virtual_insanity.models.ollama.ollama_json",
+        lambda path, payload, **_: sent.append(payload) or {},
+    )
+    OllamaProvider("m", thinking=thinking)._http_json("/api/chat", {"model": "m"}, 1.0)
+    assert sent == [{"model": "m"} if thinking is None else {"model": "m", "think": thinking}]

@@ -332,6 +332,7 @@ class OllamaProvider:
         action_protocol: str | ActionProtocol = ActionProtocol.JSON_V2,
         temperature: float = 0.0,
         seed: int | None = None,
+        thinking: bool | None = None,
     ) -> None:
         if not is_local_base_url(base_url):
             raise ProviderError("ollama provider only accepts a local base URL")
@@ -341,12 +342,15 @@ class OllamaProvider:
         self.action_protocol = parse_protocol(action_protocol)
         self.temperature = temperature
         self.seed = seed
+        self.thinking = thinking  # None leaves the choice to the model server.
         self._descriptor: ModelProviderDescriptor | None = None
         self._descriptor_at = 0.0
 
     def _http_json(
         self, path: str, payload: dict[str, Any] | None, timeout: float
     ) -> dict[str, Any]:
+        if path == "/api/chat" and payload is not None and self.thinking is not None:
+            payload = {**payload, "think": self.thinking}
         return ollama_json(path, payload, base_url=self.base_url, timeout=timeout)
 
     def _listed_models(self, timeout: float) -> dict[str, str | None]:
@@ -416,7 +420,11 @@ class OllamaProvider:
             options["seed"] = self.seed
         if request.max_output_tokens is not None:
             # Ollama counts thinking against num_predict; without headroom the action is cut off.
-            thinking = self._descriptor is not None and "thinking" in self._descriptor.capabilities
+            thinking = (
+                self.thinking is not False
+                and self._descriptor is not None
+                and "thinking" in self._descriptor.capabilities
+            )
             extra = THINKING_TOKEN_ALLOWANCE if thinking else 0
             options["num_predict"] = request.max_output_tokens + extra
         return options

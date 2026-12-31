@@ -213,6 +213,7 @@ class Campaign:
             model_id=args.model,
             action_protocol=args.protocol,
             provider_timeout_seconds=args.model_timeout,
+            model_thinking=None if args.thinking is None else args.thinking == "on",
         )
         self.base_url = self.settings.model_base_url or DEFAULT_OLLAMA_URL
         if not is_local_base_url(self.base_url):
@@ -288,6 +289,7 @@ class Campaign:
             and not earlier.rehearsal
             and earlier.models.get("model", {}).get("digest") == self.models["model"]["digest"]
             and earlier.settings.get("protocol") == self.args.protocol
+            and earlier.settings.get("thinking") == self.args.thinking
             and earlier.settings.get("cases", runner.CASES.name) == self.cases.name
         )
         if not same:
@@ -553,6 +555,7 @@ class Campaign:
                 if self.args.sessions_from is None
                 else self.args.sessions_from.name,
                 "protocol": self.args.protocol,
+                "thinking": self.args.thinking,
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
                 "model_timeout_seconds": self.args.model_timeout,
@@ -591,6 +594,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         help="gates 4 and 5: reuse the sessions of this Gate 2 result instead of repeating them",
     )
+    parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--model-timeout", type=float, default=240.0)
     parser.add_argument("--rehearse", action="store_true", help="known answers instead of models")
     parser.add_argument("--output", type=Path, help="new result file; never replaces one")
