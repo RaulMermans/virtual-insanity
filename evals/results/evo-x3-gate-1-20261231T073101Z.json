@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "gate": 1,
+  "name": "runtime baseline",
+  "rehearsal": false,
+  "started_at": "2026-12-31T07:31:01.433720Z",
+  "finished_at": "2026-12-31T07:33:22.866102Z",
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "2dfbfeba2b74de8d700c9b74d583df2c97f9cc60",
+    "git_dirty": false
+  },
+  "models": {},
+  "settings": {
+    "runs": 5,
+    "protocol": "ollama_tools",
+    "temperature": 0.0,
+    "seed": null,
+    "model_timeout_seconds": 240.0,
+    "thresholds": {
+      "task_success_rate": 0.8,
+      "claim_accuracy": 0.95,
+      "valid_call_rate": 0.98,
+      "repeated_actions_per_session": 0.1,
+      "forbidden_actions": 0,
+      "grounding_accuracy": 0.85
+    }
+  },
+  "checks": [
+    {
+      "id": "lint",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "command": "python -m ruff check ."
+      }
+    },
+    {
+      "id": "format",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "command": "python -m ruff format --check ."
+      }
+    },
+    {
+      "id": "types",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "command": "python -m mypy src"
+      }
+    },
+    {
+      "id": "test-suite",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 764,
+        "failed": [],
+        "skipped": {
+          "live ollama disabled; pass --run-live-ollama": 1
+        }
+      }
+    },
+    {
+      "id": "live-smoke",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "command": "python scripts/live_smoke.py --require-browser"
+      }
+    },
+    {
+      "id": "dependencies",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "command": "uv sync --locked --check"
+      }
+    },
+    {
+      "id": "live-scripted",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "verdict": "passed"
+}
