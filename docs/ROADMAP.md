@@ -124,6 +124,11 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 10.
 **Status:** Offline work complete (`SPRINT_10_1_EXECUTION_ARCHITECTURE_READY_HARDWARE_PENDING`). See `docs/sprints/sprint-10.1-implementation-report.md`, ADR 0017, and `docs/runbooks/evo-x3-qualification.md`.
 
+## Sprint 11 — EVO X3 qualification
+
+**Objective:** Replace offline assumptions with measurements on the target.
+**Status:** Partial (`SPRINT_11_PARTIALLY_QUALIFIED`). The condition below, one actor that passes Gate 2, is not met. Proposal: build the Sprint 12 driver on the isolated display with scripted tests, and let no model drive it until an actor passes. See `docs/sprints/sprint-11-implementation-report.md`.
+
 # From here
 
 Eight steps, in order. Each needs the previous one's evidence, and each ends with a number or a yes or no. A step may stop the plan.

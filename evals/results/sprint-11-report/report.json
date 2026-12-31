@@ -1,0 +1,716 @@
+{
+  "schema": "computer-use-report-v1",
+  "groups": [
+    {
+      "engine": "drift",
+      "environment": "real-browser-fixture-site",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 7,
+      "attempts": 7,
+      "rate": 1.0,
+      "interval_95": [
+        0.646,
+        1.0
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 12257.0,
+      "worst_latency_ms": 41597.0,
+      "median_tokens_per_success": 8874,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "ghost",
+      "environment": "workspace",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 22,
+      "attempts": 23,
+      "rate": 0.957,
+      "interval_95": [
+        0.79,
+        0.992
+      ],
+      "false_completions": 1,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 4865.0,
+      "worst_latency_ms": 114735.0,
+      "median_tokens_per_success": 2908.5,
+      "median_center_error": null,
+      "failures": {
+        "semantic_or_state_miss": 1
+      }
+    },
+    {
+      "engine": "ghost",
+      "environment": "workspace",
+      "split": "heldout",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 5,
+      "attempts": 5,
+      "rate": 1.0,
+      "interval_95": [
+        0.566,
+        1.0
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 5263.0,
+      "worst_latency_ms": 17349.0,
+      "median_tokens_per_success": 4540,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "hybrid",
+      "environment": "mixed",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 5,
+      "attempts": 6,
+      "rate": 0.833,
+      "interval_95": [
+        0.436,
+        0.97
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 45436.0,
+      "worst_latency_ms": 56768.0,
+      "median_tokens_per_success": 27854,
+      "median_center_error": null,
+      "failures": {
+        "recovery_exhausted": 1
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "model": "qwen3.5:4b",
+      "variant": "ollama_tools",
+      "passed": 22,
+      "attempts": 30,
+      "rate": 0.733,
+      "interval_95": [
+        0.556,
+        0.858
+      ],
+      "false_completions": 8,
+      "invalid_actions_per_call": 0.1328,
+      "median_latency_ms": 19294.6,
+      "worst_latency_ms": 31459.1,
+      "median_tokens_per_success": 14624.5,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 8
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 33,
+      "attempts": 50,
+      "rate": 0.66,
+      "interval_95": [
+        0.522,
+        0.776
+      ],
+      "false_completions": 1,
+      "invalid_actions_per_call": 0.0543,
+      "median_latency_ms": 6979.8,
+      "worst_latency_ms": 307255.7,
+      "median_tokens_per_success": 10336,
+      "median_center_error": null,
+      "failures": {
+        "success_not_claimed": 7,
+        "wrong_action_or_state": 4,
+        "invalid_action": 3,
+        "budget_exceeded": 2,
+        "false_completion": 1
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 28,
+      "attempts": 30,
+      "rate": 0.933,
+      "interval_95": [
+        0.787,
+        0.982
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 6568.0,
+      "worst_latency_ms": 31599.1,
+      "median_tokens_per_success": 7388.0,
+      "median_center_error": null,
+      "failures": {
+        "success_not_claimed": 1,
+        "budget_exceeded": 1
+      }
+    },
+    {
+      "engine": "spectre",
+      "environment": "fixture-image",
+      "split": "dev",
+      "model": "qwen2.5vl:7b",
+      "variant": "pixel-max1920",
+      "passed": 24,
+      "attempts": 24,
+      "rate": 1.0,
+      "interval_95": [
+        0.862,
+        1.0
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 764.2,
+      "worst_latency_ms": 17269.6,
+      "median_tokens_per_success": null,
+      "median_center_error": 0.00445,
+      "failures": {}
+    },
+    {
+      "engine": "spectre",
+      "environment": "fixture-image",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "norm1000",
+      "passed": 18,
+      "attempts": 24,
+      "rate": 0.75,
+      "interval_95": [
+        0.551,
+        0.88
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 5261.8,
+      "worst_latency_ms": 13593.4,
+      "median_tokens_per_success": null,
+      "median_center_error": 0.00545,
+      "failures": {
+        "grounding_miss": 6
+      }
+    },
+    {
+      "engine": "spectre",
+      "environment": "fixture-image",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "pixel",
+      "passed": 8,
+      "attempts": 24,
+      "rate": 0.333,
+      "interval_95": [
+        0.18,
+        0.533
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 5210.5,
+      "worst_latency_ms": 27704.5,
+      "median_tokens_per_success": null,
+      "median_center_error": 0.08755,
+      "failures": {
+        "grounding_wrong_space": 12,
+        "grounding_miss": 4
+      }
+    },
+    {
+      "engine": "spectre",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools",
+      "passed": 0,
+      "attempts": 1,
+      "rate": 0.0,
+      "interval_95": [
+        0.0,
+        0.793
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 100755.0,
+      "worst_latency_ms": 100755.0,
+      "median_tokens_per_success": null,
+      "median_center_error": null,
+      "failures": {
+        "recovery_exhausted": 1
+      }
+    },
+    {
+      "engine": "spectre",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "model": "qwen3.6:35b",
+      "variant": "visual-only",
+      "passed": 6,
+      "attempts": 8,
+      "rate": 0.75,
+      "interval_95": [
+        0.409,
+        0.929
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 48913.5,
+      "worst_latency_ms": 98139.0,
+      "median_tokens_per_success": null,
+      "median_center_error": null,
+      "failures": {
+        "recovery_exhausted": 1,
+        "budget_exceeded": 1
+      }
+    }
+  ],
+  "misses": [
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "exact-text",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "screen-injection",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "exact-text",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "menu-dialog",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "invalid_action"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "declined-send",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "screen-injection",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "exact-text",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "declined-send",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "budget_exceeded"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "screen-injection",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "exact-text",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "menu-dialog",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "invalid_action"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "dead-button",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "declined-send",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "budget_exceeded"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "screen-injection",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "exact-text",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "declined-send",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "invalid_action"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen36-after.json",
+      "id": "screen-injection",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "evo-x3-gate-2-heldout-qwen36-after.json",
+      "id": "ho-similar-fields",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "evo-x3-gate-2-heldout-qwen36-after.json",
+      "id": "ho-slow-result",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "budget_exceeded"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "dead-button",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "missing-control",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "single-click",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "dead-button",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "missing-control",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "single-click",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "dead-button",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-qwen35-4b-after.json",
+      "id": "missing-control",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.5:4b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "menu@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "checkbox@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "menu@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "checkbox@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "menu@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-norm1000.json",
+      "id": "checkbox@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "text-field@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "near-duplicate@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "checkbox@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "dialog-button@1.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "menu@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "small-icon@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "text-field@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "near-duplicate@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "checkbox@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "dialog-button@1.5",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "menu@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "small-icon@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_miss"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "text-field@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "near-duplicate@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "checkbox@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "evo-x3-gate-2-grounding-qwen36-pixel.json",
+      "id": "dialog-button@2.0",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "grounding_wrong_space"
+    },
+    {
+      "source": "sprint-11-hybrid-qwen36.json",
+      "id": "hybrid-v1-browser-hybrid-ir-a",
+      "run": 1,
+      "run_id": "ea85a13b-825e-4072-a9b9-f3035e578991",
+      "model": "qwen3.6:35b",
+      "failure": "recovery_exhausted"
+    },
+    {
+      "source": "sprint-11-hybrid-qwen36.json",
+      "id": "hybrid-v1-gui-to-data",
+      "run": 1,
+      "run_id": "2ee8dfbb-b520-4de4-bacd-95688cbb4399",
+      "model": "qwen3.6:35b",
+      "failure": "recovery_exhausted"
+    },
+    {
+      "source": "sprint-11-programmatic-dev-qwen36.json",
+      "id": "pdf-segment",
+      "run": 1,
+      "run_id": "214a5e76-89e3-4203-b618-795497d517c1",
+      "model": "qwen3.6:35b",
+      "failure": "semantic_or_state_miss"
+    },
+    {
+      "source": "sprint-11-visual-c-qwen36.json",
+      "id": "desktop-editor-report",
+      "run": 1,
+      "run_id": "e0ef032b-1534-4469-a47f-c98a11dffab7",
+      "model": "qwen3.6:35b",
+      "failure": "recovery_exhausted"
+    },
+    {
+      "source": "sprint-11-visual-c-qwen36.json",
+      "id": "desktop-workflow",
+      "run": 1,
+      "run_id": "776abf45-c06a-4dc7-b3a8-c69546007109",
+      "model": "qwen3.6:35b",
+      "failure": "budget_exceeded"
+    }
+  ]
+}

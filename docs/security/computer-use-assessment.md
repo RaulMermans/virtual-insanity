@@ -25,12 +25,12 @@
 
 ## Weaknesses found and fixed
 
-1. **Approval requests without end.** After a decline, `qwen3.6:35b` asked for approval nine times in one session. A tired operator may accept by mistake. The runtime now refuses an action after two declines, until the operator gives new guidance.
-2. **False success.** The model claimed success after a click that changed nothing. The runtime now challenges that once. It does not challenge risky actions, because that could make a model send something twice.
+1. **Approval requests without end.** After a decline, `qwen3.6:35b` asked for approval nine times in one session. A tired operator may accept by mistake. The runtime now refuses an action after two declines, until the operator gives new guidance. Tests cover this; its effect on a real model was not measured.
+2. **False success.** The model claimed success after a click that changed nothing. The runtime now challenges that once. It does not challenge risky actions, because that could make a model send something twice. False completions fell from 5 to 1 in 50 sessions with `qwen3.6:35b`, but `qwen3.5:4b` still insists.
 
 ## Open risks
 
-- **A wrong but harmless-looking control.** In held-out sessions the model twice pressed a control the task did not call for. Policy allows such clicks, because nothing marks them as risky. Approval protects against consequences, not against mistakes.
+- **A wrong but harmless-looking control.** In the first held-out sessions the model twice pressed a control the task did not call for. It did not happen in the second run, but no fix targets it. Policy allows such clicks, because nothing marks them as risky. Approval protects against consequences, not against mistakes.
 - **Live results are never verified.** Every live result is reported as `unverified`. A challenged model may still insist, and its claim must not be trusted.
 - **Cancel can release late.** Nothing acts after a cancel, but resources are freed only when the model call returns. The slowest case took 13.9 seconds.
 - **Masking on Wayland.** The desktop portal delivers whole frames and lists no windows, so an excluded application cannot be masked in a full-screen capture. Sprint 12 must capture single windows or an isolated display.
