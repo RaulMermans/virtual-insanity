@@ -78,7 +78,8 @@ LIVE_FINISH = (
     "a filled field, and the page shows it, whether you caused it or it was already so. "
     "answer_produced: the objective only asked a question and answer holds the reply. "
     "execution_blocked: an action failed, had no effect, or was declined. "
-    "capability_unavailable: the needed control or ability does not exist here. "
+    "capability_unavailable: the needed control or ability does not exist here, even if the "
+    "objective says to stop in that case. "
     "insufficient_evidence: the page does not show whether it worked. "
     "In answer, say briefly what was done and what was not."
 )
