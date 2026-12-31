@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     model_provider: str | None = None
     model_id: str | None = None
     model_base_url: str | None = None
+    halo_token_file: Path | None = None
     policy_path: Path | None = None
     provider_timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     allow_cloud_inference: bool = False
@@ -79,6 +80,7 @@ class Settings(BaseSettings):
         "model_provider",
         "model_id",
         "model_base_url",
+        "halo_token_file",
         "policy_path",
         mode="before",
     )
