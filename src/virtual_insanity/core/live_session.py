@@ -939,6 +939,8 @@ class LiveSession:
             current_page=self._redact(self._actuator.view()) or packed.current_page,
             retained_facts=packed.facts,
             finish_description=LIVE_FINISH,
+            # A repeated question gets the same unreadable reply at temperature 0.
+            prompt_role="repair" if state.get("invalid") else "act",
         )
         completion = self._ask(request)
         if completion is None:

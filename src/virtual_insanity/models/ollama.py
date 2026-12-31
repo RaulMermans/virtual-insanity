@@ -664,6 +664,8 @@ class OllamaProvider:
             user_parts.append("RETAINED_FACTS: " + json.dumps(request.retained_facts[-6:]))
         if request.observations:
             user_parts.append("RECENT_OBSERVATIONS: " + json.dumps(request.observations[-4:]))
+        if request.finish_description:
+            user_parts.append("Finishing: " + request.finish_description)
         detail = request.last_error_detail or "previous reply had no valid tool or finish call"
         user_parts.append(
             f"REPAIR REQUIRED ({request.last_error_class or 'invalid_model_response'}): {detail}"

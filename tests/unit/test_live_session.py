@@ -633,6 +633,8 @@ def test_a_reply_the_provider_cannot_read_is_asked_again(unreadable: int, ends: 
     assert result.state.value == ends and panel.pressed == ["Bold"]
     if ends == "completed":
         assert provider.requests[2].last_error_class == "invalid_model_response"
+        roles = [item.prompt_role for item in provider.requests]
+        assert roles == ["act", "act", "repair", "repair"]
     else:
         assert result.error_code == "invalid_model_response"
 
