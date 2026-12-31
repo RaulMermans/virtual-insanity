@@ -10,7 +10,12 @@ from typing import Any
 
 import pytest
 
-from virtual_insanity.core.errors import ProviderError, ToolError, VirtualInsanityError
+from virtual_insanity.core.errors import (
+    InvalidModelResponseError,
+    ProviderError,
+    ToolError,
+    VirtualInsanityError,
+)
 from virtual_insanity.core.live_session import (
     LiveEvent,
     LiveEventType,
@@ -611,6 +616,23 @@ def test_waiting_for_the_operator_does_not_use_session_time() -> None:
     result = session.resolve_approval(held.approval_id, ACCEPT)
     assert result.error_message == "session time exhausted"
     assert panel.pressed == ["Send", "Bold"]
+
+
+@pytest.mark.parametrize(("unreadable", "ends"), [(2, "completed"), (3, "failed")])
+def test_a_reply_the_provider_cannot_read_is_asked_again(unreadable: int, ends: str) -> None:
+    """Prose instead of a finish call must not end a session whose work is done."""
+
+    def refuse(count: int) -> None:
+        if 1 < count <= 1 + unreadable:
+            raise InvalidModelResponseError("native tool response had no tool call")
+
+    session, panel, provider = make([press("Bold"), finish()], hook=refuse)
+    result = session.run("press")
+    assert result.state.value == ends and panel.pressed == ["Bold"]
+    if ends == "completed":
+        assert provider.requests[2].last_error_class == "invalid_model_response"
+    else:
+        assert result.error_code == "invalid_model_response"
 
 
 def test_repeated_invalid_responses_fail() -> None:

@@ -33,6 +33,7 @@ from virtual_insanity.core.contracts import (
 )
 from virtual_insanity.core.errors import (
     AuthorizationError,
+    InvalidModelResponseError,
     MissionValidationError,
     ToolError,
     UnsupportedExecutionError,
@@ -719,6 +720,8 @@ class LiveSession:
             retained_facts=packed.facts,
         )
         completion = self._ask(request)
+        if completion is None:
+            return self._unusable_reply(state, update)
         if completion.usage_known:
             used += (completion.prompt_tokens or 0) + (completion.completion_tokens or 0)
             update["tokens"] = used
@@ -767,6 +770,13 @@ class LiveSession:
                 "disposition": completion.disposition,
                 "route": "end",
             }
+        return self._unusable_reply(state, update)
+
+    def _unusable_reply(self, state: _GraphState, update: _GraphState) -> _GraphState:
+        """Say what was wrong and ask again, a bounded number of times in a row."""
+
+        if self._cancel.is_set():
+            return {**update, "route": "end"}
         invalid = int(state.get("invalid") or 0) + 1
         if invalid >= MAX_INVALID_RESPONSES:
             failure = ["invalid_model_response", "model returned no usable action"]
@@ -779,12 +789,16 @@ class LiveSession:
             "route": "checkpoint",
         }
 
-    def _ask(self, request: ModelRequest) -> ModelCompletion:
+    def _ask(self, request: ModelRequest) -> ModelCompletion | None:
+        """The model's reply, or None if the provider could not read an action in it."""
+
         started = self._clock()
         try:
             completion = self._provider.complete(request)
         except VirtualInsanityError as exc:
             self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
+            if isinstance(exc, InvalidModelResponseError):
+                return None
             raise
         self._trace_event(
             EventType.MODEL_COMPLETED,

@@ -18,7 +18,7 @@ from typing import Any
 from evals.hardware.graders import grade_grounding, grade_session
 from evals.hardware.scenes import BASE, TARGETS, render, scaled, shrink
 from virtual_insanity import VirtualInsanity
-from virtual_insanity.core.errors import ProviderError
+from virtual_insanity.core.errors import InvalidModelResponseError, ProviderError
 from virtual_insanity.core.live_session import LiveEventType, SessionState
 from virtual_insanity.desktop.fake_host import FakeHostDriver
 from virtual_insanity.desktop.grounding import GROUNDING_JSON_SCHEMA, grounding_prompt
@@ -73,6 +73,9 @@ class TimedProvider:
         self.calls.append(call)
         try:
             completion = self._inner.complete(request)
+        except InvalidModelResponseError:
+            call["kind"] = "invalid"  # An unreadable reply is the model's failure.
+            raise
         finally:
             self.last_answered = time.perf_counter()
             call["inference_ms"] = _ms(started)

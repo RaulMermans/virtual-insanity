@@ -16,6 +16,7 @@ from evals.hardware.scenes import SCALES, TARGETS, render, scaled
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
 from PIL import Image
 
+from virtual_insanity.core.errors import InvalidModelResponseError
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
 
@@ -288,3 +289,12 @@ def test_a_shrunk_picture_is_graded_at_the_size_that_was_sent() -> None:
         return answer(coord_space="norm1000", x=90, y=57.5)
 
     assert runner.run_grounding(grid, 2.0, coordinates="norm1000")[0]["outcome"] == "hit"
+
+
+def test_an_unreadable_reply_counts_as_malformed() -> None:
+    class Prose(ScriptedProvider):
+        def complete(self, request: Any) -> ModelCompletion:
+            raise InvalidModelResponseError("native tool response had no tool call")
+
+    row = runner.run_case(runner.load_cases()[0], Prose([]))
+    assert row["malformed_calls"] == 3 and not row["passed"]
