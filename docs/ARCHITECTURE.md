@@ -89,6 +89,22 @@ LangGraph owns in-memory run state for a single process invocation. Checkpoints 
 
 Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is not implemented. The runtime never falls back from Ollama to cloud. Ollama transport is loopback-only, without proxy inheritance or HTTP redirects.
 
+### Which boundary each run used
+
+HALO Control is the intended governed route for inference. On the EVO X3 it lists every model as text-only, with tool calling experimental or unset (checked 2026-12-31). It therefore cannot serve visual grounding today, and Virtual Insanity has no HALO provider. All Sprint 11 measurements call the local Ollama service directly. That is an evaluation route, not a decision to bypass HALO in production.
+
+## Live session guards
+
+`LiveSession` owns three bounded reactions to a model's behavior. None of them grants authority. The first two are traced as `runtime.intervention`, the third as a failed model call.
+
+| Trigger | Reaction | Limit |
+| --- | --- | --- |
+| Success claimed after a low-risk action that changed nothing | The model is asked once to check | Once; never after a risky action |
+| An action the operator already declined | Refused without asking again | After two declines, until the operator gives new guidance |
+| A reply that cannot be read | The model is asked again | The session ends at the third unusable reply in a row |
+
+Lessons from the runs are kept by hand in `evals/computer_use/v1/lessons.json`. The runtime does not read that file.
+
 ## Tools
 
 Sprint 1 tools remain: `calculator`, `dataset_lookup`, `text_transform`, `inspect_task_data`.

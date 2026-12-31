@@ -4,6 +4,10 @@
 - **Version:** [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA) at [`0807956`](https://github.com/NVIDIA/NOCA/tree/0807956d52a0da2664259973ceb5d1e9122dd00f) (2026-12-23, tag v0.0.2).
 - **Paper:** [arXiv 2612.29645](https://arxiv.org/abs/2612.29645). Abstract, limitations, and result tables were read.
 
+## Update, 2026-12-31
+
+Checked again at `3e901c0899` after probing the EVO X3. The machine runs GNOME 50 on Wayland, and NOCA still refuses Wayland sessions ([issue 81](https://github.com/NVIDIA/NOCA/issues/81) is open). Condition 1 below therefore fails for the user's own display. A separate X11 display remains possible. No other finding was rechecked.
+
 ## Verdict
 
 | Approach | Decision |

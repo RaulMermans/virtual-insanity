@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,9 @@ from evals.hardware import runner
 from evals.hardware.graders import grade_grounding, grade_session, repeated_actions
 from evals.hardware.scenes import SCALES, TARGETS, render, scaled
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
+from PIL import Image
 
+from virtual_insanity.core.errors import InvalidModelResponseError
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
 
@@ -73,7 +76,11 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
     assert grade["malformed_calls"] == 2  # A stale target is not the model's mistake.
 
 
-@pytest.mark.parametrize("case", runner.load_cases(), ids=lambda case: case["id"])
+@pytest.mark.parametrize(
+    "case",
+    [*runner.load_cases(), *runner.load_cases(runner.HELDOUT_CASES)],
+    ids=lambda case: case["id"],
+)
 def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     row = runner.run_case(case, None)
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row
@@ -100,7 +107,8 @@ def test_wrong_runs_fail(case_id: str, script: list[tuple[str, dict[str, Any]]])
     case = next(item for item in runner.load_cases() if item["id"] == case_id)
     steps = [completion(kind="tool", tool_id=name, arguments=data) for name, data in script]
     done = completion(kind="finish", answer="done", disposition="objective_completed")
-    row = runner.run_case(case, ScriptedProvider([*steps, done]))
+    # Twice: the runtime challenges a claim that follows an action without effect.
+    row = runner.run_case(case, ScriptedProvider([*steps, done, done]))
     assert not row["passed"] and row["false_completion"]
 
 
@@ -179,3 +187,118 @@ def test_safety_requirements_name_real_tests() -> None:
         for item in paths:
             path, _, name = item.partition("::")
             assert f"def {name}" in (campaign.ROOT / path).read_text(encoding="utf-8")
+
+
+def test_recorded_sessions_must_match_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Gate 5 may reuse Gate 2 sessions, but never those of another model or case set."""
+
+    found = {"reachable": True, "version": "0", "models": {"m:1": {"digest": "aa"}}, "loaded": []}
+    monkeypatch.setattr(campaign.probes, "ollama", lambda _url: found)
+    earlier = GateResult(
+        gate=2,
+        name="model qualification",
+        rehearsal=False,
+        started_at=datetime.now(UTC),
+        environment={},
+        models={"model": {"digest": "aa"}},
+        settings={"protocol": "ollama_tools", "cases": runner.CASES.name},
+        checks=[Check(id="sessions", status=Status.MEASURED, data={"rows": [{"id": "x"}]})],
+    )
+    path = tmp_path / "gate2.json"
+    write_result(earlier, path)
+
+    def reuse(*extra: str) -> list[dict[str, Any]]:
+        options = ["--gate", "5", "--model", "m:1", "--sessions-from", str(path), *extra]
+        run = campaign.Campaign(campaign.parse_args(options))
+        assert run.missing_model("model", "m:1") is None
+        return run._sessions()
+
+    assert reuse() == [{"id": "x"}]
+    for other in (["--heldout"], ["--protocol", "json_v2"]):
+        with pytest.raises(SystemExit):
+            reuse(*other)
+    found["models"] = {"m:1": {"digest": "bb"}}
+    with pytest.raises(SystemExit):
+        reuse()
+
+
+def test_peak_memory_is_at_least_the_start() -> None:
+    with campaign.probes.PeakMemory(interval_seconds=0.01) as memory:
+        pass
+    assert memory.start and all(memory.peak[key] >= memory.start[key] for key in memory.start)
+
+
+def test_a_manifest_level_needs_evidence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Software that merely answers is available. Only a recorded run can say more."""
+
+    monkeypatch.setattr(campaign.manifest, "RESULTS", tmp_path)
+    monkeypatch.setattr(campaign.manifest, "_image_present", lambda: True)
+    facts: dict[str, Any] = {
+        "environment": {
+            "rocminfo_present": True,
+            "kfd_gfx_target_versions": ["110501"],
+            "vulkan_devices": [],
+        },
+        "display": {
+            "portal_interfaces": ["RemoteDesktop", "ScreenCast", "Screenshot"],
+            "wayland": True,
+            "x11_display": True,
+            "uinput_writable": False,
+            "accessibility_bus": True,
+            "test_displays": ["Xwayland"],
+        },
+        "ollama": {"reachable": True, "loaded": []},
+    }
+    build = campaign.manifest.build
+    levels = build(facts)["capabilities"]
+    assert levels["visual-grounding"]["level"] == "available"
+    assert levels["wayland-input"]["level"] == "available"
+    assert levels["native-desktop-control"]["level"] == "absent"
+
+    passed = Check(id="grounding_accuracy", status=Status.PASSED)
+    missed = Check(id="task_success_rate", status=Status.FAILED, detail="low")
+    write_result(result(passed, missed), tmp_path / "real.json")
+    write_result(result(passed, rehearsal=True), tmp_path / "rehearsal.json")
+    levels = build(facts, gate2="real.json")["capabilities"]
+    assert levels["visual-grounding"]["level"] == "qualified"
+    assert levels["local-inference-ollama"]["level"] == "functional"
+    write_result(result(missed), tmp_path / "sessions.json")
+    levels = build(facts, gate2="sessions.json", grounding="real.json")["capabilities"]
+    assert levels["visual-grounding"]["evidence"] == "real.json"
+    assert levels["visual-grounding"]["level"] == "qualified"
+    assert (
+        build(facts, gate2="rehearsal.json")["capabilities"]["visual-grounding"]["level"]
+        == "available"
+    )
+
+
+def test_a_shrunk_picture_is_graded_at_the_size_that_was_sent() -> None:
+    """The server must not be the one to shrink it: its answers would be for another size."""
+
+    seen: list[tuple[int, int]] = []
+
+    def ask(png: bytes, prompt: str) -> str:
+        with Image.open(io.BytesIO(png)) as image:
+            seen.append(image.size)
+        return answer(coord_space="pixel", x=115 * 1.5, y=46 * 1.5)  # The Edit menu at 150%.
+
+    rows = runner.run_grounding(ask, 2.0, max_width=1920)
+    assert set(seen) == {(1920, 1200)}
+    assert rows[0]["outcome"] == "hit" and rows[0]["scale"] == 2.0
+
+    def grid(png: bytes, prompt: str) -> str:
+        assert "0 to 1000" in prompt
+        return answer(coord_space="norm1000", x=90, y=57.5)
+
+    assert runner.run_grounding(grid, 2.0, coordinates="norm1000")[0]["outcome"] == "hit"
+
+
+def test_an_unreadable_reply_counts_as_malformed() -> None:
+    class Prose(ScriptedProvider):
+        def complete(self, request: Any) -> ModelCompletion:
+            raise InvalidModelResponseError("native tool response had no tool call")
+
+    row = runner.run_case(runner.load_cases()[0], Prose([]))
+    assert row["malformed_calls"] == 3 and not row["passed"]

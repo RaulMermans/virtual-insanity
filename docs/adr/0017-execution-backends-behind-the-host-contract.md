@@ -84,3 +84,17 @@ Not planned: acting on a partly generated answer. An approval is bound to the wh
 ## Reconsider if
 
 Gate 3 shows that no candidate can detect takeover or mask windows, or Gate 4 shows that policy checks, not the model, dominate latency.
+
+## Outcome of Gate 3 (2026-12-31)
+
+**Status of this section: proposed. The owner decides.** Evidence: `evals/results/evo-x3-gate-3.json`.
+
+The EVO X3 runs GNOME Shell 50.1 on Wayland, with two 1920x1080 monitors at scale 1.0. Both portals answer (`RemoteDesktop` v2, `ScreenCast` v5), and so does the accessibility bus. No capture or input session was opened.
+
+| Candidate | Result |
+| --- | --- |
+| A. X11 | Not a route to the main desktop: XTEST reaches X11 clients only. Usable on the isolated Xvfb display in our existing container |
+| B. Wayland portal | The only supported route found to the main desktop. Untested. It delivers whole frames without a window list, so an excluded application cannot be masked in a full-screen capture |
+| C. NOCA | Excluded on the main display, because it refuses Wayland |
+
+**Proposal for Sprint 12:** build the first `HostDesktopDriver` against the isolated Xvfb display. It needs no system change, can be graded from application state, and cannot touch the operator's desktop. This moves the wrapping of that worker, planned above for after a native driver, to the front. Try the portal second, for single windows only and with the operator present.

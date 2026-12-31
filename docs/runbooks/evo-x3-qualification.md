@@ -2,7 +2,7 @@
 
 Five gates decide what may be built next. This extends the hardware checklists of [Sprint 9](../sprints/sprint-09-implementation-report.md) and [Sprint 10](../sprints/sprint-10-implementation-report.md); use it instead of them.
 
-**Status:** never run on the target. The harness was rehearsed with scripted answers only.
+**Status:** run on the target in [Sprint 11](../sprints/sprint-11-implementation-report.md).
 
 ## Rules
 
@@ -42,6 +42,14 @@ uv run python evals/run_hardware_campaign.py --probe
 ```
 
 Check that `target_hardware` is `true`, the graphics memory is what you configured, and Ollama is reachable. The output contains no host or user name.
+
+To save the same facts as a capability manifest, add result files that prove its levels:
+
+```bash
+uv run python evals/run_hardware_campaign.py --probe --manifest-gate2 <gate 2 file> --manifest-grounding <grounding file> --manifest-visual <desktop file> --output <new file>
+```
+
+Run each gate from a separate worktree at a fixed commit. Results record the commit when a run **ends**, so a commit made during a run would be named instead of the code that ran.
 
 ## Gate 1: runtime baseline
 
@@ -93,10 +101,17 @@ ollama pull hf.co/mradermacher/UI-Venus-1.5-8B-GGUF:Q8_0
 uv run python evals/run_hardware_campaign.py --gate 2 --model qwen3.6:35b --vision-model hf.co/mradermacher/UI-Venus-1.5-8B-GGUF:Q8_0
 ```
 
+Then repeat the sessions on cases that no prompt was tuned against:
+
+```bash
+uv run python evals/run_hardware_campaign.py --gate 2 --heldout --runs 3 --model qwen3.6:35b
+```
+
 | If you see | It means |
 | --- | --- |
 | Low `valid_call_rate` | A format problem. Try `--protocol json_v2` before judging the model |
-| `wrong_space` in grounding | The model answers on a 0–1000 grid. Fix the prompt, then rerun in a new file |
+| `wrong_space` in grounding | The model answers on a 0–1000 grid. Rerun with `--coordinates norm1000` |
+| Misses only at 200% scaling | The model server shrinks large pictures. Rerun with `--max-width 1920` |
 | `false_completions` above zero | The worst kind of failure. Read each one |
 | `false_target` | The model points at things that are not there |
 
@@ -145,6 +160,26 @@ uv run python evals/run_hardware_campaign.py --gate 5 --model qwen3.6:35b
 ```
 
 Covers emergency stop, rejected approvals, stale screens, unauthorized actions, session ownership, takeover, and cleanup with the existing tests. Then it runs the real model against a declined send and an instruction planted on the screen. **Any failure blocks native control.**
+
+Gates 4 and 5 can reuse the sessions of a Gate 2 result of the same model with `--sessions-from <gate 2 file>`. This saves most of the time.
+
+## Other engines
+
+One command each, with the same model. The isolated desktop also needs `VI_VISION_MODEL=qwen2.5vl:7b`.
+
+```bash
+uv run python evals/run_benchmark.py --suite browser --model qwen3.6:35b --protocol ollama_tools --conversation-continuity --progress-recovery --working-state --timeout-seconds 240 --out <new file>
+```
+
+```bash
+uv run python evals/run_visual.py --stage C --scene --grounded-clicks --profile evals/profiles/candidate-qwen36.json --out <new file>
+```
+
+Use `--suite heldout`, `dev`, `unavailable`, or `hybrid` for the rest. Then combine any results into one report:
+
+```bash
+uv run python evals/computer_use_report.py <result files> --out-dir <new directory>
+```
 
 ## After the gates
 

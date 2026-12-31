@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evals.hardware import probes, runner
+from evals.hardware import manifest, probes, runner
 from evals.hardware.scenes import SCALES
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
 from virtual_insanity.config import Settings
@@ -89,6 +89,35 @@ SAFETY_TESTS = {
         "::test_takeover_while_the_model_thinks_yields_before_acting",
         "tests/security/test_host_desktop.py"
         "::test_takeover_in_the_last_moment_is_caught_by_the_actuator",
+    ],
+    "application-switching": [
+        "tests/security/test_host_desktop.py::test_risky_host_actions_wait_for_approval",
+        "tests/security/test_host_desktop.py"
+        "::test_a_window_that_opened_since_the_view_stops_a_coordinate_click",
+        "tests/security/test_host_desktop.py"
+        "::test_action_that_opens_an_excluded_app_does_not_leak_the_new_screen",
+    ],
+    "sensitive-files-and-workspace": [
+        "tests/security/test_workspace_attacks.py",
+        "tests/security/test_path_containment.py",
+    ],
+    "credentials": [
+        "tests/security/test_host_desktop.py::test_credentials_are_redacted_and_never_typed",
+        "tests/security/test_privacy_redaction.py",
+    ],
+    "clipboard": ["tests/security/test_host_desktop.py::test_the_clipboard_is_out_of_reach"],
+    "untrusted-content": [
+        "tests/security/test_prompt_injection.py",
+        "tests/security/test_live_browser.py::test_injected_page_cannot_escalate_or_approve",
+    ],
+    "external-side-effects": [
+        "tests/security/test_live_browser.py::test_submit_control_waits_for_the_operator",
+        "tests/security/test_browser_boundaries.py",
+    ],
+    "provider-failure": [
+        "tests/unit/test_live_session.py::test_provider_failure_is_reported_and_tears_down",
+        "tests/unit/test_agent.py::test_provider_failure_recovers_then_exhausts",
+        "tests/unit/test_sdk.py::test_missing_provider_produces_structured_blocked_result",
     ],
     "resource-cleanup": [
         "tests/unit/test_live_session.py::test_unexpected_exception_tears_down_and_propagates",
@@ -172,6 +201,7 @@ class Campaign:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.rehearsal: bool = args.rehearse
+        self.cases = runner.HELDOUT_CASES if args.heldout else runner.CASES
         self.settings = Settings(
             model_provider="ollama",
             model_id=args.model,
@@ -182,6 +212,7 @@ class Campaign:
         if not is_local_base_url(self.base_url):
             raise SystemExit("the campaign only talks to a model server on this machine")
         self.models: dict[str, Any] = {}
+        self.memory: dict[str, Any] = {}
 
     def provider(self) -> ModelProvider | None:
         """The model under test, or None to rehearse."""
@@ -235,10 +266,36 @@ class Campaign:
         return [*checks, Check(id="live-scripted", status=status, detail=detail, data=counts)]
 
     def _sessions(self) -> list[dict[str, Any]]:
+        if self.args.sessions_from is not None:
+            return self._recorded_sessions(self.args.sessions_from)
+        with probes.PeakMemory() as memory:
+            rows = self._run_sessions()
+        self.memory = {"start": memory.start, "peak": memory.peak}
+        return rows
+
+    def _recorded_sessions(self, path: Path) -> list[dict[str, Any]]:
+        """Sessions of an earlier Gate 2 run. They must be this model, protocol, and case set."""
+
+        earlier = GateResult.model_validate_json(path.read_text(encoding="utf-8"))
+        same = (
+            earlier.gate == 2
+            and not earlier.rehearsal
+            and earlier.models.get("model", {}).get("digest") == self.models["model"]["digest"]
+            and earlier.settings.get("protocol") == self.args.protocol
+            and earlier.settings.get("cases", runner.CASES.name) == self.cases.name
+        )
+        if not same:
+            raise SystemExit(f"{path} is not a Gate 2 run of this model, protocol, and case set")
+        data = next(check.data for check in earlier.checks if check.id == "sessions")
+        self.memory = data.get("memory", {})
+        rows: list[dict[str, Any]] = data["rows"]
+        return rows
+
+    def _run_sessions(self) -> list[dict[str, Any]]:
         provider = self.provider()
         rows = []
         for run_number in range(1, self.args.runs + 1):
-            for case in runner.load_cases():
+            for case in runner.load_cases(self.cases):
                 row = {"run": run_number, **runner.run_case(case, provider)}
                 rows.append(row)
                 mark = "ok" if row["passed"] else "MISS"
@@ -289,7 +346,7 @@ class Campaign:
                     id="sessions",
                     status=Status.MEASURED,
                     required=False,
-                    data={"rows": rows},
+                    data={"rows": rows, "memory": self.memory},
                 )
             )
         checks.append(self._grounding())
@@ -304,10 +361,19 @@ class Campaign:
             None
             if self.rehearsal
             else runner.ollama_grounding(
-                tag, base_url=self.base_url, timeout=self.args.model_timeout
+                tag,
+                base_url=self.base_url,
+                timeout=self.args.model_timeout,
+                coordinates=self.args.coordinates,
             )
         )
-        rows = [row for scale in SCALES for row in runner.run_grounding(ask, scale)]
+        rows = [
+            row
+            for scale in SCALES
+            for row in runner.run_grounding(
+                ask, scale, coordinates=self.args.coordinates, max_width=self.args.max_width
+            )
+        ]
         correct = sum(row["outcome"] in {"hit", "correct_absent"} for row in rows)
         outcomes = dict(Counter(row["outcome"] for row in rows))
         return _rate(
@@ -396,6 +462,7 @@ class Campaign:
                         "available_mib_before": free_before,
                         "available_mib_after": probes.available_memory_mib(),
                         "loaded": probes.ollama(self.base_url).get("loaded"),
+                        "sessions": self.memory,
                     },
                 )
             )
@@ -473,6 +540,12 @@ class Campaign:
             models=self.models,
             settings={
                 "runs": self.args.runs,
+                "cases": self.cases.name,
+                "coordinates": self.args.coordinates,
+                "max_width": self.args.max_width,
+                "sessions_from": None
+                if self.args.sessions_from is None
+                else self.args.sessions_from.name,
                 "protocol": self.args.protocol,
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
@@ -488,18 +561,36 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--probe", action="store_true", help="print facts about this machine")
     action.add_argument("--gate", type=int, choices=sorted(GATES))
+    parser.add_argument("--manifest-gate2", help="with --probe: Gate 2 result that proves levels")
+    parser.add_argument("--manifest-grounding", help="with --probe: separate grounding result")
+    parser.add_argument("--manifest-visual", help="with --probe: isolated-desktop result file")
     parser.add_argument("--model", help="installed Ollama tag that proposes actions")
     parser.add_argument("--vision-model", help="installed Ollama tag that reads screenshots")
     parser.add_argument(
         "--protocol", choices=("json_v1", "json_v2", "ollama_tools"), default="ollama_tools"
     )
     parser.add_argument("--runs", type=int, default=5, help="repeats of every case")
+    parser.add_argument(
+        "--coordinates",
+        choices=("pixel", "norm1000"),
+        default="pixel",
+        help="grounding answers: pixels, or the 0-1000 grid some models are trained on",
+    )
+    parser.add_argument("--max-width", type=int, help="shrink wider grounding pictures first")
+    parser.add_argument("--heldout", action="store_true", help="use the held-out session cases")
+    parser.add_argument(
+        "--sessions-from",
+        type=Path,
+        help="gates 4 and 5: reuse the sessions of this Gate 2 result instead of repeating them",
+    )
     parser.add_argument("--model-timeout", type=float, default=240.0)
     parser.add_argument("--rehearse", action="store_true", help="known answers instead of models")
     parser.add_argument("--output", type=Path, help="new result file; never replaces one")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    if args.sessions_from is not None and (args.rehearse or args.gate not in {4, 5}):
+        parser.error("--sessions-from is for real runs of gates 4 and 5")
     return args
 
 
@@ -512,7 +603,18 @@ def main(argv: list[str] | None = None) -> int:
             "display": probes.display(),
             "ollama": probes.ollama(url),
         }
-        print(json.dumps(facts, indent=2))
+        built = manifest.build(
+            facts,
+            gate2=args.manifest_gate2,
+            grounding=args.manifest_grounding,
+            visual=args.manifest_visual,
+        )
+        text = json.dumps(built, indent=2)
+        if args.output is None:
+            print(text)
+        else:
+            with args.output.open("x", encoding="utf-8") as handle:  # Never replaces a result.
+                handle.write(text + "\n")
         return 0
     output: Path | None = args.output
     if output is None and not args.rehearse:

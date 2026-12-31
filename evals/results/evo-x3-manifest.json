@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "e7dd58e5fa4084a5710444b6939ee513d2fb67e7",
+    "git_dirty": false
+  },
+  "display": {
+    "session_type": "wayland",
+    "desktop": "ubuntu:GNOME",
+    "wayland": true,
+    "x11_display": true,
+    "x11_extensions": [
+      "XTEST",
+      "DAMAGE",
+      "XFIXES",
+      "RANDR"
+    ],
+    "portal_interfaces": [
+      "RemoteDesktop",
+      "ScreenCast",
+      "Screenshot"
+    ],
+    "accessibility_bus": true,
+    "monitors": [
+      {
+        "mode": "1920x1080@60.000",
+        "position": "(0, 1080)",
+        "scale": "1.0",
+        "primary": "no"
+      },
+      {
+        "mode": "1920x1080@60.000",
+        "position": "(0, 0)",
+        "scale": "1.0",
+        "primary": "yes"
+      }
+    ],
+    "uinput_writable": false,
+    "test_displays": [
+      "Xwayland"
+    ]
+  },
+  "ollama": {
+    "reachable": true,
+    "version": "0.40.15",
+    "models": {
+      "hf-qwen3.5-9b-q4km:3885219": {
+        "digest": "5e8a2aca8914deab1afbb21735f1b59ff5e59a7e0809fa820af80a06a246e30a",
+        "bytes": 5680522686,
+        "quantization": "Q4_K_M",
+        "parameters": "9.0B"
+      },
+      "qwen2.5vl:7b": {
+        "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+        "bytes": 5969245856,
+        "quantization": "Q4_K_M",
+        "parameters": "8.3B"
+      },
+      "hf-qwen3-0.6b-bf16:50968a4": {
+        "digest": "567795ad3fc85da2811bf3214c722977f5660fdd27b68dccb149f607d1390eda",
+        "bytes": 1198182964,
+        "quantization": "BF16",
+        "parameters": "596.05M"
+      },
+      "qwen3-embedding:0.6b": {
+        "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+        "bytes": 639150858,
+        "quantization": "Q8_0",
+        "parameters": "595.78M"
+      },
+      "qwen3.6:35b": {
+        "digest": "a7eb95c53bcf96b4bdd008d0fab4a5dac88047d9c1a7a9ab88ed453423fbd87c",
+        "bytes": 22621314381,
+        "quantization": "Q4_K_M",
+        "parameters": "35.5B"
+      },
+      "qwen3.5:4b": {
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "bytes": 3324173934,
+        "quantization": "Q4_K_M",
+        "parameters": "4.2B"
+      },
+      "qwen3-coder:30b": {
+        "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+        "bytes": 18556700761,
+        "quantization": "Q4_K_M",
+        "parameters": "30.5B"
+      },
+      "qwen2.5-coder:7b": {
+        "digest": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+        "bytes": 4683087561,
+        "quantization": "Q4_K_M",
+        "parameters": "7.6B"
+      }
+    },
+    "loaded": [
+      {
+        "name": "qwen3.5:4b",
+        "size": 5650849463,
+        "size_vram": 5650849463,
+        "context_length": 65536
+      }
+    ]
+  },
+  "capabilities": {
+    "local-inference-ollama": {
+      "level": "functional",
+      "evidence": "evo-x3-gate-2-qwen36-after.json",
+      "note": "1 model(s) fully in GPU memory at probe time"
+    },
+    "visual-grounding": {
+      "level": "qualified",
+      "evidence": "evo-x3-gate-2-grounding-vl7b-1920.json",
+      "note": "synthetic screens at 100%, 150%, and 200%"
+    },
+    "gpu-rocm": {
+      "level": "functional",
+      "evidence": "probe",
+      "note": "backend of the running Ollama service; no pass limit is defined"
+    },
+    "gpu-vulkan": {
+      "level": "available",
+      "evidence": "probe",
+      "note": "used by HALO's own server; not measured here"
+    },
+    "isolated-desktop": {
+      "level": "functional",
+      "evidence": "sprint-11-visual-c-qwen36.json",
+      "note": "Xvfb in a container without network; not the operator's desktop"
+    },
+    "wayland-screen-capture": {
+      "level": "available",
+      "evidence": "probe",
+      "note": "portal answers; no capture was requested, because it needs the user's consent"
+    },
+    "wayland-input": {
+      "level": "available",
+      "evidence": "probe",
+      "note": "portal answers; no session was opened and no driver exists"
+    },
+    "x11-input": {
+      "level": "installed",
+      "evidence": "probe",
+      "note": "XTEST on XWayland reaches X11 clients only; not a route to this desktop"
+    },
+    "uinput": {
+      "level": "installed",
+      "evidence": "probe",
+      "note": "root only; using it would need a system change"
+    },
+    "accessibility-tree": {
+      "level": "available",
+      "evidence": "probe",
+      "note": "bus answers; application coverage was not measured"
+    },
+    "nested-test-display": {
+      "level": "installed",
+      "evidence": "probe",
+      "note": "Xvfb and Xephyr are needed on the host for a test display outside Docker"
+    },
+    "native-desktop-control": {
+      "level": "absent",
+      "evidence": "ADR 0017",
+      "note": "no HostDesktopDriver exists; Sprint 12"
+    }
+  }
+}

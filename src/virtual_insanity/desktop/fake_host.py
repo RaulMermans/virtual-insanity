@@ -157,5 +157,7 @@ def demo_desktop() -> FakeHostDriver:
             node("body", "textbox", "Note body", 100, ""),
             node("bold", "button", "Bold", 160),
             node("send", "button", "Send", 220),
+            node("style", "text", "Style", 280, "plain"),
         ],
+        on_click={"bold": lambda fake: fake.update_node("style", value="bold")},
     )

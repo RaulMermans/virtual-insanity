@@ -1,6 +1,20 @@
 # Local model qualification matrix
 
-**Checked:** 2026-12-26, from model cards, repository metadata, and the Ollama library. No weights were downloaded and nothing was run. No row says anything about speed on the EVO X3.
+## Measured on the EVO X3, 2026-12-31
+
+**No actor passed. `qwen2.5vl:7b` passed grounding on synthetic screens.** Details and limits of the evidence are in the [Sprint 11 report](../sprints/sprint-11-implementation-report.md).
+
+| Model | Role | Verdict | Main numbers |
+| --- | --- | --- | --- |
+| `qwen3.6:35b` | Actor | **Fails** on development cases, passes on held-out cases | Success 66% / 93%, claims 84% / 97%, valid calls 94.6% / 100% |
+| `qwen3.6:35b` | Grounding | **Fails** | 18/24 on its 0-1000 grid, 8/24 in pixels |
+| `qwen3.5:4b` | Actor | **Fails** | Success 73%, 8 false completions in 30 sessions |
+| `qwen3.5:4b` | Grounding | **Fails** | 6/24 in pixels; its grid was not tried |
+| `qwen2.5vl:7b` | Grounding | **Passes** with pictures at most 1920 pixels wide | 24/24, against 19/24 at full size |
+
+Rows 2, 3, and 5 of the shortlist were not downloaded. The rest of this page is the desk research from before the runs.
+
+**Checked:** 2026-12-26, from model cards, repository metadata, and the Ollama library. No weights were downloaded and nothing was run. No row below says anything about speed on the EVO X3.
 
 ## Shortlist
 

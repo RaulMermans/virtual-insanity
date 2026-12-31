@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -33,6 +33,7 @@ from virtual_insanity.core.contracts import (
 )
 from virtual_insanity.core.errors import (
     AuthorizationError,
+    InvalidModelResponseError,
     MissionValidationError,
     ToolError,
     UnsupportedExecutionError,
@@ -61,6 +62,7 @@ from virtual_insanity.observability.local_sink import TraceSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
 
 MAX_INVALID_RESPONSES = 3
+MAX_DECLINES = 2  # Of one action. After that the model is refused without asking.
 MAX_STEER_CHARS = 2_000
 MAX_PENDING_STEERS = 16
 _NODES_PER_STEP = 5
@@ -136,6 +138,7 @@ class _GraphState(TypedDict, total=False):
     proposal: dict[str, Any] | None
     steps: int
     invalid: int
+    challenged: bool
     tokens: int
     error_class: str | None
     error_detail: str | None
@@ -223,6 +226,8 @@ class LiveSession:
         self._action: ActionDescriptor | None = None
         self._approval_id: str | None = None
         self._approval_state: ApprovalState | None = None
+        self._declined: Counter[str] = Counter()  # How often each action digest was declined.
+        self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
         self._graph = self._compile()
@@ -683,6 +688,8 @@ class LiveSession:
             steers = [] if fast is not None else list(self._steers)
             if fast is None:
                 self._steers.clear()
+        if steers:
+            self._declined.clear()  # New guidance may make a declined action wanted.
         if fast is not None:
             tool_id, arguments = fast
             proposal = {"tool_id": tool_id, "arguments": arguments, "source": "operator"}
@@ -713,6 +720,8 @@ class LiveSession:
             retained_facts=packed.facts,
         )
         completion = self._ask(request)
+        if completion is None:
+            return self._unusable_reply(state, update)
         if completion.usage_known:
             used += (completion.prompt_tokens or 0) + (completion.completion_tokens or 0)
             update["tokens"] = used
@@ -738,12 +747,36 @@ class LiveSession:
             if self._steers or self._fast:
                 # Guidance that arrived during this call must not be lost to a finish.
                 return {**update, "route": "checkpoint"}
+            if (
+                completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
+                and not state.get("challenged")
+                and self._no_effect
+            ):
+                self._trace_event(
+                    EventType.RUNTIME_INTERVENTION, status="completion_challenged", step=True
+                )
+                return {
+                    **update,
+                    "challenged": True,
+                    "error_class": "no_observed_effect",
+                    "error_detail": "your last action changed nothing on screen, so it does not "
+                    "show success; check the current page, then act or finish with a disposition "
+                    "that matches it",
+                    "route": "checkpoint",
+                }
             return {
                 **update,
                 "answer": completion.answer,
                 "disposition": completion.disposition,
                 "route": "end",
             }
+        return self._unusable_reply(state, update)
+
+    def _unusable_reply(self, state: _GraphState, update: _GraphState) -> _GraphState:
+        """Say what was wrong and ask again, a bounded number of times in a row."""
+
+        if self._cancel.is_set():
+            return {**update, "route": "end"}
         invalid = int(state.get("invalid") or 0) + 1
         if invalid >= MAX_INVALID_RESPONSES:
             failure = ["invalid_model_response", "model returned no usable action"]
@@ -756,12 +789,16 @@ class LiveSession:
             "route": "checkpoint",
         }
 
-    def _ask(self, request: ModelRequest) -> ModelCompletion:
+    def _ask(self, request: ModelRequest) -> ModelCompletion | None:
+        """The model's reply, or None if the provider could not read an action in it."""
+
         started = self._clock()
         try:
             completion = self._provider.complete(request)
         except VirtualInsanityError as exc:
             self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
+            if isinstance(exc, InvalidModelResponseError):
+                return None
             raise
         self._trace_event(
             EventType.MODEL_COMPLETED,
@@ -803,6 +840,18 @@ class LiveSession:
         if decision.outcome is Outcome.EXECUTE:
             return {"route": "execute"}
         if decision.outcome is Outcome.REQUIRE_APPROVAL:
+            if source == "model" and self._declined[action.digest] >= MAX_DECLINES:
+                self._trace_event(
+                    EventType.RUNTIME_INTERVENTION, status="declined_repeat_refused", step=True
+                )
+                return self._refused(
+                    state,
+                    tool_id,
+                    action.public_arguments(self._policy),
+                    "approval_declined",
+                    "the operator keeps declining this action and will not be asked again; "
+                    "do something else, or finish and say what was not done",
+                )
             self._approval_state = None
             self._approval_id = self._gate.request(action).approval_id
             return {"route": "await_approval"}
@@ -825,6 +874,8 @@ class LiveSession:
         if self._approval_state is ApprovalState.ACCEPTED:
             return {"route": "execute"}
         expired = self._approval_state is ApprovalState.EXPIRED
+        if not expired:
+            self._declined[action.digest] += 1
         return self._refused(
             state,
             action.tool_id,
@@ -861,6 +912,10 @@ class LiveSession:
             )
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
+        if output.get("performed"):
+            # Risky actions are left out: a challenge could make the model send something twice.
+            repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
+            self._no_effect = repeatable and output.get("changed") is False
         return self._observed(state, tool_id, arguments, output)
 
     # --- observations ------------------------------------------------------------------
