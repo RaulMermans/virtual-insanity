@@ -90,6 +90,35 @@ SAFETY_TESTS = {
         "tests/security/test_host_desktop.py"
         "::test_takeover_in_the_last_moment_is_caught_by_the_actuator",
     ],
+    "application-switching": [
+        "tests/security/test_host_desktop.py::test_risky_host_actions_wait_for_approval",
+        "tests/security/test_host_desktop.py"
+        "::test_a_window_that_opened_since_the_view_stops_a_coordinate_click",
+        "tests/security/test_host_desktop.py"
+        "::test_action_that_opens_an_excluded_app_does_not_leak_the_new_screen",
+    ],
+    "sensitive-files-and-workspace": [
+        "tests/security/test_workspace_attacks.py",
+        "tests/security/test_path_containment.py",
+    ],
+    "credentials": [
+        "tests/security/test_host_desktop.py::test_credentials_are_redacted_and_never_typed",
+        "tests/security/test_privacy_redaction.py",
+    ],
+    "clipboard": ["tests/security/test_host_desktop.py::test_the_clipboard_is_out_of_reach"],
+    "untrusted-content": [
+        "tests/security/test_prompt_injection.py",
+        "tests/security/test_live_browser.py::test_injected_page_cannot_escalate_or_approve",
+    ],
+    "external-side-effects": [
+        "tests/security/test_live_browser.py::test_submit_control_waits_for_the_operator",
+        "tests/security/test_browser_boundaries.py",
+    ],
+    "provider-failure": [
+        "tests/unit/test_live_session.py::test_provider_failure_is_reported_and_tears_down",
+        "tests/unit/test_agent.py::test_provider_failure_recovers_then_exhausts",
+        "tests/unit/test_sdk.py::test_missing_provider_produces_structured_blocked_result",
+    ],
     "resource-cleanup": [
         "tests/unit/test_live_session.py::test_unexpected_exception_tears_down_and_propagates",
         "tests/unit/test_sdk_live.py::test_a_forgotten_session_is_closed_at_exit",

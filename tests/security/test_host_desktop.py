@@ -453,3 +453,14 @@ def test_native_drivers_are_explicit_stubs(platform: str, name: str) -> None:
     with pytest.raises(NotImplementedError, match=name) as caught:
         native_host_driver(platform)
     assert "FakeHostDriver" in str(caught.value)
+
+
+@pytest.mark.parametrize("key", ["ctrl+c", "ctrl+v", "ctrl+x", "copy", "paste"])
+def test_the_clipboard_is_out_of_reach(key: str) -> None:
+    """No tool offers it, and the shortcuts that would use it are refused."""
+
+    fake = desktop()
+    session, _ = start(fake, [tool("host_key", key=key), DONE])
+    assert "clipboard" not in repr(HostActuator(fake, POLICY).tools()).lower()
+    session.run("Copy the note")
+    assert errors(session) == ["invalid_tool_arguments"] and not fake.actions
