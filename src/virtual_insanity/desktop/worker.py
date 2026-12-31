@@ -161,7 +161,8 @@ def screenshot_argv() -> list[str]:
 
 
 def click_argv(x: int, y: int) -> list[str]:
-    return ["xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"]
+    # No --sync: it waits for the pointer to move, and hangs when it is already there.
+    return ["xdotool", "mousemove", str(x), str(y), "click", "1"]
 
 
 def type_argv(text: str) -> list[str]:
