@@ -1,5 +1,14 @@
 # Local model qualification matrix
 
+## Sprint 11.1, 2027-01-01
+
+**Still no reliably qualified actor.** Details are in the [Sprint 11.1 report](../sprints/sprint-11.1-implementation-report.md).
+
+| Model | Role | Verdict | Main numbers |
+| --- | --- | --- | --- |
+| `qwen3.6:35b`, thinking off | Actor | **Passed once** on development and once on new held-out cases; **not reliable** | Held-out: success 96.1%, claims 98.0%, valid calls 98.7%. Development valid calls: 95.6% to 99.2% over four runs |
+| `qwen3.6:35b`, thinking on | Actor | **Fails** | Success 82% to 92%, claims 82% to 92% |
+
 ## Measured on the EVO X3, 2026-12-31
 
 **No actor passed. `qwen2.5vl:7b` passed grounding on synthetic screens.** Details and limits of the evidence are in the [Sprint 11 report](../sprints/sprint-11-implementation-report.md).

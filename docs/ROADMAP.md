@@ -129,6 +129,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Objective:** Replace offline assumptions with measurements on the target.
 **Status:** Partial (`SPRINT_11_PARTIALLY_QUALIFIED`). The condition below, one actor that passes Gate 2, is not met. Proposal: build the Sprint 12 driver on the isolated display with scripted tests, and let no model drive it until an actor passes. See `docs/sprints/sprint-11-implementation-report.md`.
 
+## Sprint 11.1 — Actor recovery, HALO client, and native desktop readiness
+
+**Objective:** Fix what kept the actor from qualifying, add HALO as a provider, and prepare an isolated driver.
+**Dependencies:** Sprint 11.
+**Status:** Partial (`SPRINT_11_1_PARTIALLY_QUALIFIED`). Sprint 12 may continue with scripts on the isolated display. No model may control a desktop until valid calls hold across repeated runs. See `docs/sprints/sprint-11.1-implementation-report.md`.
+
 # From here
 
 Eight steps, in order. Each needs the previous one's evidence, and each ends with a number or a yes or no. A step may stop the plan.
