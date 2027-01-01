@@ -41,7 +41,7 @@
 - **Hidden text can leak in GTK 4.** A plain text field that hides its characters still gives its content to the accessibility service, and nothing marks it as secret. Real password fields are marked. The runtime hides values by label as a second line of defense, but an unusual label gets through. Windows that hold secrets must be excluded as a whole.
 - **Takeover.** Any pointer or keyboard activity that the driver did not cause stops it.
 - **Scripts only.** The SDK refuses this driver for every provider except the scripted one.
-- **Cancel** now closes the connection to the model at once. This was tested with a slow stand-in server; the time a real model needs to stop was not measured.
+- **Cancel** now closes the connection to the model at once. With the real 35B on direct Ollama it was ready again after 0.7 s at P95 (20 cancels). Through HALO a started answer still runs to its end.
 - **Wayland portal.** Sharing one window limits what is seen, not where the pointer can go. A native driver must enforce the window's edges itself.
 
 ## Open risks (as of Sprint 11)

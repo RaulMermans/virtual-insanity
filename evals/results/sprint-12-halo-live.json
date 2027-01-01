@@ -181,5 +181,37 @@
       ],
       "seconds": 1.53
     }
-  ]
+  ],
+  "second_block": {
+    "steps": {
+      "JSON schema": {
+        "kind": "finish",
+        "tool": null,
+        "arguments": {},
+        "answer": "No node with id 'bold' found.",
+        "disposition": "objective_completed",
+        "provider": "ollama",
+        "tokens": [
+          229,
+          23
+        ]
+      }
+    },
+    "calls": [
+      {
+        "model": true,
+        "step": "JSON schema",
+        "ok": true,
+        "model_id": "x3-ollama-qwen36-35b",
+        "usage": {
+          "inputTokens": 229,
+          "outputTokens": 23,
+          "totalTokens": 252
+        },
+        "finish": "stop",
+        "calls": [],
+        "seconds": 0.85
+      }
+    ]
+  }
 }
