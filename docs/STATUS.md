@@ -24,7 +24,7 @@
 - EVO X3 qualification campaign, five gates (Sprint 10.1): `evals/run_hardware_campaign.py`. Run on the target in Sprint 11: Gate 1 passed, Gate 2 failed, Gates 3 to 5 incomplete
 - Live session guards (Sprint 11): one challenge after a success claim without effect, no further question after two declines, and another try after an unreadable reply
 - Runtime-owned live completion (Sprint 11.1): an optional screen check decides `verified`; the model's label never does. 35 verified completions in 50 real-model sessions, none false
-- `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. First real answers in Sprint 12: 9 calls with function calls, the JSON schema, and one short live session. A wrong token was refused. Not used for regular traffic
+- `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. In Sprint 12.1, 153 test calls went through HALO and none failed. Tools and the schema work together. Not used for regular traffic
 - `IsolatedHostDriver` (Sprints 11.1 and 12): a `HostDesktopDriver` on the isolated display. It reads windows from the display server and controls from the accessibility service. 54 of 54 scripted sessions passed at 100%, 150%, and 200%. The SDK refuses it for every provider that is not scripted
 - `PortalHostDriver` (Sprint 12.1, experimental, scripts only): one window shared through the GNOME portals. Seven tests pass in GNOME without a screen, inside a container with a scripted operator. Never run on a real desktop
 - Typed action on every live turn (Sprint 12.1): the whole reply must be one action that fits the schema. With `qwen3.6:35b`, every first answer was valid in all campaigns

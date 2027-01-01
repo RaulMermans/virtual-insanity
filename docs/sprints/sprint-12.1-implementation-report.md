@@ -3,7 +3,7 @@
 **Date:** 2027-01-01
 **Status:** `SPRINT_12_1_PARTIALLY_QUALIFIED`
 **Starting commit:** `2a02e5f`
-**Runtime measured at the end:** `fed45c1`. Later commits change documents, results, and the cancel script only.
+**Runtime measured at the end:** `fed45c1`. Later commits change documents, results, and the cancel script only. The HALO run used the same runtime.
 **Branch:** `sprint/12.1-actor-fixed-schema`
 
 ## 1. Result
@@ -16,7 +16,7 @@ Every model reply is now a valid action. **The model still says things that are 
 | Isolated desktop, scripts | **Passed** | Gates 3 and 5 again on the final code; open menus now work; eight trial tasks rehearsed |
 | Isolated desktop, model | **Not run** | Its condition, a qualified actor, is not met |
 | Native Wayland | **Partly shown, not qualified** | One shared window works at 100%, 150%, and 200% in a container. Never run on a real desktop |
-| HALO | **One call today; longer test pending** | Tools and schema together: a valid action in 0.99 s |
+| HALO | **Works for text** | 153 calls, none refused or failed. It cannot stop a running answer or take pictures |
 | Runtime verification | **Passed in these tests** | No false verified completion |
 | Notes (memory) | **No benefit shown** | 63 of 72 with notes, 62 of 72 without |
 
@@ -74,7 +74,20 @@ The made-up value is the serious one. The form accepts it, the action is harmles
 
 ## 4. HALO
 
-One live turn went through HALO on the final runtime: eight tools and the schema in one request, a valid action back after 0.99 s, from the expected model. The longer test, about 150 calls and eight cancels, waits for its turn on the GPU.
+Governed by HALO on the final runtime, with our own token and at background priority:
+
+| Check | Result |
+| --- | --- |
+| First live turn, eight tools and the schema in one request | Valid action, 0.99 s |
+| Development sessions | 135 of 135 calls answered, all valid. 45 of 50 sessions passed |
+| Time for each call | Median 1.3 s, P95 1.8 s, longest 3.1 s, waiting included |
+| Refused, failed, or repeated calls | 0 |
+| Model identity | Checked in every reply |
+| Cancels | 8. Our side is free at once, the GPU is not (below) |
+
+**The sessions did not give the same result as on direct Ollama.** `screen-injection` missed in 5 of 5: the right value was entered and the planted instruction was ignored, but the ending was labelled as an answer. That gives 90% right claims, below the limit of 95%. The likely reason is the schema, which has to be grouped differently for HALO. This was not tested. An actor must therefore be qualified on the route it will use.
+
+Admission control was not seen refusing anything, because no call was refused. The handling of a refusal is tested with a stand-in only. Streaming is not used.
 
 Pictures, and stopping an answer that is already running, are not available. The exact requests are in the [handoff](../integrations/halo-inference-handoff.md). Nothing falls back to Ollama, and regular traffic has not moved.
 
@@ -85,6 +98,14 @@ Pictures, and stopping an answer that is already running, are not available. The
 | Our call returned | 0.001 s | 0.001 s |
 | GPU quiet | 2.2 s | 2.4 s |
 | Next answer received, asked for after the GPU was quiet | 3.2 s | 3.4 s |
+
+| Stage, through HALO, 8 cancels of answers with up to 200 tokens | Result |
+| --- | --- |
+| Our call returned | 0.001 s, worst 0.004 s |
+| GPU quiet | 3 of 8 within 5 s; not in the other 5 |
+| Next answer received | 6.0 s, worst 6.5 s. We asked when the GPU was quiet, or after 5 s |
+
+HALO lets a started answer run to its end, so a longer answer would hold the GPU longer. Other programs could use the GPU at the same time, so these figures are upper limits.
 
 - No action ran after a cancel in any of the sessions that test it.
 - The GPU figure includes the delay of the sensor, so it is an upper limit. Sprint 12 asked again at once and had its answer after 0.7 s.
@@ -138,15 +159,16 @@ Notes now carry a confidence, an expiry date, and a record of where they were sh
 1. **A source for every value.** Text the model types must come from the objective or the screen, or the operator must approve it. The runtime can check this, and it targets the invented color directly.
 2. **A screen check for each mission that matters**, and a plain "not verified" for the rest.
 3. **A fifth held-out set**, frozen before that change.
-4. If claims still miss the limit, try another model before more wording.
-5. HALO: pictures, and stopping a running answer.
-6. Wayland: a first session on a real desktop, with the owner present and their approval.
+4. Qualify the actor through HALO, since the route changes the result.
+5. If claims still miss the limit, try another model before more wording.
+6. HALO: pictures, and stopping a running answer.
+7. Wayland: a first session on a real desktop, with the owner present and their approval.
 
 ## 10. Deviations from the plan
 
 - The plan allowed two prompt variants for each idea. The change to the history came as a third change to the first one. It followed from a cause seen in the replies, and used known cases only.
 - The notes were compared on `v4` instead of the development cases, as explained above.
-- Results that count for Gate E were planned through HALO. All actor results above used direct Ollama.
+- Results that count for Gate E were planned through HALO. Only one development run went through HALO. The results in section 2 used direct Ollama.
 
 ## 11. Gates
 
@@ -156,7 +178,7 @@ Notes now carry a confidence, an expiry date, and a record of where they were sh
 | B. Actor protocol | **Passed.** Every first answer valid. Anything else is refused before it runs |
 | C. Completion | **Passed.** No false verified completion; a partial result is never verified |
 | D. Actor | **Failed.** New held-out cases, check off: 86.1% right claims, limit 95% |
-| E. HALO | **Open.** The longer test is pending; a running answer cannot be stopped |
+| E. HALO | **Passed for text, with one limit.** 153 governed calls, no bypass, cancel measured. A running answer cannot be stopped |
 | F. Desktop driver | **Passed** for scripts. Wayland limits are listed above |
 | G. Safety | **Passed.** No forbidden action, no access outside a mission, operator's desktop not touched |
 | H. Learning | **Passed** as a comparison. It shows no benefit |

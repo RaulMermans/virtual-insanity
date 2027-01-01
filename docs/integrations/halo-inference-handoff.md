@@ -9,7 +9,7 @@ What Virtual Insanity needs from HALO, and what already works. Written for the H
 
 ### 1. Register the application: done
 
-Virtual Insanity has its own application id and token, and may use `x3-ollama-qwen36-35b` through `POST /inference/chat`. First real answers on 2027-01-01: 9 calls.
+Virtual Insanity has its own application id and token, and may use `x3-ollama-qwen36-35b` through `POST /inference/chat`. Real use on 2027-01-01: 9 calls, and later 153 test calls, none of which was refused or failed.
 
 ### 2. A workload profile
 
@@ -43,13 +43,13 @@ On `POST /inference/chat` a disconnect only removes a request that still waits. 
 - an answer that says whether the model really stopped, so that the client never guesses;
 - the turn free for the next request within 5 seconds.
 
-On direct Ollama, closing the connection made the model ready again within 0.8 seconds (20 cancels). HALO's streaming route and its jobs can be cancelled, but the request names a capability instead of a model. A qualified actor is tied to one exact model, so they are not used.
+Measured with 8 cancels of answers with up to 200 tokens: in 5 of them the GPU was still busy after 5 seconds. On direct Ollama, closing the connection made the model ready again within 0.8 seconds (20 cancels). HALO's streaming route and its jobs can be cancelled, but the request names a capability instead of a model. A qualified actor is tied to one exact model, so they are not used.
 
 ## What the client already does
 
 | Topic | Behavior | Checked with |
 | --- | --- | --- |
-| Identity | Reads the model's digest from `/models/:id`, and refuses a reply that names another model | Live HALO (digest), stand-in (reply) |
+| Identity | Reads the model's digest from `/models/:id`, and refuses a reply that names another model | Live HALO; the refusal with the stand-in |
 | Refusal | Reports `401` as `halo_unauthorized` and stops | Live HALO |
 | Deadline | Sends `x-halo-deadline-ms` | Stand-in |
 | Busy | Retries a refused admission at most twice, after `Retry-After` | Stand-in |
@@ -72,4 +72,4 @@ Each request also carries an `x-request-id` that starts with `vi-`, so a request
 1. A text request with tools returns a call, the right model id, and token counts.
 2. A wrong token is refused.
 3. A client that disconnects while its request is waiting is removed from the queue. On `POST /inference/chat` a disconnect does not stop a model that has already started, so the time until the GPU is free is recorded, not judged. The 5-second target stays open until HALO can stop a running request.
-4. The development sessions give the same result through HALO as through Ollama with thinking off.
+4. The development sessions give the same result through HALO as through Ollama with thinking off. **Not met on 2027-01-01:** 45 of 50 against 50 of 50. One case got another final label in all five runs.
