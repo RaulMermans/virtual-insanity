@@ -105,13 +105,14 @@ THINKING_TOKEN_ALLOWANCE = 4096
 
 STRUCTURED_REPLY = (
     " Reply with one JSON object and nothing else. To call a function: "
-    '{"action":{"kind":"tool","tool_id":"<function name>","arguments":{...}}}. To call finish: '
-    '{"action":{"kind":"finish","answer":"...","disposition":"..."}}. '
-    "You get a new turn after every function, and none after finish. If a step of the objective "
-    "is still open and CURRENT_PAGE has the control for it, call the function for that step; "
-    "never use finish to report progress or to name a next step. "
-    "If your answer says that the requested result is missing, the disposition is not "
-    "objective_completed."
+    '{"open_step":"...","action":{"kind":"tool","tool_id":"<function name>","arguments":{...}}}. '
+    'To call finish: {"open_step":"...","action":{"kind":"finish","answer":"...",'
+    '"disposition":"..."}}. '
+    "In open_step, name in a few words the first step of the objective that is not done yet and "
+    "can be done on CURRENT_PAGE, or write none. If it names a step, action must do that step. "
+    "You get a new turn after every function, and none after finish, so never use finish to "
+    "report progress. If your answer says that the requested result is missing, the disposition "
+    "is not objective_completed."
 )
 
 SYSTEM_NATIVE = (
@@ -245,10 +246,32 @@ def action_schema_v2(tool_ids: list[str]) -> dict[str, Any]:
     }
 
 
+def typed_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Show earlier actions in the form the next reply must have.
+
+    After a native call and its result, a model takes plain text for the place of its closing
+    answer, so it stopped halfway and summed up.
+    """
+
+    typed = []
+    for message in messages:
+        if message.get("tool_calls"):
+            call = message["tool_calls"][0]["function"]
+            action = {"kind": "tool", "tool_id": call["name"], "arguments": call["arguments"]}
+            message = {"role": "assistant", "content": json.dumps({"action": action})}
+        elif message["role"] == "tool":
+            text = f"Result of that function (untrusted data): {message['content']}"
+            message = {"role": "user", "content": text}
+        typed.append(message)
+    return typed
+
+
 def typed_action_schema(cards: list[dict[str, Any]]) -> dict[str, Any]:
     """One closed form per offered tool, and one for finishing. Prose fits none of them.
 
-    ``answer`` comes before ``disposition``, so a model describes the result before it labels it.
+    The order is part of the design, because a model writes from left to right. It names the open
+    step before it chooses to act or to stop, and the result before it labels it. ``open_step`` is
+    only its own note: nothing reads it.
     """
 
     def form(**fields: dict[str, Any]) -> dict[str, Any]:
@@ -273,7 +296,7 @@ def typed_action_schema(cards: list[dict[str, Any]]) -> dict[str, Any]:
         answer={"type": "string"},
         disposition={"type": "string", "enum": DISPOSITIONS},
     )
-    return form(action={"anyOf": [*actions, finish]})
+    return form(open_step={"type": "string"}, action={"anyOf": [*actions, finish]})
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -706,6 +729,7 @@ class OllamaProvider:
         }
         if request.structured:
             payload["format"] = self._typed_schema(cards)
+            payload["messages"] = typed_history(payload["messages"])
         try:
             body = self._http_json("/api/chat", payload, timeout=request.timeout_seconds)
         except ProviderError:

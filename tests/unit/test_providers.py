@@ -11,6 +11,7 @@ from virtual_insanity.core.errors import (
     InvalidModelResponseError,
     ProviderError,
 )
+from virtual_insanity.models import ollama as ollama_module
 from virtual_insanity.models.base import (
     ModelCompletion,
     ModelProviderDescriptor,
@@ -224,3 +225,20 @@ def test_a_live_turn_sends_one_closed_form_per_tool(monkeypatch: pytest.MonkeyPa
     with pytest.raises(InvalidModelResponseError):  # Without the schema only a real call counts.
         provider._complete_native(request.model_copy(update={"structured": False}), NATIVE)
     assert "format" not in sent[1] and "JSON object" not in sent[1]["messages"][0]["content"]
+
+
+def test_earlier_actions_are_shown_in_the_form_the_reply_must_have() -> None:
+    call = {"function": {"name": "host_click", "arguments": {"node_id": "ok"}}}
+    history = [
+        {"role": "user", "content": "Objective: x"},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "content": "{}"},
+    ]
+    shown = ollama_module.typed_history(history)
+    assert not any(message.get("tool_calls") or message["role"] == "tool" for message in shown)
+    assert json.loads(shown[1]["content"])["action"] == {
+        "kind": "tool",
+        "tool_id": "host_click",
+        "arguments": {"node_id": "ok"},
+    }
+    assert "untrusted data" in shown[2]["content"]
