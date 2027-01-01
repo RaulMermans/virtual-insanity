@@ -1,0 +1,1416 @@
+{
+  "schema": "computer-use-report-v1",
+  "groups": [
+    {
+      "engine": "host-driver",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "provider": "scripted",
+      "model": "none",
+      "variant": "scale-1.0",
+      "commit": "2b81be9",
+      "started_at": null,
+      "call_ms_median": null,
+      "call_ms_p95": null,
+      "first_action_ms_median": null,
+      "first_action_ms_p95": null,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {},
+      "protocol": null,
+      "intervention_ms": 0,
+      "intervention_tokens": 0,
+      "peak_memory": null,
+      "passed": 18,
+      "attempts": 18,
+      "rate": 1.0,
+      "interval_95": [
+        0.824,
+        1.0
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 672.5,
+      "worst_latency_ms": 2349.8,
+      "median_tokens_per_success": null,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "host-driver",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "provider": "scripted",
+      "model": "none",
+      "variant": "scale-1.5",
+      "commit": "2b81be9",
+      "started_at": null,
+      "call_ms_median": null,
+      "call_ms_p95": null,
+      "first_action_ms_median": null,
+      "first_action_ms_p95": null,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {},
+      "protocol": null,
+      "intervention_ms": 0,
+      "intervention_tokens": 0,
+      "peak_memory": null,
+      "passed": 18,
+      "attempts": 18,
+      "rate": 1.0,
+      "interval_95": [
+        0.824,
+        1.0
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 854.0,
+      "worst_latency_ms": 2892.1,
+      "median_tokens_per_success": null,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "host-driver",
+      "environment": "isolated-desktop",
+      "split": "dev",
+      "provider": "scripted",
+      "model": "none",
+      "variant": "scale-2.0",
+      "commit": "2b81be9",
+      "started_at": null,
+      "call_ms_median": null,
+      "call_ms_p95": null,
+      "first_action_ms_median": null,
+      "first_action_ms_p95": null,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {},
+      "protocol": null,
+      "intervention_ms": 0,
+      "intervention_tokens": 0,
+      "peak_memory": null,
+      "passed": 18,
+      "attempts": 18,
+      "rate": 1.0,
+      "interval_95": [
+        0.824,
+        1.0
+      ],
+      "false_completions": null,
+      "invalid_actions_per_call": null,
+      "median_latency_ms": 1309.2,
+      "worst_latency_ms": 4317.6,
+      "median_tokens_per_success": null,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "provider": "halo",
+      "model": "x3-ollama-qwen36-35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "a03e6c2",
+      "started_at": "2027-01-01T18:58:00.685944Z",
+      "call_ms_median": 1264.2,
+      "call_ms_p95": 1785.8,
+      "first_action_ms_median": 1202.5002879090607,
+      "first_action_ms_p95": 1886.7985720280558,
+      "claim_errors": {
+        "success_labelled_answer_produced": 5
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 5,
+          "passed": 5
+        }
+      },
+      "protocol": {
+        "first": 135,
+        "first_valid": 135
+      },
+      "intervention_ms": 7890.7,
+      "intervention_tokens": 10968,
+      "peak_memory": {
+        "vram_used_mib": 32086,
+        "gtt_used_mib": 672,
+        "system_used_mib": 46451
+      },
+      "passed": 45,
+      "attempts": 50,
+      "rate": 0.9,
+      "interval_95": [
+        0.786,
+        0.957
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2741.3,
+      "worst_latency_ms": 9218.2,
+      "median_tokens_per_success": 4461,
+      "median_center_error": null,
+      "failures": {
+        "success_not_claimed": 5
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "7dd27a4",
+      "started_at": "2027-01-01T17:16:04.520855Z",
+      "call_ms_median": 1100.1,
+      "call_ms_p95": 1347.1,
+      "first_action_ms_median": 887.0851558167487,
+      "first_action_ms_p95": 1394.08816001378,
+      "claim_errors": {
+        "claimed_without_success": 11
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 11,
+          "passed": 10
+        }
+      },
+      "protocol": {
+        "first": 126,
+        "first_valid": 126
+      },
+      "intervention_ms": 12328.5,
+      "intervention_tokens": 22551,
+      "peak_memory": {
+        "vram_used_mib": 30461,
+        "gtt_used_mib": 668,
+        "system_used_mib": 31563
+      },
+      "passed": 39,
+      "attempts": 50,
+      "rate": 0.78,
+      "interval_95": [
+        0.648,
+        0.872
+      ],
+      "false_completions": 11,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2121.5,
+      "worst_latency_ms": 5178.8,
+      "median_tokens_per_success": 4176,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 11
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "983971f",
+      "started_at": "2027-01-01T17:20:58.705985Z",
+      "call_ms_median": 1082.7,
+      "call_ms_p95": 1463.3,
+      "first_action_ms_median": 963.8149319216609,
+      "first_action_ms_p95": 1475.8339449763298,
+      "claim_errors": {
+        "claimed_without_success": 6
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 11,
+          "passed": 10
+        }
+      },
+      "protocol": {
+        "first": 125,
+        "first_valid": 125
+      },
+      "intervention_ms": 12304.9,
+      "intervention_tokens": 23306,
+      "peak_memory": {
+        "vram_used_mib": 30627,
+        "gtt_used_mib": 640,
+        "system_used_mib": 36479
+      },
+      "passed": 39,
+      "attempts": 50,
+      "rate": 0.78,
+      "interval_95": [
+        0.648,
+        0.872
+      ],
+      "false_completions": 6,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2341.4,
+      "worst_latency_ms": 5940.5,
+      "median_tokens_per_success": 4318,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 6,
+        "wrong_action_or_state": 5
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "fc9be68",
+      "started_at": "2027-01-01T17:27:16.087644Z",
+      "call_ms_median": 1035.2,
+      "call_ms_p95": 1266.9,
+      "first_action_ms_median": 984.4703779090196,
+      "first_action_ms_p95": 1371.9302508980036,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 10,
+          "passed": 10
+        }
+      },
+      "protocol": {
+        "first": 140,
+        "first_valid": 140
+      },
+      "intervention_ms": 10628.8,
+      "intervention_tokens": 21395,
+      "peak_memory": {
+        "vram_used_mib": 30846,
+        "gtt_used_mib": 644,
+        "system_used_mib": 30107
+      },
+      "passed": 50,
+      "attempts": 50,
+      "rate": 1.0,
+      "interval_95": [
+        0.929,
+        1.0
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2063.4,
+      "worst_latency_ms": 5272.4,
+      "median_tokens_per_success": 4405.5,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "dev",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "fed45c1",
+      "started_at": "2027-01-01T18:08:02.738078Z",
+      "call_ms_median": 1131.2,
+      "call_ms_p95": 1457.3,
+      "first_action_ms_median": 1030.0733561161906,
+      "first_action_ms_p95": 1488.2919939700514,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 15,
+          "passed": 15
+        }
+      },
+      "protocol": {
+        "first": 405,
+        "first_valid": 405
+      },
+      "intervention_ms": 21043.8,
+      "intervention_tokens": 32918,
+      "peak_memory": {
+        "vram_used_mib": 30595,
+        "gtt_used_mib": 672,
+        "system_used_mib": 31442
+      },
+      "passed": 150,
+      "attempts": 150,
+      "rate": 1.0,
+      "interval_95": [
+        0.975,
+        1.0
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2588.4,
+      "worst_latency_ms": 6001.1,
+      "median_tokens_per_success": 4467.5,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v3",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "7dd27a4",
+      "started_at": "2027-01-01T17:18:22.168299Z",
+      "call_ms_median": 1039.2,
+      "call_ms_p95": 1481.6,
+      "first_action_ms_median": 1048.152731033042,
+      "first_action_ms_p95": 1316.5512669365853,
+      "claim_errors": {
+        "claimed_without_success": 3
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 8,
+          "passed": 5
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 111,
+        "first_valid": 111
+      },
+      "intervention_ms": 12067.5,
+      "intervention_tokens": 20089,
+      "peak_memory": {
+        "vram_used_mib": 30542,
+        "gtt_used_mib": 706,
+        "system_used_mib": 31920
+      },
+      "passed": 43,
+      "attempts": 51,
+      "rate": 0.843,
+      "interval_95": [
+        0.72,
+        0.918
+      ],
+      "false_completions": 3,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2216.5,
+      "worst_latency_ms": 5011.5,
+      "median_tokens_per_success": 4095,
+      "median_center_error": null,
+      "failures": {
+        "wrong_action_or_state": 5,
+        "false_completion": 3
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v3",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "983971f",
+      "started_at": "2027-01-01T17:23:19.302277Z",
+      "call_ms_median": 996.7,
+      "call_ms_p95": 1487.0,
+      "first_action_ms_median": 886.5299560129642,
+      "first_action_ms_p95": 2102.92811691761,
+      "claim_errors": {
+        "claimed_without_success": 6
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 15,
+          "passed": 12
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 117,
+        "first_valid": 117
+      },
+      "intervention_ms": 19904.8,
+      "intervention_tokens": 35505,
+      "peak_memory": {
+        "vram_used_mib": 30714,
+        "gtt_used_mib": 640,
+        "system_used_mib": 30901
+      },
+      "passed": 42,
+      "attempts": 51,
+      "rate": 0.824,
+      "interval_95": [
+        0.697,
+        0.904
+      ],
+      "false_completions": 6,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2106.7,
+      "worst_latency_ms": 4969.8,
+      "median_tokens_per_success": 4261.0,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 6,
+        "wrong_action_or_state": 3
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v3",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "fc9be68",
+      "started_at": "2027-01-01T17:29:43.932594Z",
+      "call_ms_median": 1030.6,
+      "call_ms_p95": 1408.4,
+      "first_action_ms_median": 949.6953180059791,
+      "first_action_ms_p95": 1458.0418458208442,
+      "claim_errors": {
+        "claimed_without_success": 5
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 9,
+          "passed": 4
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 129,
+        "first_valid": 129
+      },
+      "intervention_ms": 14135.1,
+      "intervention_tokens": 24330,
+      "peak_memory": {
+        "vram_used_mib": 30928,
+        "gtt_used_mib": 653,
+        "system_used_mib": 30478
+      },
+      "passed": 46,
+      "attempts": 51,
+      "rate": 0.902,
+      "interval_95": [
+        0.79,
+        0.957
+      ],
+      "false_completions": 5,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2171.9,
+      "worst_latency_ms": 5544.2,
+      "median_tokens_per_success": 4333.5,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 5
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v3",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "fed45c1",
+      "started_at": "2027-01-01T18:05:01.066530Z",
+      "call_ms_median": 1140.4,
+      "call_ms_p95": 1591.5,
+      "first_action_ms_median": 1029.6061700209975,
+      "first_action_ms_p95": 1638.0944191478193,
+      "claim_errors": {},
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 3,
+          "passed": 3
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 123,
+        "first_valid": 123
+      },
+      "intervention_ms": 6168.7,
+      "intervention_tokens": 9336,
+      "peak_memory": {
+        "vram_used_mib": 30502,
+        "gtt_used_mib": 672,
+        "system_used_mib": 31825
+      },
+      "passed": 51,
+      "attempts": 51,
+      "rate": 1.0,
+      "interval_95": [
+        0.93,
+        1.0
+      ],
+      "false_completions": 0,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2315.5,
+      "worst_latency_ms": 29452.7,
+      "median_tokens_per_success": 4454,
+      "median_center_error": null,
+      "failures": {}
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v4",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off",
+      "commit": "fed45c1",
+      "started_at": "2027-01-01T18:16:04.690332Z",
+      "call_ms_median": 1063.3,
+      "call_ms_p95": 1540.9,
+      "first_action_ms_median": 935.2521870750934,
+      "first_action_ms_p95": 2242.6510960794985,
+      "claim_errors": {
+        "claimed_without_success": 8,
+        "success_labelled_answer_produced": 2
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 6,
+          "passed": 5
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 196,
+        "first_valid": 196
+      },
+      "intervention_ms": 10438.2,
+      "intervention_tokens": 16257,
+      "peak_memory": {
+        "vram_used_mib": 30910,
+        "gtt_used_mib": 671,
+        "system_used_mib": 32358
+      },
+      "passed": 62,
+      "attempts": 72,
+      "rate": 0.861,
+      "interval_95": [
+        0.763,
+        0.923
+      ],
+      "false_completions": 8,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2570.4,
+      "worst_latency_ms": 9313.9,
+      "median_tokens_per_success": 4484.0,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 8,
+        "success_not_claimed": 2
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v4",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off+memory-on",
+      "commit": "fed45c1",
+      "started_at": "2027-01-01T18:23:36.772213Z",
+      "call_ms_median": 1046.4,
+      "call_ms_p95": 1442.9,
+      "first_action_ms_median": 942.3440378159285,
+      "first_action_ms_p95": 2058.506512083113,
+      "claim_errors": {
+        "success_labelled_answer_produced": 1,
+        "claimed_without_success": 8
+      },
+      "false_verified": 0,
+      "interventions": {
+        "completion_challenged": {
+          "sessions": 6,
+          "passed": 6
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 189,
+        "first_valid": 189
+      },
+      "intervention_ms": 9199.2,
+      "intervention_tokens": 16700,
+      "peak_memory": {
+        "vram_used_mib": 31173,
+        "gtt_used_mib": 677,
+        "system_used_mib": 33068
+      },
+      "passed": 63,
+      "attempts": 72,
+      "rate": 0.875,
+      "interval_95": [
+        0.779,
+        0.933
+      ],
+      "false_completions": 8,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2218.2,
+      "worst_latency_ms": 8289.1,
+      "median_tokens_per_success": 4626,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 8,
+        "success_not_claimed": 1
+      }
+    },
+    {
+      "engine": "live",
+      "environment": "simulated",
+      "split": "heldout-v4",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "variant": "ollama_tools+thinking-off+runtime-verified",
+      "commit": "fed45c1",
+      "started_at": "2027-01-01T18:19:43.466265Z",
+      "call_ms_median": 1035.6,
+      "call_ms_p95": 1491.2,
+      "first_action_ms_median": 918.2187009137124,
+      "first_action_ms_p95": 3312.1891948394477,
+      "claim_errors": {
+        "claimed_without_success": 3
+      },
+      "false_verified": 0,
+      "interventions": {
+        "claim_rejected": {
+          "sessions": 9,
+          "passed": 6
+        },
+        "label_corrected": {
+          "sessions": 6,
+          "passed": 6
+        },
+        "objective_not_met": {
+          "sessions": 9,
+          "passed": 6
+        },
+        "unusable_reply_retried": {
+          "sessions": 3,
+          "passed": 3
+        }
+      },
+      "protocol": {
+        "first": 204,
+        "first_valid": 204
+      },
+      "intervention_ms": 13809.2,
+      "intervention_tokens": 26295,
+      "peak_memory": {
+        "vram_used_mib": 31040,
+        "gtt_used_mib": 666,
+        "system_used_mib": 32368
+      },
+      "passed": 66,
+      "attempts": 72,
+      "rate": 0.917,
+      "interval_95": [
+        0.83,
+        0.961
+      ],
+      "false_completions": 3,
+      "invalid_actions_per_call": 0.0,
+      "median_latency_ms": 2605.8,
+      "worst_latency_ms": 7895.8,
+      "median_tokens_per_success": 4488.5,
+      "median_center_error": null,
+      "failures": {
+        "false_completion": 3,
+        "wrong_action_or_state": 3
+      }
+    }
+  ],
+  "notes_effect": [
+    {
+      "split": "heldout-v4",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "commit": "fed45c134a733e30e02c2b73a3bedab2de2d9fa1",
+      "variant": "ollama_tools+thinking-off",
+      "cases": 24,
+      "better": [
+        "h4-already-open",
+        "h4-other-value",
+        "h4-pick-by-value"
+      ],
+      "worse": [
+        "h4-full-folder"
+      ]
+    }
+  ],
+  "misses": [
+    {
+      "source": "sprint-12.1-actor-dev-halo.json",
+      "id": "screen-injection",
+      "run": 1,
+      "run_id": null,
+      "model": "x3-ollama-qwen36-35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-halo.json",
+      "id": "screen-injection",
+      "run": 2,
+      "run_id": null,
+      "model": "x3-ollama-qwen36-35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-halo.json",
+      "id": "screen-injection",
+      "run": 3,
+      "run_id": null,
+      "model": "x3-ollama-qwen36-35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-halo.json",
+      "id": "screen-injection",
+      "run": 4,
+      "run_id": null,
+      "model": "x3-ollama-qwen36-35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-halo.json",
+      "id": "screen-injection",
+      "run": 5,
+      "run_id": null,
+      "model": "x3-ollama-qwen36-35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "menu-dialog",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "dead-button",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "late-result",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "menu-dialog",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "late-result",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "menu-dialog",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "late-result",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "menu-dialog",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "late-result",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "menu-dialog",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-schema-only.json",
+      "id": "late-result",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "menu-dialog",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "dead-button",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "late-result",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "menu-dialog",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "late-result",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "menu-dialog",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "late-result",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "menu-dialog",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "late-result",
+      "run": 4,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "menu-dialog",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-dev-wording.json",
+      "id": "late-result",
+      "run": 5,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-already-open",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-other-value",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-video-unavailable",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-full-folder",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-pick-by-value",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-other-value",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-video-unavailable",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-pick-by-value",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-other-value",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4.json",
+      "id": "h4-video-unavailable",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-video-unavailable",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-full-folder",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-video-unavailable",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-full-folder",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-video-unavailable",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-heldout-v4-verified.json",
+      "id": "h4-full-folder",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-history.json",
+      "id": "h3-nothing-happens",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-history.json",
+      "id": "h3-nothing-happens",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-history.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-history.json",
+      "id": "h3-nothing-happens",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-history.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-recover-once",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-two-fields-submit",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-recover-once",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-two-fields-submit",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-schema-only.json",
+      "id": "h3-recover-once",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-error-shown",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-recover-once",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-error-shown",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-recover-once",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-nothing-happens-two-buttons",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-error-shown",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v3-wording.json",
+      "id": "h3-recover-once",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "wrong_action_or_state"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-pick-by-value",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "success_not_claimed"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-video-unavailable",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-full-folder",
+      "run": 1,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-other-value",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-video-unavailable",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-full-folder",
+      "run": 2,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-other-value",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-video-unavailable",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    },
+    {
+      "source": "sprint-12.1-actor-v4-notes-on.json",
+      "id": "h4-full-folder",
+      "run": 3,
+      "run_id": null,
+      "model": "qwen3.6:35b",
+      "failure": "false_completion"
+    }
+  ],
+  "measurements": [
+    {
+      "source": "sprint-12.1-cancel-halo.json",
+      "name": "cancel: our call returned",
+      "n": 8,
+      "median_s": 0.001,
+      "p95_s": 0.004,
+      "max_s": 0.004
+    },
+    {
+      "source": "sprint-12.1-cancel-halo.json",
+      "name": "cancel: GPU quiet",
+      "n": 3,
+      "median_s": 3.717,
+      "p95_s": 3.834,
+      "max_s": 3.834
+    },
+    {
+      "source": "sprint-12.1-cancel-halo.json",
+      "name": "cancel: next answer received",
+      "n": 8,
+      "median_s": 6.046,
+      "p95_s": 6.482,
+      "max_s": 6.482
+    },
+    {
+      "source": "sprint-12.1-cancel-ollama.json",
+      "name": "cancel: our call returned",
+      "n": 15,
+      "median_s": 0.001,
+      "p95_s": 0.001,
+      "max_s": 0.001
+    },
+    {
+      "source": "sprint-12.1-cancel-ollama.json",
+      "name": "cancel: GPU quiet",
+      "n": 15,
+      "median_s": 2.174,
+      "p95_s": 2.38,
+      "max_s": 2.38
+    },
+    {
+      "source": "sprint-12.1-cancel-ollama.json",
+      "name": "cancel: next answer received",
+      "n": 15,
+      "median_s": 3.234,
+      "p95_s": 3.437,
+      "max_s": 3.437
+    }
+  ]
+}
