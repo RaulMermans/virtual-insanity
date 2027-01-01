@@ -314,7 +314,6 @@ class LiveSession:
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
         self._asking: int | None = None  # The thread that waits for the model, if any.
-        self._acted = False  # Any action that was carried out, looking excluded.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -995,12 +994,12 @@ class LiveSession:
             if (
                 completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
                 and not state.get("challenged")
-                and (self._no_effect or not self._acted)
+                and (self._no_effect or self._nothing_attempted(state))
             ):
                 self._intervene(
                     "completion_challenged",
                     "the last action changed nothing on screen"
-                    if self._acted
+                    if self._no_effect
                     else "nothing was done",
                     proposed=completion.disposition,
                 )
@@ -1008,7 +1007,7 @@ class LiveSession:
                     **update,
                     "challenged": True,
                     "error_class": "no_observed_effect",
-                    "error_detail": NO_EFFECT if self._acted else NO_ACTION,
+                    "error_detail": NO_EFFECT if self._no_effect else NO_ACTION,
                     "route": "checkpoint",
                 }
             return self._conclude(state, update, completion)
@@ -1175,12 +1174,21 @@ class LiveSession:
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
         self._note_outcome(ok=True, changed=output.get("changed"))
-        self._acted = self._acted or not tool_id.endswith(("_observe", "_wait"))
         if output.get("performed"):
             # Risky actions are left out: a challenge could make the model send something twice.
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
             self._no_effect = repeatable and output.get("changed") is False
         return self._observed(state, tool_id, arguments, output)
+
+    def _nothing_attempted(self, state: _GraphState) -> bool:
+        """Refused and failed actions count as attempts: one may have gone through.
+
+        Left out: modes that never act, and sessions whose own screen check decides.
+        """
+        if self.mode in {AutonomyMode.DRY_RUN, AutonomyMode.GUIDE} or self._expect_screen:
+            return False
+        seen = [str(item.get("tool_id")) for item in state.get("observations") or []]
+        return all(tool_id.endswith(("_observe", "_wait")) for tool_id in seen)
 
     # --- observations ------------------------------------------------------------------
 

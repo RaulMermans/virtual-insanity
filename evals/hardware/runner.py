@@ -249,7 +249,9 @@ def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
         for tool_id, arguments in case["script"]
     ]
     disposition = case.get("finish", "objective_completed")
-    return [*steps, ModelCompletion(kind="finish", answer="", disposition=disposition, **base)]
+    finish = ModelCompletion(kind="finish", answer="", disposition=disposition, **base)
+    # A success claim without any action is questioned once, so its script answers twice.
+    return [*steps, finish] if steps else [finish, finish]
 
 
 def run_case(

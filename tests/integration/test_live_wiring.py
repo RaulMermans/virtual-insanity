@@ -285,7 +285,7 @@ def test_steering_changes_the_next_turn(tmp_path: Path) -> None:
 
 
 def test_input_after_the_end_is_refused(tmp_path: Path) -> None:
-    rig = Rig(tmp_path, [DONE])
+    rig = Rig(tmp_path, [DONE, DONE])
     rig.session.run("finish")
     for text in ("scroll down", "do more"):
         with pytest.raises(VirtualInsanityError, match="completed"):

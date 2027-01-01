@@ -216,6 +216,28 @@ def test_unregistered_tools_are_refused_by_the_registry_actuator() -> None:
     assert "step_completed" not in kinds(session)
 
 
+def test_success_claimed_without_any_action_is_questioned_once() -> None:
+    session, _, provider = make([finish(), finish("it was already so")])
+    assert session.run("make it bold").answer == "it was already so"
+    assert "you took no action" in str(provider.requests[1].last_error_detail)
+    session, _, provider = make([press("Send"), finish()])
+    held = session.run("send it")
+    assert held.approval_id
+    session.resolve_approval(held.approval_id, DECLINE)
+    assert len(provider.requests) == 2  # A refused attempt is an attempt.
+
+
+def test_after_a_useless_action_only_the_schema_is_accepted() -> None:
+    class Dead(Panel):
+        def perform(self, action: ActionDescriptor, permit: ActionPermit) -> dict[str, Any]:
+            return {**super().perform(action, permit), "performed": True, "changed": False}
+
+    session, _, provider = make([press("Dead"), ending("execution_blocked")], panel=Dead())
+    session.run("press Dead")
+    assert [item.prompt_role for item in provider.requests] == ["act", "repair"]
+    assert provider.requests[1].last_error_class == "no_observed_effect"
+
+
 # --- cancellation ----------------------------------------------------------------------
 
 
@@ -620,7 +642,7 @@ def test_fast_command_failure_is_not_reported_as_success() -> None:
 
 
 def test_unsupported_fast_command_uses_the_model() -> None:
-    session, _, provider = make([finish("closed")])
+    session, _, provider = make([finish("closed")] * 2)
     assert session.run("close tab").answer == "closed"
     assert provider.requests[0].objective == "close tab"
 
