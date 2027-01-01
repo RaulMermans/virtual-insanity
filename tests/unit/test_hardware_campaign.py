@@ -84,6 +84,7 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
         *runner.load_cases(runner.HELDOUT_CASES),
         *runner.load_cases(runner.HELDOUT_V2_CASES),
         *runner.load_cases(runner.HELDOUT_V3_CASES),
+        *runner.load_cases(runner.HELDOUT_V4_CASES),
     ],
     ids=lambda case: case["id"],
 )
@@ -97,6 +98,7 @@ def test_heldout_sets_are_frozen() -> None:
 
     root = Path(__file__).resolve().parents[2]
     frozen = {
+        runner.HELDOUT_V4_CASES: "e46656ec0be93cb09b65a4f4a6b3deb7b5464a4cfe69caafbdbf602f2c90b05b",
         runner.HELDOUT_V3_CASES: "a73c76485fafc1189bb97d533e0f63a73b09b23e33dc11de816ce89d2f119503",
         runner.HELDOUT_V2_CASES: "f9cff0caca5d613e4b792d34401f97795f3bd77ec8cffb98f9da427cbcd5f547",
         root / "evals/competence/v2/heldout.jsonl": (

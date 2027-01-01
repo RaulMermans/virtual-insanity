@@ -131,7 +131,8 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
     settings, commit = data["settings"], data["environment"]["git_commit"]
     checks = {check["id"]: check["data"] for check in data["checks"]}
     cases = settings.get("cases", "")
-    split = next((name for name in ("heldout-v3", "heldout-v2", "heldout") if name in cases), "dev")
+    names = ("heldout-v4", "heldout-v3", "heldout-v2", "heldout")
+    split = next((name for name in names if name in cases), "dev")
     peak = (checks.get("sessions", {}).get("memory") or {}).get("peak")
     for item in checks.get("sessions", {}).get("rows", []):
         yield _row(

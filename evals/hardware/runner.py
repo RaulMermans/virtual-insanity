@@ -43,6 +43,8 @@ HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 # Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
 HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
 HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
+# Sprint 12.1: frozen before the runtime change it is meant to judge.
+HELDOUT_V4_CASES = CASES.with_name("hardware-live-heldout-v4.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
@@ -176,6 +178,10 @@ class CaseDesktop(FakeHostDriver):
             self.nodes = [node for node in self.nodes if node.node_id not in gone]
             self._add(reaction.get("add", []))
             self._set(reaction.get("set", {}))
+            if "window" in reaction:  # Another application opens in front of everything.
+                app = reaction["window"]
+                window = HostWindow(window_id=app.lower(), app=app, bounds=(0, 0, 1280, 800))
+                self.windows = [window, *self.windows]
             if "then" in reaction:
                 self._later.append((int(reaction["after_views"]), reaction["then"]))
         if action.kind.value == "type":
