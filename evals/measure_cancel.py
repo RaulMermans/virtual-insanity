@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,17 +69,24 @@ def request(text: str, tokens: int) -> ModelRequest:
     return ModelRequest(
         run_id="measure-cancel",
         objective=text,
-        timeout_seconds=60,
+        timeout_seconds=120,
         max_output_tokens=tokens,
         structured=True,
     )
 
 
-def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dict[str, Any]:
+def measure(
+    provider: OllamaProvider,
+    busy: Callable[[], int],
+    runs: int,
+    *,
+    pause: float = 0.0,
+    gpu_wait: float = WAIT_SECONDS,
+) -> dict[str, Any]:
     client: list[float | None] = []
     gpu: list[float | None] = []
     ready: list[float | None] = []
-    ids: list[str | None] = []
+    cut: list[dict[str, str | None]] = []
     too_early = failed = 0
     for run in range(runs):
         done = threading.Event()
@@ -98,24 +106,26 @@ def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dic
             too_early += 1
             thread.join()
             continue
-        ids.append(getattr(provider, "last_request_id", None))
+        request_id = getattr(provider, "last_request_id", None)
+        cut.append({"request_id": request_id, "disconnected_at": datetime.now(UTC).isoformat()})
         start = time.monotonic()
         assert thread.ident is not None
         provider.stop_request(thread.ident)
         client.append(time.monotonic() - start if done.wait(WAIT_SECONDS) else None)
-        gpu.append(quiet_after(busy, start))
+        gpu.append(quiet_after(busy, start, gpu_wait))
         try:
             provider.complete(request("Finish now with the answer yes.", 60))
         except Exception:
             failed += 1
         ready.append(time.monotonic() - start)
         thread.join(WAIT_SECONDS)
+        time.sleep(pause)
     return {
         "cancel: our call returned": summary(client),
         "cancel: GPU quiet": summary(gpu),
         "cancel: next answer received": summary(ready),
         "ended_before_cancel": too_early,
-        "cancelled_request_ids": [item for item in ids if item],
+        "cancels": cut,
         "next_call_failed": failed,
     }
 
@@ -126,6 +136,8 @@ def main() -> int:
     parser.add_argument("--model", required=True)
     parser.add_argument("--halo-token-file", type=Path)
     parser.add_argument("--runs", type=int, default=8)
+    parser.add_argument("--pause", type=float, default=0.0, help="seconds between two cancels")
+    parser.add_argument("--gpu-wait", type=float, default=WAIT_SECONDS)
     parser.add_argument("--output", type=Path, required=True, help="new file; never replaces one")
     args = parser.parse_args()
     sensor = next(iter(sorted(Path("/sys/class/drm").glob("card*/device/gpu_busy_percent"))), None)
@@ -137,13 +149,19 @@ def main() -> int:
     if args.provider == "halo":
         if args.halo_token_file is None:
             raise SystemExit("--provider halo needs --halo-token-file")
-        provider = HaloProvider(args.model, token_file=args.halo_token_file, timeout_seconds=60)
+        provider = HaloProvider(args.model, token_file=args.halo_token_file, timeout_seconds=120)
     else:
         provider = OllamaProvider(
             args.model, timeout_seconds=60, action_protocol="ollama_tools", thinking=False
         )
     provider.complete(request("Finish now with the answer yes.", 60))  # Loads the model.
-    found = measure(provider, lambda: int(sensor.read_text()), args.runs)
+    found = measure(
+        provider,
+        lambda: int(sensor.read_text()),
+        args.runs,
+        pause=args.pause,
+        gpu_wait=args.gpu_wait,
+    )
     used = (sensor.parent / "mem_info_vram_used").read_text()
     result = {
         "provider": args.provider,
