@@ -64,7 +64,7 @@ APPS = {
     "form4": (["python3", "/tmp/host_form.py", "4", "Form"], "Form"),
     "vault": (["python3", "/tmp/host_form.py", "vault"], "Vault"),
     "mousepad": (["mousepad"], "Mousepad"),
-    "note": (["mousepad", NOTE], "Mousepad"),  # An empty file, so Save asks for no name.
+    "note": (["mousepad", NOTE], "Mousepad"),  # An existing file, so Save asks for no name.
 }
 _PLACES = {"Form": (60, 40), "Mousepad": (60, 40), "Vault": (900, 100)}
 _KEYS = {"next_tab": "ctrl+Tab", "previous_tab": "ctrl+shift+Tab", "close_tab": "ctrl+w"}
@@ -95,12 +95,15 @@ class IsolatedHostDriver:
     # The SDK refuses a real model unless the caller passes a matching ActorQualification.
     scripted_only = True
 
-    def __init__(self, *, scale: float = 1.0, apps: tuple[str, ...] = ("form3", "vault")) -> None:
+    def __init__(
+        self, *, scale: float = 1.0, apps: tuple[str, ...] = ("form3", "vault"), note: str = ""
+    ) -> None:
         if scale not in SCALES:
             raise ValueError(f"scale must be one of {SCALES}")
         if not apps or not set(apps) <= set(APPS):
             raise ValueError(f"apps must be some of {sorted(APPS)}")
         self.apps = apps
+        self._note = note
         self.scale = scale
         self.pixel_size = (round(LOGICAL_SIZE[0] * scale), round(LOGICAL_SIZE[1] * scale))
         self.container = f"vi-host-{uuid.uuid4().hex[:12]}"
@@ -161,7 +164,7 @@ class IsolatedHostDriver:
                 program = (DOCKERFILE_DIR / "apps" / name).read_bytes()
                 self._exec("sh", "-c", f"cat > /tmp/{name}", stdin=program)
             self._until(lambda: self._screen()["size"] == [width, height], deadline)
-            self._exec("touch", NOTE)
+            self._exec("sh", "-c", f"cat > {NOTE}", stdin=self._note.encode())
             for app in self.apps:
                 argv, title = APPS[app]
                 subprocess.run(
@@ -174,8 +177,13 @@ class IsolatedHostDriver:
                 x, y = (str(round(part * self.scale)) for part in _PLACES[title])
                 self._exec("xdotool", "windowmove", window.window_id, x, y)
             front = self._opened(APPS[self.apps[0]][1], deadline)
-            self._exec("xdotool", "windowactivate", front.window_id)
-            self._until(lambda: self.active_window().window_id == front.window_id, deadline)
+
+            def in_front() -> bool:
+                # Asked again each time: a window manager that is still starting ignores it.
+                self._exec("xdotool", "windowactivate", front.window_id)
+                return self.active_window().window_id == front.window_id
+
+            self._until(in_front, deadline)
             self._until(lambda: bool(self.get_accessibility_tree(lambda _: False)), deadline)
             self._last_input = time.monotonic()
         except BaseException:

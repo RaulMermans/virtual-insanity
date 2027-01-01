@@ -119,6 +119,21 @@ def place(frame, window):
     return None
 
 
+def title(window):
+    return {
+        "id": f"{window['id']}:title",
+        "window": window["id"],
+        "app": window["app"],
+        "role": "text",
+        "label": window["title"],
+        "value": None,
+        "bounds": [0, 0, 1, 1],
+        "usable": False,
+        "enabled": True,
+        "focused": False,
+    }
+
+
 def tree(screen, skipped):
     import gi
 
@@ -182,7 +197,9 @@ def tree(screen, skipped):
                     "window": (owner or window)["id"],
                     "app": window["app"],
                     "role": role,
-                    "label": label or (node.get_description() or "").strip(),
+                    "label": label
+                    or (node.get_description() or "").strip()
+                    or ("Text area" if role == "textbox" else ""),
                     "value": value,
                     "bounds": bounds,
                     "usable": usable,
@@ -210,6 +227,8 @@ def tree(screen, skipped):
                 # Two windows that look the same cannot be told apart, so neither is offered.
                 if len(same) != 1 or same[0]["id"] in skipped:
                     continue
+                # The title tells an unsaved document from a saved one.
+                rows.append(title(same[0]))
                 size = frame.get_extents(Atspi.CoordType.WINDOW)
                 visit(frame, same[0], place(size, same[0]), str(index))
         except (GLib.Error, AttributeError):
