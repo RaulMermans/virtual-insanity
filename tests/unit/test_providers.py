@@ -159,29 +159,3 @@ def test_live_finish_wording_does_not_reach_the_agent() -> None:
     assert digest == "11bd145296cd95529729ddfe785a02862bb6056f8b0b9f14f2cf3307f18abe13"
     live = protocol.native_tool_definitions([], finish_description="live")
     assert live[-1]["function"]["description"] == "live"
-
-
-@pytest.mark.parametrize(
-    ("finish", "changed", "reminded"),
-    [("live", False, True), ("live", True, False), (None, False, False)],
-)
-def test_only_a_live_action_without_effect_brings_the_reminder(
-    finish: str | None, changed: bool, reminded: bool
-) -> None:
-    from virtual_insanity.models.ollama import _live_reminder
-
-    request = ModelRequest(
-        run_id="r",
-        objective="o",
-        timeout_seconds=5,
-        finish_description=finish,
-        observations=[
-            {
-                "tool_id": "host_click",
-                "ok": True,
-                "output": {"performed": True, "changed": changed},
-            },
-            {"tool_id": "host_observe", "ok": True, "output": {"changed": False}},
-        ],
-    )
-    assert (_live_reminder(request) is not None) is reminded

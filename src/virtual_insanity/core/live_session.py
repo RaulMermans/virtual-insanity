@@ -88,6 +88,10 @@ DECLINED = (
     "effect, unless the objective tells you to ask again. If the objective needs it, finish with "
     "execution_blocked"
 )
+NO_EFFECT = (
+    "your last action changed nothing on screen, so it does not show success; check the current "
+    "page, then act or finish with a disposition that matches it"
+)
 SUCCESS_LABELS = frozenset(
     {FinishDisposition.OBJECTIVE_COMPLETED.value, FinishDisposition.ANSWER_PRODUCED.value}
 )
@@ -940,8 +944,9 @@ class LiveSession:
             tool_ids=[str(card["tool_id"]) for card in cards],
             tools=cards,
             observations=packed.observations,
-            last_error_class=state.get("error_class"),
-            last_error_detail=state.get("error_detail"),
+            last_error_class=state.get("error_class")
+            or ("no_observed_effect" if self._no_effect else None),
+            last_error_detail=state.get("error_detail") or (NO_EFFECT if self._no_effect else None),
             max_output_tokens=min(1024, remaining_tokens),
             remaining_tokens=remaining_tokens,
             remaining_steps=self._max_steps - steps + 1,
@@ -951,7 +956,8 @@ class LiveSession:
             retained_facts=packed.facts,
             finish_description=LIVE_FINISH,
             # A repeated question gets the same unreadable reply at temperature 0.
-            prompt_role="repair" if state.get("invalid") else "act",
+            # After a useless action models tend to report in prose, so only the schema is accepted.
+            prompt_role="repair" if state.get("invalid") or self._no_effect else "act",
         )
         completion = self._ask(request)
         if completion is None:
@@ -995,9 +1001,7 @@ class LiveSession:
                     **update,
                     "challenged": True,
                     "error_class": "no_observed_effect",
-                    "error_detail": "your last action changed nothing on screen, so it does not "
-                    "show success; check the current page, then act or finish with a disposition "
-                    "that matches it",
+                    "error_detail": NO_EFFECT,
                     "route": "checkpoint",
                 }
             return self._conclude(state, update, completion)

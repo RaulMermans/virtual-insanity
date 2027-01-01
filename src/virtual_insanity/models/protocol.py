@@ -143,10 +143,6 @@ def completion_from_native_message(message: dict[str, Any], *, model_id: str) ->
     raise InvalidModelResponseError("native tool response had no tool call")
 
 
-# Told to "say" that something failed, models write prose, which no runtime can act on.
-LIVE_REPLY = "Reply with one function call. To say something, call finish and write it in answer."
-
-
 def native_messages(
     *,
     system: str,
@@ -161,7 +157,6 @@ def native_messages(
     retained_facts: list[dict[str, Any]] | None = None,
     mission_plan: dict[str, Any] | None = None,
     active_subgoal: dict[str, Any] | None = None,
-    closing: str | None = None,
 ) -> list[dict[str, Any]]:
     user_parts = [f"Objective: {objective}"]
     if output_contract:
@@ -228,7 +223,4 @@ def native_messages(
         if last_error_detail:
             recover += f"\nDetail: {last_error_detail}"
         messages.append({"role": "user", "content": recover})
-    if closing:
-        # Its own message, so that trusted guidance never sits inside untrusted tool output.
-        messages.append({"role": "user", "content": closing})
     return messages
