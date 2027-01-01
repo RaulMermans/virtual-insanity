@@ -130,6 +130,23 @@ def test_native_messages_include_output_contract() -> None:
     assert "350" not in messages[1]["content"]
 
 
+def test_a_closing_reminder_is_its_own_message_and_only_when_given() -> None:
+    def build(closing: str | None) -> list[dict[str, object]]:
+        return native_messages(
+            system="sys",
+            objective="press Refresh",
+            observations=[{"tool_id": "host_click", "ok": True, "output": {"changed": False}}],
+            last_error_class=None,
+            last_error_detail=None,
+            remaining=None,
+            working_state=None,
+            closing=closing,
+        )
+
+    assert build("call finish")[-1] == {"role": "user", "content": "call finish"}
+    assert build("call finish")[:-1] == build(None)
+
+
 def test_native_rejects_empty_message() -> None:
     with pytest.raises(InvalidModelResponseError):
         completion_from_native_message({"content": ""}, model_id="local")

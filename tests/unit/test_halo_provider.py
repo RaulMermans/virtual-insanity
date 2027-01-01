@@ -176,6 +176,7 @@ def test_what_halo_cannot_carry_is_refused_before_sending() -> None:
     for payload in (
         {"messages": [picture]},
         {"messages": [long]},
+        {"messages": [{"role": "user", "content": "x" * 30_000}] * 2},
         {"messages": [], "tools": many},
     ):
         with pytest.raises(ProviderError) as caught:

@@ -25,6 +25,7 @@ from virtual_insanity.models.base import (
     sanitize_provider_error,
 )
 from virtual_insanity.models.protocol import (
+    LIVE_REPLY,
     ActionProtocol,
     completion_from_native_message,
     native_messages,
@@ -644,6 +645,7 @@ class OllamaProvider:
                 retained_facts=list(request.retained_facts),
                 mission_plan=request.mission_plan,
                 active_subgoal=request.active_subgoal,
+                closing=LIVE_REPLY if request.finish_description else None,
             ),
             "options": self._sampling_options(request),
         }

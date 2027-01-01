@@ -31,6 +31,7 @@ from virtual_insanity.models.protocol import ActionProtocol
 DEFAULT_HALO_URL = "http://127.0.0.1:4310"
 # HALO's documented defaults for an application without a profile of its own.
 MAX_BODY_BYTES = 65_536
+MAX_INPUT_BYTES = 56_000  # Messages and tools together.
 MAX_MESSAGES = 64
 MAX_MESSAGE_CHARS = 32_000
 MAX_TOOLS = 16
@@ -105,6 +106,9 @@ def halo_request(payload: dict[str, Any]) -> dict[str, Any]:
         raise _too_large(f"{len(messages)} messages, {MAX_MESSAGES} allowed")
     if any(len(message["content"]) > MAX_MESSAGE_CHARS for message in messages):
         raise _too_large("message length")
+    size = len(json.dumps([messages, tools]).encode())
+    if size > MAX_INPUT_BYTES:
+        raise _too_large(f"{size} input bytes, {MAX_INPUT_BYTES} allowed")
     options = payload.get("options", {})
     body: dict[str, Any] = {
         "modelId": payload["model"],

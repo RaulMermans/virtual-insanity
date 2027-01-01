@@ -32,6 +32,7 @@ from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
 from virtual_insanity.execution.tool_actuator import CombinedActuator, ToolActuator
 from virtual_insanity.models.base import ModelCompletion, ModelRequest
 from virtual_insanity.models.factory import provider_from_settings
+from virtual_insanity.models.halo import MAX_TOOLS
 from virtual_insanity.models.scripted import load_script
 from virtual_insanity.observability.local_sink import MemorySink
 from virtual_insanity.sdk.telemetry import RunTelemetry, summarize_trace_events
@@ -387,3 +388,10 @@ def test_script_files_feed_the_factory(tmp_path: Path) -> None:
             load_script(path)
     with pytest.raises(ConfigurationError):
         load_script(tmp_path / "missing.jsonl")
+
+
+def test_an_empty_workspace_offers_no_file_readers_and_fits_halo(tmp_path: Path) -> None:
+    session = Rig(tmp_path, []).session
+    names = {card["tool_id"] for card in session._actuator.tools()}
+    assert "host_click" in names and not names & {"csv_query", "pdf_extract", "image_ask"}
+    assert len(names) + 1 <= MAX_TOOLS  # finish is added by the provider
