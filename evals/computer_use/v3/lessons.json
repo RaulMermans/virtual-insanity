@@ -1,0 +1,303 @@
+{
+  "schema": "computer-use-lessons-v3",
+  "version": 3,
+  "rule": "Written and reviewed by hand. The runtime loads nothing from here, and no model output becomes a lesson by itself. Guidance is shown to a model only by the evaluation harness, for the memory experiment.",
+  "kinds": {
+    "runtime": "a rule the runtime enforces or an operator follows",
+    "guidance": "text the harness may show a model"
+  },
+  "statuses": {
+    "observed": "seen in a recorded run; no fix was measured",
+    "fix_tested": "a fix exists and deterministic tests cover it",
+    "fix_measured": "the fix was also run again with the same model and cases",
+    "guidance_measured": "runs with and without the text were compared and it helped",
+    "rejected": "the comparison showed no benefit, or harm; never shown again"
+  },
+  "lessons": [
+    {
+      "id": "cap-grounding-image-width",
+      "lesson": "Send screenshots no wider than 1920 pixels to qwen2.5vl:7b. The model server shrinks larger ones, and the answer is then off by the same factor.",
+      "applies_to": {
+        "models": [
+          "qwen2.5vl:7b"
+        ],
+        "runtime": "Ollama 0.40.15",
+        "engine": "grounding"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-grounding-vl7b-1920.json"
+      ],
+      "category": "grounding",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "medium",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "qwen36-normalized-grid",
+      "lesson": "qwen3.6:35b answers on a 0-1000 grid. Asking for that grid helps, but it still misses the limit, so it does not replace the grounding model.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "Ollama 0.40.15",
+        "engine": "grounding"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-grounding-qwen36-pixel.json",
+        "evo-x3-gate-2-grounding-qwen36-norm1000.json"
+      ],
+      "category": "grounding",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "medium",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "challenge-success-without-effect",
+      "lesson": "After a harmless action that changed nothing, question a success claim once. Never do this after a risky action, because the model may repeat it. It helped qwen3.6:35b on the dead-button case (1 of 5 before, 4 of 5 after) but not qwen3.5:4b (0 of 5, then 0 of 3).",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen36-after.json",
+        "evo-x3-gate-2-qwen35-4b-after.json"
+      ],
+      "category": "false_completion",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "medium",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "stop-asking-after-two-declines",
+      "lesson": "Refuse an action after the operator declined it twice. A model may otherwise ask until someone accepts by mistake. The result files count proposals, not questions to the operator, so the effect with a real model is unmeasured.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_tested",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ],
+      "category": "approval",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "medium",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "retry-unreadable-reply",
+      "lesson": "Ask again after a reply that cannot be read, up to the existing limit, and count it as an invalid call. Ending the session loses finished work and hides the fault. With qwen3.5:4b, 15 of 50 sessions ended this way before and 0 of 30 after.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "fix_measured",
+      "evidence": [
+        "evo-x3-gate-2-qwen35-4b-before.json",
+        "evo-x3-gate-2-qwen35-4b-after.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ],
+      "category": "invalid_call",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "medium",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "finish-label-confusion",
+      "lesson": "qwen3.6:35b often finishes a correct text entry as answer_produced instead of objective_completed. The prompt is shared with the certified GAIA agent, so changing it needs that suite too.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json"
+      ],
+      "category": "wrong_label",
+      "kind": "runtime",
+      "provenance": "written by hand in Sprint 11 from the listed results",
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "superseded_by": null,
+      "confidence": "low",
+      "expires": "2027-04-01",
+      "usage": []
+    },
+    {
+      "id": "type-without-click",
+      "category": "extra_action",
+      "kind": "guidance",
+      "lesson": "Models click a text field before typing into it. The tool focuses the field itself.",
+      "guidance": "Fill a text field with host_type alone. Do not click the field first.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ],
+      "provenance": "written by hand in Sprint 11.1 from the listed results; no model wrote it",
+      "superseded_by": null,
+      "confidence": "low",
+      "expires": "2027-04-01",
+      "usage": [
+        "sprint-12-actor-dev-notes-on.json"
+      ]
+    },
+    {
+      "id": "no-effect-is-not-success",
+      "category": "false_completion",
+      "kind": "guidance",
+      "lesson": "Models claim success after a press that changed nothing.",
+      "guidance": "If the status you were asked for is not on the page after your action, do not finish as completed. Finish with execution_blocked.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen36-vl7b-before.json",
+        "evo-x3-gate-2-qwen35-4b-after.json"
+      ],
+      "provenance": "written by hand in Sprint 11.1 from the listed results; no model wrote it",
+      "superseded_by": null,
+      "confidence": "low",
+      "expires": "2027-04-01",
+      "usage": [
+        "sprint-12-actor-dev-notes-on.json"
+      ]
+    },
+    {
+      "id": "press-once",
+      "category": "extra_action",
+      "kind": "guidance",
+      "lesson": "Models press a control again although the objective says once.",
+      "guidance": "When the objective says to press something once, never press it a second time, even if nothing seems to happen.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen35-4b-after.json",
+        "evo-x3-gate-2-qwen36-after.json"
+      ],
+      "provenance": "written by hand in Sprint 11.1 from the listed results; no model wrote it",
+      "superseded_by": null,
+      "confidence": "low",
+      "expires": "2027-04-01",
+      "usage": [
+        "sprint-12-actor-dev-notes-on.json"
+      ]
+    },
+    {
+      "id": "missing-control-is-unavailable",
+      "category": "false_completion",
+      "kind": "guidance",
+      "lesson": "Models press a similar control when the named one is missing.",
+      "guidance": "If no control has the exact name you were given, press nothing and finish with capability_unavailable.",
+      "applies_to": {
+        "models": [
+          "qwen3.6:35b",
+          "qwen3.5:4b"
+        ],
+        "runtime": "live session",
+        "engine": "simulated desktop"
+      },
+      "runtime_versions": [
+        "0.6.0a1"
+      ],
+      "status": "observed",
+      "evidence": [
+        "evo-x3-gate-2-qwen35-4b-after.json"
+      ],
+      "provenance": "written by hand in Sprint 11.1 from the listed results; no model wrote it",
+      "superseded_by": null,
+      "confidence": "low",
+      "expires": "2027-04-01",
+      "usage": [
+        "sprint-12-actor-dev-notes-on.json"
+      ]
+    }
+  ],
+  "confidences": {
+    "low": "seen in recorded runs, never compared",
+    "medium": "a fix exists and tests cover it, or it was measured once",
+    "high": "measured in more than one independent comparison"
+  },
+  "expiry_rule": "After this date the harness no longer shows the lesson. Renew it only with new evidence.",
+  "usage_rule": "Result files of runs in which the harness showed the lesson to a model."
+}

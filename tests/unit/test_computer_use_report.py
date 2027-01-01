@@ -122,3 +122,23 @@ def test_past_results_load_and_are_not_overwritten(tmp_path: Path) -> None:
     assert not {"objective", "answer", "prompt"} & set().union(*rows)
     with pytest.raises(FileExistsError):
         report.main([str(source), "--out-dir", str(out)])
+
+
+def test_notes_are_compared_case_by_case_within_one_commit() -> None:
+    base = {"engine": "live", "environment": "simulated", "split": "dev", "model": "m"}
+    base |= {"source": "a.json", "commit": "a" * 40, "failure": None}
+    off, on = {**base, "variant": "v"}, {**base, "variant": "v+memory-on"}
+    rows = [
+        {**off, "id": "helped", "passed": False},
+        {**on, "id": "helped", "passed": True},
+        {**off, "id": "harmed", "passed": True},
+        {**on, "id": "harmed", "passed": False},
+        {**off, "id": "other-commit", "commit": "b" * 40, "passed": True},
+    ]
+    (found,) = report.aggregate(rows)["notes_effect"]
+    assert (found["cases"], found["better"], found["worse"]) == (2, ["helped"], ["harmed"])
+
+
+def test_cancel_timings_reach_the_report(capsys: pytest.CaptureFixture[str]) -> None:
+    assert report.main([str(ROOT / "evals/results/sprint-12-cancel-release.json")]) == 0
+    assert "| cancel_closes_connection | 20 | 0.701 | 0.721 |" in capsys.readouterr().out

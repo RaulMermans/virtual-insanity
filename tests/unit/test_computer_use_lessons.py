@@ -1,6 +1,7 @@
 """Every recorded lesson must say where it came from and how far it was checked."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ def test_lessons_have_provenance_scope_and_status() -> None:
             assert len(lesson["evidence"]) >= 2, lesson["id"]
 
 
-def test_v2_adds_scope_version_and_withdrawal() -> None:
+def test_the_current_record_has_scope_version_confidence_and_expiry() -> None:
     record = json.loads(lessons.LESSONS.read_text(encoding="utf-8"))
     known = {lesson["id"] for lesson in record["lessons"]}
     assert {lesson["id"] for lesson in RECORD["lessons"]} <= known
@@ -32,7 +33,9 @@ def test_v2_adds_scope_version_and_withdrawal() -> None:
         assert lesson["status"] in record["statuses"] and lesson["kind"] in record["kinds"]
         assert lesson["category"] and lesson["provenance"] and lesson["runtime_versions"]
         assert lesson["superseded_by"] is None or lesson["superseded_by"] in known
-        for name in lesson["evidence"]:
+        assert lesson["confidence"] in record["confidences"]
+        assert date.fromisoformat(lesson["expires"])
+        for name in [*lesson["evidence"], *lesson["usage"]]:
             assert (ROOT / "evals/results" / name).is_file(), name
 
 
@@ -45,18 +48,20 @@ def test_only_lessons_in_scope_are_shown(tmp_path: Path, monkeypatch: pytest.Mon
         "guidance": "g",
         "applies_to": {"models": ["m"], "engine": "simulated desktop"},
         "runtime_versions": ["1"],
+        "expires": "2027-02-01",
     }
     others = [
         {**good, "kind": "runtime"},
         {**good, "status": "rejected"},
         {**good, "superseded_by": "good"},
         {**good, "runtime_versions": ["0"]},
+        {**good, "expires": "2027-01-31"},
         {**good, "applies_to": {"models": ["other"], "engine": "simulated desktop"}},
     ]
     path = tmp_path / "lessons.json"
     path.write_text(json.dumps({"lessons": [good, *others]}))
     monkeypatch.setattr(lessons, "LESSONS", path)
-    assert lessons.select("m", version="1") == [good]
+    assert lessons.select("m", version="1", today=date(2027, 2, 1)) == [good]
 
 
 def test_the_runtime_never_loads_lessons() -> None:
