@@ -32,6 +32,7 @@ checkpoints/
 evals/diagnostics/
 *.jsonl
 !evals/**/*.jsonl
+*.partial.jsonl
 
 # Editors
 .idea/

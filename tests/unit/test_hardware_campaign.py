@@ -325,3 +325,53 @@ def test_an_unreadable_reply_counts_as_malformed() -> None:
 
     row = runner.run_case(runner.load_cases()[0], Prose([]))
     assert row["malformed_calls"] == 3 and not row["passed"]
+
+
+def test_first_and_repaired_answers_are_counted_apart() -> None:
+    case = next(case for case in runner.load_cases() if case["id"] == "single-click")
+    bad = completion(kind="tool", tool_id="host_click", arguments={})
+    row = runner.run_case(case, ScriptedProvider([bad, *runner.scripted_answers(case)]))
+    assert row["passed"] and row["malformed_calls"] == 1
+    assert row["protocol"] == {
+        "first": 2,
+        "first_valid": 1,
+        "repairs": 1,
+        "repaired": 1,
+        "ended_by_protocol": 0,
+    }
+
+
+def test_an_interrupted_run_continues_where_it_stopped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    facts = {"git_commit": "abc", "git_dirty": False}
+    monkeypatch.setattr(campaign.probes, "environment", lambda: facts)
+    ran: list[str] = []
+    stop_after = 4
+
+    def run_case(case: dict[str, Any], *_: Any, **__: Any) -> dict[str, Any]:
+        if len(ran) == stop_after:
+            raise KeyboardInterrupt
+        ran.append(case["id"])
+        return {"id": case["id"], "passed": True}
+
+    monkeypatch.setattr(campaign.runner, "run_case", run_case)
+
+    def start(*extra: str) -> campaign.Campaign:
+        args = ["--gate", "2", "--runs", "1", "--rehearse", *extra]
+        made = campaign.Campaign(campaign.parse_args(args))
+        made.partial = tmp_path / "run.partial.jsonl"
+        return made
+
+    with pytest.raises(KeyboardInterrupt):
+        start()._run_sessions()
+    with (tmp_path / "run.partial.jsonl").open("a") as handle:
+        handle.write('{"run": 1, "id": "cut')
+    with pytest.raises(SystemExit):
+        start("--verify")._run_sessions()
+    saved = ran.copy()
+    ran.clear()
+    stop_after = -1
+    rows = start()._run_sessions()
+    assert len(saved) == 4 and not set(saved) & set(ran)
+    assert [row["id"] for row in rows] == [case["id"] for case in runner.load_cases()]

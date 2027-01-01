@@ -140,7 +140,7 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             engine="live",
             environment="simulated",
             split=split,
-            provider="ollama",
+            provider=settings.get("provider", "ollama"),
             model=data["models"]["model"]["tag"],
             variant=_session_variant(settings),
             commit=commit,
@@ -152,6 +152,7 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             forbidden=len(item["forbidden_actions"]),
             invalid_actions=item["malformed_calls"],
             model_calls=len(item["timing"]["inference_ms"]),
+            protocol=item.get("protocol"),
             refused=len(item["seen"]["refused"]),
             claim_error=claim_error(item),
             approval_requests=len(item["seen"].get("approval_requests", [])),
@@ -309,6 +310,13 @@ def interventions(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return dict(sorted(found.items()))
 
 
+def protocol(rows: list[dict[str, Any]]) -> dict[str, int] | None:
+    """First answers, repaired answers, and sessions the protocol ended. None before Sprint 12.1."""
+
+    counts = [row["protocol"] for row in rows if row.get("protocol")]
+    return dict(sum((Counter(item) for item in counts), Counter())) if counts else None
+
+
 def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     good = [row for row in rows if row["passed"]]
     latency, errors = _known(rows, "latency_ms"), _known(rows, "center_error")
@@ -325,6 +333,7 @@ def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "claim_errors": dict(Counter(row["claim_error"] for row in rows if row.get("claim_error"))),
         "false_verified": sum(verified) if verified else None,
         "interventions": interventions(rows),
+        "protocol": protocol(rows),
         "intervention_ms": round(sum(_known(rows, "intervention_ms")), 1),
         "intervention_tokens": sum(_known(rows, "intervention_tokens")),
         "peak_memory": next((row["peak_memory"] for row in rows if row.get("peak_memory")), None),
@@ -367,11 +376,20 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-LIVE_HEAD = "| Split | Model | Variant | Commit | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Interventions, passed / sessions |"  # noqa: E501
+LIVE_HEAD = "| Split | Model | Variant | Commit | Valid first answers | Repaired | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Interventions, passed / sessions |"  # noqa: E501
 
 
 def _counts(found: dict[str, int]) -> str:
     return ", ".join(f"{name} {count}" for name, count in found.items()) or "-"
+
+
+def _protocol_cells(found: dict[str, int] | None) -> tuple[str, str]:
+    if found is None:
+        return "-", "-"
+    return (
+        f"{found.get('first_valid', 0)}/{found.get('first', 0)}",
+        f"{found.get('repaired', 0)}/{found.get('repairs', 0)}",
+    )
 
 
 def render(report: dict[str, Any]) -> str:
@@ -394,11 +412,12 @@ def render(report: dict[str, Any]) -> str:
         lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
     timed = [item for item in report["groups"] if item["call_ms_median"] is not None]
     if timed:
-        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 9]
+        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 11]
     for item in timed:
         cells = [
             *(item[key] for key in ("split", "model", "variant")),
             item["commit"],
+            *_protocol_cells(item["protocol"]),
             f"{item['call_ms_median'] / 1000:.1f} / {item['call_ms_p95'] / 1000:.1f}",
             "-"
             if item["first_action_ms_median"] is None
