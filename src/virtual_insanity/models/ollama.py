@@ -25,6 +25,7 @@ from virtual_insanity.models.base import (
     sanitize_provider_error,
 )
 from virtual_insanity.models.protocol import (
+    DISPOSITIONS,
     ActionProtocol,
     completion_from_native_message,
     native_messages,
@@ -101,6 +102,12 @@ SYSTEM_V2 = (
 )
 
 THINKING_TOKEN_ALLOWANCE = 4096
+
+STRUCTURED_REPLY = (
+    " Reply with one JSON object and nothing else. To call a function: "
+    '{"action":{"kind":"tool","tool_id":"<function name>","arguments":{...}}}. To call finish: '
+    '{"action":{"kind":"finish","answer":"...","disposition":"..."}}.'
+)
 
 SYSTEM_NATIVE = (
     "You are Virtual Insanity's bounded planner. "
@@ -231,6 +238,37 @@ def action_schema_v2(tool_ids: list[str]) -> dict[str, Any]:
         },
         "required": ["kind"],
     }
+
+
+def typed_action_schema(cards: list[dict[str, Any]]) -> dict[str, Any]:
+    """One closed form per offered tool, and one for finishing. Prose fits none of them.
+
+    ``answer`` comes before ``disposition``, so a model describes the result before it labels it.
+    """
+
+    def form(**fields: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": fields,
+            "required": list(fields),
+        }
+
+    empty = {"type": "object", "additionalProperties": False, "properties": {}}
+    actions = [
+        form(
+            kind={"type": "string", "enum": ["tool"]},
+            tool_id={"type": "string", "enum": [card["tool_id"]]},
+            arguments=card.get("input_schema") or empty,
+        )
+        for card in cards
+    ]
+    finish = form(
+        kind={"type": "string", "enum": ["finish"]},
+        answer={"type": "string"},
+        disposition={"type": "string", "enum": DISPOSITIONS},
+    )
+    return form(action={"anyOf": [*actions, finish]})
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -366,6 +404,19 @@ def completion_from_payload(payload: dict[str, Any], *, model_id: str) -> ModelC
             unsupported=unsupported,
         )
     raise InvalidModelResponseError("model response kind must be tool or finish")
+
+
+def _structured_completion(content: object, *, model_id: str) -> ModelCompletion:
+    """The whole reply must be the action. JSON inside prose is not searched for or run."""
+
+    try:
+        payload = json.loads(content) if isinstance(content, str) else None
+    except json.JSONDecodeError as exc:
+        raise InvalidModelResponseError("the reply was not one JSON action") from exc
+    action = payload.get("action") if isinstance(payload, dict) else None
+    if not isinstance(action, dict):
+        raise InvalidModelResponseError("the reply was not one JSON action")
+    return completion_from_payload(action, model_id=model_id)
 
 
 class OllamaProvider:
@@ -632,7 +683,8 @@ class OllamaProvider:
             "stream": False,
             "tools": native_tool_definitions(cards, finish_description=request.finish_description),
             "messages": native_messages(
-                system=_native_system_prompt(request.capabilities),
+                system=_native_system_prompt(request.capabilities)
+                + (STRUCTURED_REPLY if request.structured else ""),
                 objective=request.objective,
                 observations=list(request.observations),
                 last_error_class=request.last_error_class,
@@ -647,6 +699,8 @@ class OllamaProvider:
             ),
             "options": self._sampling_options(request),
         }
+        if request.structured:
+            payload["format"] = self._typed_schema(cards)
         try:
             body = self._http_json("/api/chat", payload, timeout=request.timeout_seconds)
         except ProviderError:
@@ -657,7 +711,10 @@ class OllamaProvider:
         if not isinstance(message, dict):
             raise InvalidModelResponseError("ollama response missing message")
         try:
-            completion = completion_from_native_message(message, model_id=self.model_id)
+            if request.structured and not message.get("tool_calls"):
+                completion = _structured_completion(message.get("content"), model_id=self.model_id)
+            else:
+                completion = completion_from_native_message(message, model_id=self.model_id)
         except InvalidModelResponseError as exc:
             raw_content = message.get("content")
             if isinstance(raw_content, str) and raw_content.strip():
@@ -667,6 +724,9 @@ class OllamaProvider:
 
     def _action_schema(self, request: ModelRequest) -> dict[str, Any]:
         return action_schema_v2(request.tool_ids)
+
+    def _typed_schema(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
+        return typed_action_schema(cards)
 
     def _complete_repair(self, request: ModelRequest) -> ModelCompletion:
         """Bounded JSON-schema-enforced repair for malformed/missing native tool calls."""

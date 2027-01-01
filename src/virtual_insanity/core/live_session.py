@@ -960,8 +960,9 @@ class LiveSession:
             retained_facts=packed.facts,
             finish_description=LIVE_FINISH,
             # A repeated question gets the same unreadable reply at temperature 0.
-            # After a useless action models tend to report in prose, so only the schema is accepted.
-            prompt_role="repair" if state.get("invalid") or self._no_effect else "act",
+            prompt_role="repair" if state.get("invalid") else "act",
+            # With nothing left to do, models tend to report in prose. Only an action is accepted.
+            structured=True,
         )
         completion = self._ask(request)
         if completion is None:

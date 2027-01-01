@@ -199,8 +199,9 @@ def test_the_token_must_be_private_and_configured(token: Path) -> None:
         HaloProvider(MODEL, token_file=token, base_url="http://example.com")
 
 
-def test_the_repair_schema_uses_only_what_halo_accepts(token: Path) -> None:
+def test_the_schemas_use_only_what_halo_accepts(token: Path) -> None:
     from virtual_insanity.desktop.host_driver import _TOOLS
+    from virtual_insanity.tools.registry import get_registry
 
     cards = [
         {"tool_id": name, "description": text, "input_schema": schema.model_json_schema()}
@@ -209,7 +210,11 @@ def test_the_repair_schema_uses_only_what_halo_accepts(token: Path) -> None:
     request = ModelRequest(
         run_id="r", objective="o", timeout_seconds=5, tools=cards, tool_ids=list(_TOOLS)
     )
-    schema = HaloProvider(MODEL, token_file=token)._action_schema(request)
+    provider = HaloProvider(MODEL, token_file=token)
+    schema = provider._action_schema(request)
+    others = [spec.model_tool_card(protocol="json_v2") for spec in get_registry().values()]
+    small = [card for card in others if card["tool_id"] not in {"csv_query", "excel_query"}]
+    typed = provider._typed_schema([*cards, *small[:6]])
 
     def check(node: dict[str, Any]) -> None:
         assert set(node) <= _SCHEMA_KEYWORDS and len(node.get("anyOf", [])) <= 8
@@ -218,6 +223,16 @@ def test_the_repair_schema_uses_only_what_halo_accepts(token: Path) -> None:
         for child in [*children, *([node["items"]] if "items" in node else [])]:
             check(child)
 
+    def size(node: dict[str, Any]) -> tuple[int, int]:
+        children = [*node.get("properties", {}).values(), *node.get("anyOf", [])]
+        below = [
+            size(child) for child in [*children, *([node["items"]] if "items" in node else [])]
+        ]
+        return 1 + sum(nodes for nodes, _ in below), 1 + max((deep for _, deep in below), default=0)
+
     check(schema)
+    check(typed)
+    nodes, depth = size(typed)
+    assert nodes <= 256 and depth <= 8 and len(json.dumps(typed)) < 16_000
     assert "node_id" in schema["properties"]["arguments"]["properties"]
     assert len(json.dumps(schema)) < 16_000
