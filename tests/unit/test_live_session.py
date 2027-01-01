@@ -639,6 +639,22 @@ def test_a_reply_the_provider_cannot_read_is_asked_again(unreadable: int, ends: 
         assert result.error_code == "invalid_model_response"
 
 
+@pytest.mark.parametrize("changed", [True, False])
+def test_the_retry_says_when_the_last_action_changed_nothing(changed: bool) -> None:
+    class Screen(Panel):
+        def perform(self, action: ActionDescriptor, permit: ActionPermit) -> dict[str, Any]:
+            return {**super().perform(action, permit), "performed": True, "changed": changed}
+
+    def refuse(count: int) -> None:
+        if count == 2:
+            raise InvalidModelResponseError("native tool response had no tool call")
+
+    session, _, provider = make([press("Bold"), finish()], panel=Screen(), hook=refuse)
+    session.run("press")
+    detail = provider.requests[2].last_error_detail or ""
+    assert ("changed nothing on screen" in detail) is not changed
+
+
 def test_repeated_invalid_responses_fail() -> None:
     invalid = ModelCompletion(kind="invalid", provider="s", model_id="s")
     no_disposition = ModelCompletion(kind="finish", provider="s", model_id="s", answer="ok")

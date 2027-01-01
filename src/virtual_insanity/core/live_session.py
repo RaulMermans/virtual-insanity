@@ -1003,11 +1003,14 @@ class LiveSession:
             failure = ["invalid_model_response", "model returned no usable action"]
             return {**update, "route": "end", "failure": failure}
         self._intervene("unusable_reply_retried", "no usable action in the reply")
+        detail = "return one listed tool call, or finish with a disposition"
+        if self._no_effect:
+            detail += "; your last action already ran and changed nothing on screen"
         return {
             **update,
             "invalid": invalid,
             "error_class": "invalid_model_response",
-            "error_detail": "return one listed tool call, or finish with a disposition",
+            "error_detail": detail,
             "route": "checkpoint",
         }
 
