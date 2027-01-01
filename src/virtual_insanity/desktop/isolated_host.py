@@ -142,7 +142,7 @@ class IsolatedHostDriver:
             raise UnsupportedExecutionError("the isolated display did not start")
         try:
             deadline = time.monotonic() + timeout_seconds
-            for name in ("host_screen.py", "host_form.py"):
+            for name in ("a11y_roles.py", "host_screen.py", "host_form.py"):
                 program = (DOCKERFILE_DIR / "apps" / name).read_bytes()
                 self._exec("sh", "-c", f"cat > /tmp/{name}", stdin=program)
             self._until(lambda: self._screen()["size"] == [width, height], deadline)

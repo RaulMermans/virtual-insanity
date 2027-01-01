@@ -8,28 +8,9 @@ import io
 import json
 import sys
 
+from a11y_roles import MAX_NODES, ROLES
 from Xlib import X, display, error
 from Xlib.ext import screensaver
-
-MAX_NODES = 400
-ROLES = {
-    "text": "textbox",
-    "entry": "textbox",
-    "password text": "password",
-    "push button": "button",
-    "button": "button",
-    "toggle button": "button",
-    "check box": "checkbox",
-    "radio button": "radio",
-    "combo box": "combobox",
-    "link": "link",
-    "menu": "menuitem",
-    "menu item": "menuitem",
-    "check menu item": "menuitem",
-    "radio menu item": "menuitem",
-    "page tab": "tab",
-    "label": "text",
-}
 
 
 class Screen:

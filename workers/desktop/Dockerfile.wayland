@@ -1,0 +1,31 @@
+# GNOME without a screen, to test the portal driver. It never touches the operator's session:
+# the tests run it without a network, and with a stand-in for the login service.
+FROM ubuntu:26.04
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        at-spi2-core \
+        dbus \
+        dbus-daemon \
+        fonts-dejavu-core \
+        gir1.2-atspi-2.0 \
+        gir1.2-gstreamer-1.0 \
+        gir1.2-gtk-4.0 \
+        gnome-settings-daemon-common \
+        gnome-shell \
+        gstreamer1.0-pipewire \
+        gstreamer1.0-plugins-base \
+        libegl1 \
+        libgl1-mesa-dri \
+        libglib2.0-bin \
+        mutter \
+        mutter-common-bin \
+        pipewire \
+        python3 \
+        python3-dbusmock \
+        python3-gi \
+        python3-pil \
+        wireplumber \
+        xdg-desktop-portal \
+        xdg-desktop-portal-gnome \
+    && rm -rf /var/lib/apt/lists/*
