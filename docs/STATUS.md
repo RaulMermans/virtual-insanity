@@ -26,6 +26,8 @@
 - Runtime-owned live completion (Sprint 11.1): an optional screen check decides `verified`; the model's label never does. 35 verified completions in 50 real-model sessions, none false
 - `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. First real answers in Sprint 12: 9 calls with function calls, the JSON schema, and one short live session. A wrong token was refused. Not used for regular traffic
 - `IsolatedHostDriver` (Sprints 11.1 and 12): a `HostDesktopDriver` on the isolated display. It reads windows from the display server and controls from the accessibility service. 54 of 54 scripted sessions passed at 100%, 150%, and 200%. The SDK refuses it for every provider that is not scripted
+- `PortalHostDriver` (Sprint 12.1, experimental, scripts only): one window shared through the GNOME portals. Seven tests pass in GNOME without a screen, inside a container with a scripted operator. Never run on a real desktop
+- Typed action on every live turn (Sprint 12.1): the whole reply must be one action that fits the schema. Its effect with a real model is not measured yet
 
 ## Tested
 
@@ -47,7 +49,7 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 
 ## Blocked
 
-- Host desktop control: no native macOS, Windows, or Linux driver exists; the stub raises `NotImplementedError`
+- Host desktop control: no qualified native driver. The Linux portal driver is experimental; macOS and Windows have none
 - Live-agent competence: `qwen3.6:35b` with thinking off passed three development runs in Sprint 12 but not the new held-out cases: valid calls 95.5% and 92.8% (limit 98%), and correct claims 94.1% without the runtime check (limit 95%). After a cancel the model is ready again within 0.7 s at P95
 - Inference through HALO Control: text access is active, but moving real traffic there is the owner's decision; until then the project uses direct Ollama. HALO does not accept pictures and does not stop a running answer when the client disconnects
 - Pictures in the live session: the model receives accessibility nodes only
