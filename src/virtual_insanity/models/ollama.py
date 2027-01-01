@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import socket
+import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from typing import Any
 from urllib.parse import urlparse
 
@@ -234,11 +238,35 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ProviderError("http redirect refused", code="provider_redirect")
 
 
-def local_opener() -> urllib.request.OpenerDirector:
+def local_opener(*handlers: urllib.request.BaseHandler) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         _NoRedirect(),
+        *handlers,
     )
+
+
+class OpenRequests(urllib.request.HTTPHandler):
+    """Remembers the connection of each calling thread, so that another thread can cut it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._by_thread: dict[int, http.client.HTTPConnection] = {}
+
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        def connect(host: str, **options: Any) -> http.client.HTTPConnection:
+            connection = http.client.HTTPConnection(host, **options)
+            self._by_thread[threading.get_ident()] = connection
+            return connection
+
+        return self.do_open(connect, req)
+
+    def cut(self, thread_id: int) -> None:
+        connection = self._by_thread.pop(thread_id, None)
+        open_socket = None if connection is None else connection.sock
+        if open_socket is not None:
+            with suppress(OSError):  # It may have ended by itself.
+                open_socket.shutdown(socket.SHUT_RDWR)
 
 
 def ollama_json(
@@ -247,6 +275,7 @@ def ollama_json(
     *,
     base_url: str = DEFAULT_OLLAMA_URL,
     timeout: float = 30.0,
+    requests: OpenRequests | None = None,
 ) -> dict[str, Any]:
     url = f"{base_url.rstrip('/')}{path}"
     if not is_local_base_url(url):
@@ -259,12 +288,15 @@ def ollama_json(
         headers={"Content-Type": "application/json", "Accept": "application/json"},
     )
     try:
-        with local_opener().open(request, timeout=timeout) as response:
+        opener = local_opener() if requests is None else local_opener(requests)
+        with opener.open(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
     except urllib.error.URLError as exc:
         raise sanitize_provider_error(exc) from exc
     except TimeoutError as exc:
         raise ProviderError("provider timed out", code="provider_timeout") from exc
+    except (http.client.HTTPException, OSError) as exc:
+        raise ProviderError("the connection to the provider was lost") from exc
     try:
         parsed_json = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -359,13 +391,21 @@ class OllamaProvider:
         self.thinking = thinking  # None leaves the choice to the model server.
         self._descriptor: ModelProviderDescriptor | None = None
         self._descriptor_at = 0.0
+        self._requests = OpenRequests()
+
+    def stop_request(self, thread_id: int) -> None:
+        """Drop the request that thread is waiting for. Its caller gets a provider error."""
+
+        self._requests.cut(thread_id)
 
     def _http_json(
         self, path: str, payload: dict[str, Any] | None, timeout: float
     ) -> dict[str, Any]:
         if path == "/api/chat" and payload is not None and self.thinking is not None:
             payload = {**payload, "think": self.thinking}
-        return ollama_json(path, payload, base_url=self.base_url, timeout=timeout)
+        return ollama_json(
+            path, payload, base_url=self.base_url, timeout=timeout, requests=self._requests
+        )
 
     def _listed_models(self, timeout: float) -> dict[str, str | None]:
         payload = self._http_json("/api/tags", None, timeout=min(timeout, 2.0))
@@ -560,7 +600,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "format": action_schema_v2(request.tool_ids),
+            "format": self._action_schema(request),
             "messages": [
                 {"role": "system", "content": SYSTEM_V2},
                 {"role": "user", "content": "\n".join(user_parts)},
@@ -625,6 +665,9 @@ class OllamaProvider:
             raise
         return self._attach_usage(completion, body)
 
+    def _action_schema(self, request: ModelRequest) -> dict[str, Any]:
+        return action_schema_v2(request.tool_ids)
+
     def _complete_repair(self, request: ModelRequest) -> ModelCompletion:
         """Bounded JSON-schema-enforced repair for malformed/missing native tool calls."""
         raw_cards = request.tools or [{"tool_id": item} for item in request.tool_ids]
@@ -673,7 +716,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "format": action_schema_v2(request.tool_ids),
+            "format": self._action_schema(request),
             "messages": [
                 {"role": "system", "content": SYSTEM_REPAIR},
                 {"role": "user", "content": "\n".join(user_parts)},

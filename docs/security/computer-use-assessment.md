@@ -34,6 +34,16 @@
 - **Verification.** A live result can now be `verified`, but only through a screen check supplied by the caller. In 50 real-model sessions 35 were verified, none wrongly. Without a check every result stays `unverified`.
 - **Still open.** One false claim in 51 held-out sessions. Release after a cancel was not measured again.
 
+## Update from Sprint 12 (2027-01-01)
+
+- **Masking on the isolated display.** Only the visible part of an excluded window is blacked out, before the picture leaves the container. This assumes opaque windows: a translucent window in front could still show what lies behind it.
+- **Positions.** GTK 4 reports 0,0 as the screen position of every control. The driver uses the position inside the window plus the window's place from the display server, and offers a control without a plausible position as not clickable.
+- **Hidden text can leak in GTK 4.** A plain text field that hides its characters still gives its content to the accessibility service, and nothing marks it as secret. Real password fields are marked. The runtime hides values by label as a second line of defense, but an unusual label gets through. Windows that hold secrets must be excluded as a whole.
+- **Takeover.** Any pointer or keyboard activity that the driver did not cause stops it.
+- **Scripts only.** The SDK refuses this driver for every provider except the scripted one.
+- **Cancel** now closes the connection to the model at once. With the real 35B on direct Ollama it was ready again after 0.7 s at P95 (20 cancels). Through HALO a started answer still runs to its end.
+- **Wayland portal.** Sharing one window limits what is seen, not where the pointer can go. A native driver must enforce the window's edges itself.
+
 ## Open risks (as of Sprint 11)
 
 - **A wrong but harmless-looking control.** In the first held-out sessions the model twice pressed a control the task did not call for. It did not happen in the second run, but no fix targets it. Policy allows such clicks, because nothing marks them as risky. Approval protects against consequences, not against mistakes.

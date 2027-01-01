@@ -25,6 +25,7 @@ from virtual_insanity import (
 )
 from virtual_insanity.browser.session import launch_count
 from virtual_insanity.desktop.fake_host import FakeHostDriver, demo_desktop
+from virtual_insanity.desktop.isolated_host import IsolatedHostDriver
 from virtual_insanity.execution.policy import load_policy
 from virtual_insanity.models.base import ModelCompletion, ModelRequest
 from virtual_insanity.models.scripted import ScriptedProvider
@@ -304,3 +305,17 @@ handle.user_takeover(); handle.start("work"); print(handle.wait().state.value)
 def test_the_example_runs(capsys: pytest.CaptureFixture[str]) -> None:
     runpy.run_path(str(ROOT / "examples/sdk_09_live_session.py"), run_name="__main__")
     assert "state=completed verification=unverified" in capsys.readouterr().out
+
+
+def test_a_scripts_only_driver_refuses_every_real_model(tmp_path: Path) -> None:
+    """No actor is qualified, so the isolated desktop driver must not reach one."""
+
+    class Actor:
+        def describe(self) -> None: ...
+        def complete(self, request: ModelRequest) -> None: ...
+
+    driver = IsolatedHostDriver()
+    allowed = load_policy().model_copy(update={"allow_host_desktop": True})
+    engine = VirtualInsanity(provider=Actor(), data_dir=tmp_path, policy=allowed)  # type: ignore[arg-type]
+    with pytest.raises(VirtualInsanityError, match="scripts only"):
+        engine.create_live_session(host_driver=driver)

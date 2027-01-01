@@ -135,6 +135,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 11.
 **Status:** Partial (`SPRINT_11_1_PARTIALLY_QUALIFIED`). Sprint 12 may continue with scripts on the isolated display. No model may control a desktop until valid calls hold across repeated runs. See `docs/sprints/sprint-11.1-implementation-report.md`.
 
+## Sprint 12 — Linux desktop driver and runtime qualification closure
+
+**Objective:** Read and control a real isolated display, and close the evidence gaps of Sprint 11.1.
+**Dependencies:** Sprint 11.1.
+**Status:** Partial (`SPRINT_12_PARTIALLY_QUALIFIED`). The driver passed with scripts at three scales. The actor failed on new held-out cases, so Sprint 13 is a no-go for now. See `docs/sprints/sprint-12-implementation-report.md`.
+
 # From here
 
 Eight steps, in order. Each needs the previous one's evidence, and each ends with a number or a yes or no. A step may stop the plan.

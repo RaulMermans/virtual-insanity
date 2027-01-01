@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,7 @@ from virtual_insanity.execution.base import require_permit
 from virtual_insanity.execution.policy import load_policy
 from virtual_insanity.execution.tool_actuator import ToolActuator
 from virtual_insanity.models.base import ModelCompletion, ModelRequest
+from virtual_insanity.models.ollama import OllamaProvider
 from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.events import EventType
 from virtual_insanity.observability.local_sink import MemorySink
@@ -213,6 +216,28 @@ def test_unregistered_tools_are_refused_by_the_registry_actuator() -> None:
     assert "step_completed" not in kinds(session)
 
 
+def test_success_claimed_without_any_action_is_questioned_once() -> None:
+    session, _, provider = make([finish(), finish("it was already so")])
+    assert session.run("make it bold").answer == "it was already so"
+    assert "you took no action" in str(provider.requests[1].last_error_detail)
+    session, _, provider = make([press("Send"), finish()])
+    held = session.run("send it")
+    assert held.approval_id
+    session.resolve_approval(held.approval_id, DECLINE)
+    assert len(provider.requests) == 2  # A refused attempt is an attempt.
+
+
+def test_after_a_useless_action_only_the_schema_is_accepted() -> None:
+    class Dead(Panel):
+        def perform(self, action: ActionDescriptor, permit: ActionPermit) -> dict[str, Any]:
+            return {**super().perform(action, permit), "performed": True, "changed": False}
+
+    session, _, provider = make([press("Dead"), ending("execution_blocked")], panel=Dead())
+    session.run("press Dead")
+    assert [item.prompt_role for item in provider.requests] == ["act", "repair"]
+    assert provider.requests[1].last_error_class == "no_observed_effect"
+
+
 # --- cancellation ----------------------------------------------------------------------
 
 
@@ -232,6 +257,55 @@ def test_cancel_during_a_model_call_discards_its_proposal() -> None:
     session, panel, _ = make([press("one")], hook=lambda _count: session.cancel())
     assert session.run("press").state is SessionState.CANCELED
     assert panel.pressed == [] and panel.closed == 1
+
+
+def test_cancel_drops_the_model_request_at_once() -> None:
+    """A slow model must not hold a canceled session, and the server must see the client leave."""
+
+    asked, left = threading.Event(), threading.Event()
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self._answer({"models": [{"name": "m"}]})
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/api/show":
+                return self._answer({"capabilities": ["tools", "completion"]})
+            asked.set()
+            self.connection.settimeout(10)
+            if self.connection.recv(1) == b"":  # Returns when the client hangs up.
+                left.set()
+
+        def _answer(self, body: dict[str, Any]) -> None:
+            raw = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_: Any) -> None: ...
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    provider = OllamaProvider(
+        "m", base_url=f"http://127.0.0.1:{server.server_port}", action_protocol="ollama_tools"
+    )
+    session = LiveSession(provider=provider, actuator=(panel := Panel()), policy=load_policy())
+    results: list[LiveResult] = []
+    worker = threading.Thread(target=lambda: results.append(session.run("press")))
+    worker.start()
+    try:
+        assert asked.wait(5)
+        started = time.monotonic()
+        session.cancel()
+        worker.join(5)
+        assert time.monotonic() - started < 2 and left.wait(2)
+        assert results[0].state is SessionState.CANCELED and results[0].error_code is None
+        assert panel.pressed == [] and panel.closed == 1
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_cancel_from_another_thread() -> None:
@@ -568,7 +642,7 @@ def test_fast_command_failure_is_not_reported_as_success() -> None:
 
 
 def test_unsupported_fast_command_uses_the_model() -> None:
-    session, _, provider = make([finish("closed")])
+    session, _, provider = make([finish("closed")] * 2)
     assert session.run("close tab").answer == "closed"
     assert provider.requests[0].objective == "close tab"
 

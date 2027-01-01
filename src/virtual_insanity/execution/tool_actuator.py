@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -55,6 +56,8 @@ class ToolActuator:
 
     def tools(self) -> list[dict[str, Any]]:
         policy = self._base_policy
+        files = {} if self._workspace is None else self._workspace.files
+        suffixes = {Path(item.name).suffix.lower() for item in files.values()}
         specs = select_tools(
             supported_tools=list(policy.supported_tools),
             modality=None,
@@ -62,6 +65,8 @@ class ToolActuator:
             write_allowed=self._write_allowed,
             allow_workspace_write=policy.allow_workspace_write,
             enabled_modalities=self._modalities,
+            # As in the agent: no reader for a file type the workspace does not hold.
+            workspace_suffixes=suffixes,
         )
         return [spec.model_tool_card(protocol="json_v2") for spec in specs.values()]
 

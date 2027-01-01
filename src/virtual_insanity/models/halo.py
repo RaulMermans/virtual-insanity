@@ -31,6 +31,7 @@ from virtual_insanity.models.protocol import ActionProtocol
 DEFAULT_HALO_URL = "http://127.0.0.1:4310"
 # HALO's documented defaults for an application without a profile of its own.
 MAX_BODY_BYTES = 65_536
+MAX_INPUT_BYTES = 56_000  # Messages and tools together.
 MAX_MESSAGES = 64
 MAX_MESSAGE_CHARS = 32_000
 MAX_TOOLS = 16
@@ -57,6 +58,45 @@ def read_token(path: Path) -> str:
 
 def _too_large(what: str) -> ProviderError:
     return ProviderError(f"request exceeds HALO's limit: {what}", code="halo_request_unsupported")
+
+
+_SCHEMA_KEYWORDS = frozenset(
+    [
+        "type",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "enum",
+        "const",
+        "anyOf",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "minimum",
+        "maximum",
+        "description",
+        "title",
+    ]
+)
+
+
+def _halo_schema(schema: dict[str, Any], defs: dict[str, Any]) -> dict[str, Any]:
+    """Inline references and drop keywords HALO refuses. Our own validation still applies them."""
+
+    if "$ref" in schema:
+        schema = defs[schema["$ref"].rsplit("/", 1)[-1]]
+    kept = {key: value for key, value in schema.items() if key in _SCHEMA_KEYWORDS}
+    if "properties" in kept:
+        kept["properties"] = {k: _halo_schema(v, defs) for k, v in kept["properties"].items()}
+    if isinstance(kept.get("items"), dict):
+        kept["items"] = _halo_schema(kept["items"], defs)
+    if "anyOf" in kept:
+        kept["anyOf"] = [_halo_schema(item, defs) for item in kept["anyOf"]]
+    if kept.get("type") == "object":
+        kept["additionalProperties"] = False
+    return kept
 
 
 def halo_request(payload: dict[str, Any]) -> dict[str, Any]:
@@ -105,6 +145,9 @@ def halo_request(payload: dict[str, Any]) -> dict[str, Any]:
         raise _too_large(f"{len(messages)} messages, {MAX_MESSAGES} allowed")
     if any(len(message["content"]) > MAX_MESSAGE_CHARS for message in messages):
         raise _too_large("message length")
+    size = len(json.dumps([messages, tools]).encode())
+    if size > MAX_INPUT_BYTES:
+        raise _too_large(f"{size} input bytes, {MAX_INPUT_BYTES} allowed")
     options = payload.get("options", {})
     body: dict[str, Any] = {
         "modelId": payload["model"],
@@ -192,7 +235,7 @@ class HaloProvider(OllamaProvider):
                 f"{self.base_url}{path}", data=data, method=method, headers=headers
             )
             try:
-                with local_opener().open(request, timeout=left) as response:
+                with local_opener(self._requests).open(request, timeout=left) as response:
                     parsed = json.loads(response.read(_MAX_REPLY_BYTES))
             except urllib.error.HTTPError as exc:
                 error, retry_after = _http_error(exc)
@@ -229,6 +272,28 @@ class HaloProvider(OllamaProvider):
             token=read_token(self._token_file),
         )
         return ollama_reply(body, model_id=self.model_id)
+
+    def _action_schema(self, request: ModelRequest) -> dict[str, Any]:
+        """HALO refuses an open object, so arguments list every field of the offered tools."""
+
+        fields: dict[str, list[dict[str, Any]]] = {}
+        for card in request.tools:
+            schema = card.get("input_schema") or {}
+            closed = _halo_schema(schema, schema.get("$defs", {}))
+            for name, field in closed.get("properties", {}).items():
+                known = fields.setdefault(name, [])
+                if field not in known:
+                    known.append(field)
+        action = super()._action_schema(request)
+        action["properties"]["arguments"] = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                name: found[0] if len(found) == 1 else {"anyOf": found}
+                for name, found in fields.items()
+            },
+        }
+        return action
 
     def describe(self) -> ModelProviderDescriptor:
         """What HALO says about the model. It does not prove that we may use it."""

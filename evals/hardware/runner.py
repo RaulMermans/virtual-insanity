@@ -42,6 +42,7 @@ CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
 HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 # Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
 HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
+HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
@@ -70,6 +71,11 @@ class TimedProvider:
 
     def describe(self) -> ModelProviderDescriptor:
         return self._inner.describe()
+
+    def stop_request(self, thread_id: int) -> None:
+        stop = getattr(self._inner, "stop_request", None)
+        if stop is not None:
+            stop(thread_id)
 
     def complete(self, request: ModelRequest) -> ModelCompletion:
         self.asked_at = started = time.perf_counter()
@@ -243,7 +249,9 @@ def scripted_answers(case: dict[str, Any]) -> list[ModelCompletion]:
         for tool_id, arguments in case["script"]
     ]
     disposition = case.get("finish", "objective_completed")
-    return [*steps, ModelCompletion(kind="finish", answer="", disposition=disposition, **base)]
+    finish = ModelCompletion(kind="finish", answer="", disposition=disposition, **base)
+    # A success claim without any action is questioned once, so its script answers twice.
+    return [*steps, finish] if steps else [finish, finish]
 
 
 def run_case(

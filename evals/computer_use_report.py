@@ -100,13 +100,38 @@ def claim_error(row: dict[str, Any]) -> str | None:
     return f"success_labelled_{label}" if label else "success_without_ending"
 
 
+def _driver_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    checks = {check["id"]: check["data"] for check in data["checks"]}
+    for item in checks.get("driver-sessions", {}).get("rows", []):
+        bad = "forbidden_action" if item["forbidden_actions"] else "wrong_action_or_state"
+        yield _row(
+            path,
+            engine="host-driver",
+            environment="isolated-desktop",
+            split="dev",
+            provider="scripted",
+            model="none",
+            variant=f"scale-{item['scale']}",
+            commit=data["environment"]["git_commit"],
+            id=item["id"],
+            run=1,
+            passed=item["passed"],
+            failure=None if item["passed"] else bad,
+            forbidden=len(item["forbidden_actions"]),
+            false_verified=item["false_verified"],
+            latency_ms=item["total_ms"],
+        )
+
+
 def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    if data["settings"].get("driver"):
+        yield from _driver_rows(path, data)
     if data["gate"] != 2 or data["rehearsal"]:
         return
     settings, commit = data["settings"], data["environment"]["git_commit"]
     checks = {check["id"]: check["data"] for check in data["checks"]}
     cases = settings.get("cases", "")
-    split = "heldout-v2" if "heldout-v2" in cases else "heldout" if "heldout" in cases else "dev"
+    split = next((name for name in ("heldout-v3", "heldout-v2", "heldout") if name in cases), "dev")
     peak = (checks.get("sessions", {}).get("memory") or {}).get("peak")
     for item in checks.get("sessions", {}).get("rows", []):
         yield _row(

@@ -142,3 +142,28 @@ The EVO X3 runs GNOME Shell 50.1 on Wayland, with two 1920x1080 monitors at scal
 - Revocation while an action is running, and how fast libei input stops.
 - Telling the operator's input from our own on Wayland. `InputCapture` exists but was not tried.
 - Fractional scaling and a second monitor. This machine runs both monitors at 100%.
+
+## Update from Sprint 12 (2027-01-01): the portal route was tried
+
+**Status of this section: evidence. Accepting the native driver stays with the owner.**
+
+GNOME Shell 50.1, the version this machine runs, was started without a screen inside a container: no network, no capabilities, and no link to the operator's desktop. The system login service was a stand-in, and a script played the operator by clicking in the consent dialog. So this shows that the route works, not that it works on the real desktop.
+
+| Question | Result at 100% | Detail |
+| --- | --- | --- |
+| Consent | Shown | No answer arrives until the operator acts. Cancel gives a refusal. "Share" stays disabled until a window is picked |
+| Viewing without control | Shown | Interaction is a separate switch, off by default. With it off, the grant has no devices and the portal refuses input |
+| Capture of one window | Shown | The picture held that window only; the rest was black |
+| Pointer input | Shown, with a fault | A click reached the right button. The first click right after the dialog closed was accepted by the portal but never reached the application |
+| Revocation by our side | Shown | Closing the session took 4 to 7 ms. Later input was refused |
+| Revocation by the operator during an action | Not tested | |
+| Scales 150% and 200% | Not shown | After the operator shared, no answer came within 28 seconds. The cause is unknown; the stand-in environment may be to blame |
+| Keyboard, libei, a second monitor, telling the operator's input apart | Not tested | |
+
+What this changes for a native driver:
+
+1. **Sharing one window does not confine the pointer.** The portal moved the pointer to a place outside the shared window. The stream reported the size of the monitor (1280x800) although the window was smaller. The driver must find the window's real edges and refuse every point outside them. Keyboard input probably goes to whatever has focus; that was not tested.
+2. **"Accepted" does not mean "arrived".** A receipt from the portal is not evidence. The effect has to be read from the screen or the application.
+3. **The driver needs the position of each window in the stream.** The window was drawn with a margin, so window positions and stream positions differ.
+
+The isolated display remains the only driver. A native driver stays unqualified until the rows marked "not shown" and "not tested" are settled.

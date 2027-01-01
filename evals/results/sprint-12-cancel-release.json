@@ -1,0 +1,125 @@
+{
+ "probe_alone_s": [
+  0.20622014999389648,
+  0.2142953872680664,
+  0.21363544464111328,
+  0.21109867095947266,
+  0.21811842918395996
+ ],
+ "cancel_closes_connection": {
+  "n": 20,
+  "median_s": 0.701,
+  "p95_s": 0.721,
+  "max_s": 0.748,
+  "rows": [
+   {
+    "ready_again_s": 0.625,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.636,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.635,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.64,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.717,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.704,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.698,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.721,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.714,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.704,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.687,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.748,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.715,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.696,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.711,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.694,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.695,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.716,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.72,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 0.697,
+    "ended_before_cancel": false
+   }
+  ]
+ },
+ "cancel_without_closing": {
+  "n": 5,
+  "median_s": 5.486,
+  "p95_s": 5.878,
+  "max_s": 5.878,
+  "rows": [
+   {
+    "ready_again_s": 5.878,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 5.455,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 5.871,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 5.486,
+    "ended_before_cancel": false
+   },
+   {
+    "ready_again_s": 5.481,
+    "ended_before_cancel": false
+   }
+  ]
+ }
+}

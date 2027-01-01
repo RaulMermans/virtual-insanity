@@ -1,0 +1,67 @@
+{
+  "experiment": "A1 dead-button replay",
+  "date": "2027-01-01",
+  "model": "qwen3.6:35b",
+  "provider": "ollama (direct)",
+  "thinking": false,
+  "method": "One captured request replayed with one change at a time; 10 samples each (1 at temperature 0, 9 at 0.7 with the same seeds for every variant).",
+  "request_after_the_click": {
+    "base": {
+      "host_observe": 5,
+      "host_wait": 5
+    },
+    "no-file-rules": {
+      "host_observe": 10
+    },
+    "no-only-value": {
+      "host_observe": 6,
+      "host_wait": 4
+    },
+    "live-system": {
+      "host_observe": 9,
+      "host_wait": 1
+    },
+    "say-by-finish": {
+      "host_observe": 10
+    },
+    "screen-tools-only": {
+      "host_observe": 7,
+      "host_wait": 3
+    }
+  },
+  "request_that_failed": {
+    "base": {
+      "prose": 5,
+      "finish:execution_blocked": 5
+    },
+    "no-file-rules": {
+      "prose": 6,
+      "finish:execution_blocked": 4
+    },
+    "no-only-value": {
+      "prose": 5,
+      "finish:execution_blocked": 3,
+      "finish:objective_completed": 2
+    },
+    "live-system": {
+      "prose": 6,
+      "finish:execution_blocked": 3,
+      "finish:objective_completed": 1
+    },
+    "say-by-finish": {
+      "finish:execution_blocked": 8,
+      "finish:objective_completed": 1,
+      "finish:answer_produced": 1
+    },
+    "screen-tools-only": {
+      "prose": 7,
+      "finish:answer_produced": 2,
+      "finish:objective_completed": 1
+    }
+  },
+  "limits": [
+    "One development case, 10 samples per variant.",
+    "The reminder was tested at the end of the last message. The code sends it as a separate last message, which still has to be measured.",
+    "Two of ten answers with the reminder had a wrong label."
+  ]
+}

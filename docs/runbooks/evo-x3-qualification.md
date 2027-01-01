@@ -137,6 +137,18 @@ The four driver checks stay `blocked` until there is a driver: masking, coordina
 
 **Optional NOCA test.** This installs third-party software, so it is your decision. Use the pinned commit in the [assessment](../integrations/noca-assessment.md), a separate checkout, and a dedicated X11 display. Set `COMPUTER_INTERACTION_HOST=127.0.0.1` before starting it, because it listens on all interfaces by default. Run only upstream's `smoke_live_service` without `--desktop-input`, and record whether it passes, its response times, and whether a display scale other than 1.0 works.
 
+### The isolated desktop driver (scripts only)
+
+Build the image once, then run both gates. No model is used and the real desktop is not touched.
+
+```bash
+docker build -t virtual-insanity-desktop:host-s12 -f workers/desktop/Dockerfile.host workers/desktop
+uv run python evals/run_hardware_campaign.py --gate 3 --driver isolated
+uv run python evals/run_hardware_campaign.py --gate 5 --driver isolated
+```
+
+Gate 5 then plays 54 scripted sessions at 100%, 150%, and 200% and plants three faults that the grader must catch.
+
 ## Gate 4: performance
 
 ```bash

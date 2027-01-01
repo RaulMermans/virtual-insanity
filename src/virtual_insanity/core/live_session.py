@@ -88,6 +88,14 @@ DECLINED = (
     "effect, unless the objective tells you to ask again. If the objective needs it, finish with "
     "execution_blocked"
 )
+NO_EFFECT = (
+    "your last action changed nothing on screen, so it does not show success; check the current "
+    "page, then act or finish with a disposition that matches it"
+)
+NO_ACTION = (
+    "you took no action. objective_completed is right only if the page already shows the requested "
+    "state. If the control the objective names is not on the page, it is capability_unavailable"
+)
 SUCCESS_LABELS = frozenset(
     {FinishDisposition.OBJECTIVE_COMPLETED.value, FinishDisposition.ANSWER_PRODUCED.value}
 )
@@ -305,6 +313,7 @@ class LiveSession:
         self._proposed_disposition: str | None = None
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
+        self._asking: int | None = None  # The thread that waits for the model, if any.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -404,7 +413,10 @@ class LiveSession:
         return self.proceed()
 
     def cancel(self, reason: str = "operator") -> None:
-        """Stop before the next action. A call already in flight finishes first."""
+        """Stop before the next action. An action already in flight finishes first.
+
+        A model request is dropped at once, if the provider can do that.
+        """
 
         with self._lock:
             if self._state in TERMINAL_STATES:
@@ -412,8 +424,14 @@ class LiveSession:
             if not self._cancel.is_set():
                 self._cancel_reason = reason
                 self._cancel.set()
-            if self._active:
+            waiting = self._asking
+            if self._active and waiting is None:
                 return
+        if waiting is not None:
+            stop = getattr(self._provider, "stop_request", None)
+            if stop is not None:
+                stop(waiting)
+            return
         self._finish(SessionState.CANCELED)
 
     def abort(self, reason: str = "operator") -> None:
@@ -930,8 +948,9 @@ class LiveSession:
             tool_ids=[str(card["tool_id"]) for card in cards],
             tools=cards,
             observations=packed.observations,
-            last_error_class=state.get("error_class"),
-            last_error_detail=state.get("error_detail"),
+            last_error_class=state.get("error_class")
+            or ("no_observed_effect" if self._no_effect else None),
+            last_error_detail=state.get("error_detail") or (NO_EFFECT if self._no_effect else None),
             max_output_tokens=min(1024, remaining_tokens),
             remaining_tokens=remaining_tokens,
             remaining_steps=self._max_steps - steps + 1,
@@ -941,7 +960,8 @@ class LiveSession:
             retained_facts=packed.facts,
             finish_description=LIVE_FINISH,
             # A repeated question gets the same unreadable reply at temperature 0.
-            prompt_role="repair" if state.get("invalid") else "act",
+            # After a useless action models tend to report in prose, so only the schema is accepted.
+            prompt_role="repair" if state.get("invalid") or self._no_effect else "act",
         )
         completion = self._ask(request)
         if completion is None:
@@ -974,20 +994,20 @@ class LiveSession:
             if (
                 completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
                 and not state.get("challenged")
-                and self._no_effect
+                and (self._no_effect or self._nothing_attempted(state))
             ):
                 self._intervene(
                     "completion_challenged",
-                    "the last action changed nothing on screen",
+                    "the last action changed nothing on screen"
+                    if self._no_effect
+                    else "nothing was done",
                     proposed=completion.disposition,
                 )
                 return {
                     **update,
                     "challenged": True,
                     "error_class": "no_observed_effect",
-                    "error_detail": "your last action changed nothing on screen, so it does not "
-                    "show success; check the current page, then act or finish with a disposition "
-                    "that matches it",
+                    "error_detail": NO_EFFECT if self._no_effect else NO_ACTION,
                     "route": "checkpoint",
                 }
             return self._conclude(state, update, completion)
@@ -1018,14 +1038,19 @@ class LiveSession:
         """The model's reply, or None if the provider could not read an action in it."""
 
         started = self._clock()
+        self._asking = threading.get_ident()
         try:
             completion = self._provider.complete(request)
         except VirtualInsanityError as exc:
+            if self._cancel.is_set():
+                return None  # The request was dropped on purpose; its error means nothing.
             self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
             if isinstance(exc, InvalidModelResponseError):
                 self._note_reply(None, (self._clock() - started) * 1000)
                 return None
             raise
+        finally:
+            self._asking = None
         self._trace_event(
             EventType.MODEL_COMPLETED,
             status="completed",
@@ -1154,6 +1179,16 @@ class LiveSession:
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
             self._no_effect = repeatable and output.get("changed") is False
         return self._observed(state, tool_id, arguments, output)
+
+    def _nothing_attempted(self, state: _GraphState) -> bool:
+        """Refused and failed actions count as attempts: one may have gone through.
+
+        Left out: modes that never act, and sessions whose own screen check decides.
+        """
+        if self.mode in {AutonomyMode.DRY_RUN, AutonomyMode.GUIDE} or self._expect_screen:
+            return False
+        seen = [str(item.get("tool_id")) for item in state.get("observations") or []]
+        return all(tool_id.endswith(("_observe", "_wait")) for tool_id in seen)
 
     # --- observations ------------------------------------------------------------------
 

@@ -55,13 +55,13 @@ The stand-in is a small local server that copies the documented contract. **No a
 
 ## Open points
 
-- **Cancellation.** HALO stops work when the client disconnects. The client waits for the reply today, so it does not disconnect early.
-- **Repeats.** After a provider error the agent loop may ask the model again as a new turn. HALO asks clients not to repeat a request that may have run. Please say whether a new turn counts.
+- **Cancellation.** Corrected on 2027-01-01 by the HALO maintainers: on `POST /inference/chat` a disconnect only cancels a request that is still waiting. Once the model has started, HALO lets it finish and keeps the turn occupied. A cancel can therefore not free the GPU early on this route.
+- **Repeats.** After a provider error the agent loop may ask the model again as a new turn. HALO asks clients not to repeat a request that may have run. Answer from HALO: a new turn counts as a repeat if it asks for the same step, because the first request may have run. The session must decide, not the client.
 - **Tool calling** is marked experimental in HALO's model record.
 
 ## Acceptance test after registration
 
 1. A text request with tools returns a call, the right model id, and token counts.
 2. A wrong token is refused.
-3. A client that disconnects during a request frees the GPU within 5 seconds.
+3. A client that disconnects while its request is waiting is removed from the queue. On `POST /inference/chat` a disconnect does not stop a model that has already started, so the time until the GPU is free is recorded, not judged. The 5-second target stays open until HALO can stop a running request.
 4. The development sessions give the same result through HALO as through Ollama with thinking off.

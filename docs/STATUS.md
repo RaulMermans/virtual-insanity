@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.6.0a1
-**Active sprint:** Sprint 11.1 — actor recovery, HALO client, and native desktop readiness (`SPRINT_11_1_PARTIALLY_QUALIFIED`). `qwen3.6:35b` with thinking off met every limit on new held-out sessions, but two of its four latest development runs missed the valid-call limit, so no actor is reliably qualified. An isolated desktop driver exists for scripts only; no native driver exists. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
+**Active sprint:** Sprint 12 — native Linux desktop driver and runtime qualification (`SPRINT_12_PARTIALLY_QUALIFIED`). The isolated desktop driver passes its scripted gates. No actor is qualified, and no model may control a desktop. Previous sprint: 11.1 (`SPRINT_11_1_PARTIALLY_QUALIFIED`). Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop (`virtual-insanity-desktop:s6.1`), single-modality-first routing, phase-scoped tool exposure, completion budget reservation, objective-sensitive empty-document save protection, runtime-owned verified completion for trusted acceptance contracts (`0/4` live false positives, `6/6` negative rejections), bounded JSON-schema protocol repair, and opt-in runtime evaluator (detection-qualified / recovery-experimental). Sprint 6.3 lifted `qual-v1` editor creation to **3/3 graded** (`0` unauthorized attempts), cut frozen adaptive primary tokens by **21.4%** (`477.9k -> 375.6k`) with **0.0%** termination protocol failures, preserved **9/10** single-modality, **3/3** Mousepad exact-once typing, **100%** worker cleanup, **0** policy violations, and passing financial/browser regressions; full-engine gates (frozen adaptive `12/15` vs `13/15`, mixed-modality `3/5`, and multi-step desktop artifact round-trip `0/3`) remain unmet due to 30B/7B model competence. Ready only for a restricted experimental SDK pending owner scope approval. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -24,8 +24,8 @@
 - EVO X3 qualification campaign, five gates (Sprint 10.1): `evals/run_hardware_campaign.py`. Run on the target in Sprint 11: Gate 1 passed, Gate 2 failed, Gates 3 to 5 incomplete
 - Live session guards (Sprint 11): one challenge after a success claim without effect, no further question after two declines, and another try after an unreadable reply
 - Runtime-owned live completion (Sprint 11.1): an optional screen check decides `verified`; the model's label never does. 35 verified completions in 50 real-model sessions, none false
-- `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. Identity and refusal checked live; no model answer received through HALO
-- `IsolatedHostDriver` (Sprint 11.1): a `HostDesktopDriver` on the isolated display, tested with scripts at 100%, 150%, and 200%
+- `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. First real answers in Sprint 12: 9 calls with function calls, the JSON schema, and one short live session. A wrong token was refused. Not used for regular traffic
+- `IsolatedHostDriver` (Sprints 11.1 and 12): a `HostDesktopDriver` on the isolated display. It reads windows from the display server and controls from the accessibility service. 54 of 54 scripted sessions passed at 100%, 150%, and 200%. The SDK refuses it for every provider that is not scripted
 
 ## Tested
 
@@ -48,8 +48,8 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 ## Blocked
 
 - Host desktop control: no native macOS, Windows, or Linux driver exists; the stub raises `NotImplementedError`
-- Live-agent competence: `qwen3.6:35b` with thinking off completes 90% to 100% of the development cases and 96% of the held-out cases on a simulated desktop. Its valid calls range from 95.6% to 99.2% between runs (limit 98%). Release after a cancel was not measured again
-- Inference through HALO Control: this application is not registered, so HALO refuses it, and HALO does not accept local pictures. The owner chose direct Ollama until the project moves into IRIS
+- Live-agent competence: `qwen3.6:35b` with thinking off passed three development runs in Sprint 12 but not the new held-out cases: valid calls 95.5% and 92.8% (limit 98%), and correct claims 94.1% without the runtime check (limit 95%). After a cancel the model is ready again within 0.7 s at P95
+- Inference through HALO Control: text access is active, but moving real traffic there is the owner's decision; until then the project uses direct Ollama. HALO does not accept pictures and does not stop a running answer when the client disconnects
 - Pictures in the live session: the model receives accessibility nodes only
 - `python_execute`: no approved isolated worker
 - Unrestricted open-internet browsing (Chromium remains fixture-only)
