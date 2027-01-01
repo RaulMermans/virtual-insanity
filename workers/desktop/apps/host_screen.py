@@ -126,10 +126,27 @@ def tree(screen, skipped):
     from gi.repository import Atspi, GLib
 
     Atspi.init()
-    windows = [row for row in screen.windows()["windows"] if row["managed"]]
+    shown = screen.windows()["windows"]
+    windows = [row for row in shown if row["managed"]]
+    popups = [row for row in shown if not row["managed"] and row["id"] not in skipped]
     rows = []
 
-    def visit(node, window, where, path):
+    def popup(window, box, scale):
+        """The open menu that holds this item, or None if it is not certain which one.
+
+        The service lists an open menu inside the main window, but gives positions inside the
+        menu, which is a window of its own. Every item is as wide as its menu.
+        """
+
+        found = []
+        for row in popups:
+            width, height = row["client"][2:]
+            wide = abs(box.width * scale - width) <= 2 * scale
+            if row["pid"] == window["pid"] and wide and (box.y + box.height) * scale <= height:
+                found.append(row)
+        return found[0] if len(found) == 1 else None
+
+    def visit(node, window, where, path, in_menu=False):
         if len(rows) >= MAX_NODES:
             return
         states = node.get_state_set()
@@ -138,14 +155,17 @@ def tree(screen, skipped):
         role = ROLES.get(node.get_role_name())
         label = (node.get_name() or "").strip()
         if role and not (role == "text" and not label):
-            bounds, usable = [0, 0, 1, 1], False
+            bounds, usable, owner = [0, 0, 1, 1], False, window
             if where is not None:
                 box = node.get_extents(Atspi.CoordType.WINDOW)
                 scale, dx, dy = where
+                if in_menu:
+                    owner = popup(window, box, scale)
+                    dx, dy = owner["client"][:2] if owner else (0, 0)
                 left, top = round(box.x * scale + dx), round(box.y * scale + dy)
                 width, height = round(box.width * scale), round(box.height * scale)
-                x, y, w, h = window["client"]
                 middle = (left + width // 2, top + height // 2)
+                x, y, w, h = owner["client"] if owner else (0, 0, 0, 0)
                 inside = x <= middle[0] < x + w and y <= middle[1] < y + h
                 usable = width > 1 and height > 1 and inside
                 if usable:
@@ -159,7 +179,7 @@ def tree(screen, skipped):
             rows.append(
                 {
                     "id": f"{window['id']}:{path}",
-                    "window": window["id"],
+                    "window": (owner or window)["id"],
                     "app": window["app"],
                     "role": role,
                     "label": label or (node.get_description() or "").strip(),
@@ -173,7 +193,7 @@ def tree(screen, skipped):
         for index in range(min(node.get_child_count(), 100)):
             child = node.get_child_at_index(index)
             if child is not None:
-                visit(child, window, where, f"{path}.{index}")
+                visit(child, window, where, f"{path}.{index}", node.get_role_name() == "menu")
 
     desktop = Atspi.get_desktop(0)
     # Nothing here listens for changes, so a cached value could be an old one. Switching the

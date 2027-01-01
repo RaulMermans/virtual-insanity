@@ -57,12 +57,14 @@ _START = (
     f"dbus-daemon --session --address={_BUS} --fork; openbox & "
     "/usr/libexec/at-spi-bus-launcher --launch-immediately & exec sleep infinity"
 )
+NOTE = "/tmp/note.txt"
 # What may be opened, and the window name to wait for. Nothing else can be started.
 APPS = {
     "form3": (["python3", "/tmp/host_form.py", "3", "Form"], "Form"),
     "form4": (["python3", "/tmp/host_form.py", "4", "Form"], "Form"),
     "vault": (["python3", "/tmp/host_form.py", "vault"], "Vault"),
     "mousepad": (["mousepad"], "Mousepad"),
+    "note": (["mousepad", NOTE], "Mousepad"),  # An empty file, so Save asks for no name.
 }
 _PLACES = {"Form": (60, 40), "Mousepad": (60, 40), "Vault": (900, 100)}
 _KEYS = {"next_tab": "ctrl+Tab", "previous_tab": "ctrl+shift+Tab", "close_tab": "ctrl+w"}
@@ -159,6 +161,7 @@ class IsolatedHostDriver:
                 program = (DOCKERFILE_DIR / "apps" / name).read_bytes()
                 self._exec("sh", "-c", f"cat > /tmp/{name}", stdin=program)
             self._until(lambda: self._screen()["size"] == [width, height], deadline)
+            self._exec("touch", NOTE)
             for app in self.apps:
                 argv, title = APPS[app]
                 subprocess.run(
@@ -368,6 +371,11 @@ class IsolatedHostDriver:
 
         events: dict[str, Any] = json.loads(self._exec("cat", f"/tmp/vi-journal-{title}.json"))
         return events
+
+    def note(self) -> str:
+        """What the editor wrote to disk. For tests: the driver itself never reads it."""
+
+        return self._exec("cat", NOTE).decode("utf-8", "replace")
 
     def detect_user_takeover(self) -> bool:
         """True when a key or the pointer was used after the last input this driver sent."""
