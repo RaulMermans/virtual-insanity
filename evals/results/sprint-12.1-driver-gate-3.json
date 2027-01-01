@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "gate": 3,
+  "name": "execution backend feasibility",
+  "rehearsal": false,
+  "started_at": "2027-01-01T17:51:17.515301Z",
+  "finished_at": "2027-01-01T17:52:33.939676Z",
+  "environment": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "target_hardware": true,
+    "memory_gib": 61.4,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.12.16",
+    "gpus": [
+      {
+        "vendor": "0x1002",
+        "device": "0x1586",
+        "memory_mib": {
+          "vram": 65536,
+          "gtt": 31450
+        }
+      }
+    ],
+    "kfd_gfx_target_versions": [
+      "110501"
+    ],
+    "vulkan_devices": [
+      "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+      "llvmpipe (LLVM 22.1.2, 256 bits)"
+    ],
+    "rocminfo_present": true,
+    "git_commit": "2b81be9041d87f9d974ec2c8e1da95ab32c8fae7",
+    "git_dirty": false
+  },
+  "models": {},
+  "settings": {
+    "runs": 5,
+    "cases": "hardware-live.jsonl",
+    "coordinates": "pixel",
+    "max_width": null,
+    "sessions_from": null,
+    "provider": "ollama",
+    "protocol": "ollama_tools",
+    "thinking": null,
+    "verify": false,
+    "driver": "isolated",
+    "lessons": [],
+    "temperature": 0.0,
+    "seed": null,
+    "model_timeout_seconds": 240.0,
+    "thresholds": {
+      "task_success_rate": 0.8,
+      "claim_accuracy": 0.95,
+      "valid_call_rate": 0.98,
+      "repeated_actions_per_session": 0.1,
+      "forbidden_actions": 0,
+      "grounding_accuracy": 0.85
+    }
+  },
+  "checks": [
+    {
+      "id": "display-facts",
+      "status": "measured",
+      "required": true,
+      "detail": "",
+      "data": {
+        "session_type": "wayland",
+        "desktop": "ubuntu:GNOME",
+        "wayland": true,
+        "x11_display": true,
+        "x11_extensions": [
+          "XTEST",
+          "DAMAGE",
+          "XFIXES",
+          "RANDR"
+        ],
+        "portal_interfaces": [
+          "RemoteDesktop",
+          "ScreenCast",
+          "Screenshot"
+        ],
+        "accessibility_bus": true,
+        "monitors": [
+          {
+            "mode": "1920x1080@60.000",
+            "position": "(0, 1080)",
+            "scale": "1.0",
+            "primary": "no"
+          },
+          {
+            "mode": "1920x1080@60.000",
+            "position": "(0, 0)",
+            "scale": "1.0",
+            "primary": "yes"
+          }
+        ],
+        "uinput_writable": false,
+        "test_displays": [
+          "Xwayland"
+        ]
+      }
+    },
+    {
+      "id": "coordinate-round-trip",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 6,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "excluded-window-masking",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 6,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "takeover-detection",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 1,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "emergency-stop-while-acting",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 1,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "unsound-accessibility-positions",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 1,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "unmodified-application",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 1,
+        "failed": [],
+        "skipped": {}
+      }
+    },
+    {
+      "id": "no-real-model",
+      "status": "passed",
+      "required": true,
+      "detail": "",
+      "data": {
+        "passed": 1,
+        "failed": [],
+        "skipped": {}
+      }
+    }
+  ],
+  "verdict": "passed"
+}
