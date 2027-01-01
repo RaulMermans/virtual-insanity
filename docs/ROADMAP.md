@@ -147,6 +147,12 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 **Dependencies:** Sprint 12.
 **Status:** Partial (`SPRINT_12_1_PARTIALLY_QUALIFIED`). Every reply is now a valid action, but on new held-out cases 86.1% of the final claims were right (limit 95%). No model may control a desktop, and Sprint 13 stays a no-go. See `docs/sprints/sprint-12.1-implementation-report.md`.
 
+## Sprint 12.2 — A source for every typed value
+
+**Objective:** Stop the model from typing made-up values, and qualify an actor through HALO.
+**Dependencies:** Sprint 12.1.
+**Status:** Active. See `docs/sprints/sprint-12.2-plan.md`.
+
 # From here
 
 Eight steps, in order. Each needs the previous one's evidence, and each ends with a number or a yes or no. A step may stop the plan.
