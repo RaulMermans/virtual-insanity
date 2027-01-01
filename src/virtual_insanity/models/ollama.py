@@ -107,12 +107,12 @@ STRUCTURED_REPLY = (
     " Reply with one JSON object and nothing else. To call a function: "
     '{"open_step":"...","action":{"kind":"tool","tool_id":"<function name>","arguments":{...}}}. '
     'To call finish: {"open_step":"...","action":{"kind":"finish","answer":"...",'
-    '"disposition":"..."}}. '
+    '"requested_result":"shown or missing","disposition":"..."}}. '
     "In open_step, name in a few words the first step of the objective that is not done yet and "
     "can be done on CURRENT_PAGE, or write none. If it names a step, action must do that step. "
     "You get a new turn after every function, and none after finish, so never use finish to "
-    "report progress. If your answer says that the requested result is missing, the disposition "
-    "is not objective_completed."
+    "report progress. requested_result is shown only if CURRENT_PAGE shows the state that the "
+    "objective asked for. Having pressed the control, or telling me that it failed, is missing."
 )
 
 SYSTEM_NATIVE = (
@@ -246,6 +246,13 @@ def action_schema_v2(tool_ids: list[str]) -> dict[str, Any]:
     }
 
 
+# A model that says the result is missing cannot label the session completed in the same reply.
+ENDINGS = {
+    "shown": ["objective_completed", "answer_produced"],
+    "missing": [item for item in DISPOSITIONS if item != "objective_completed"],
+}
+
+
 def typed_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Show earlier actions in the form the next reply must have.
 
@@ -291,12 +298,16 @@ def typed_action_schema(cards: list[dict[str, Any]]) -> dict[str, Any]:
         )
         for card in cards
     ]
-    finish = form(
-        kind={"type": "string", "enum": ["finish"]},
-        answer={"type": "string"},
-        disposition={"type": "string", "enum": DISPOSITIONS},
-    )
-    return form(open_step={"type": "string"}, action={"anyOf": [*actions, finish]})
+    endings = [
+        form(
+            kind={"type": "string", "enum": ["finish"]},
+            answer={"type": "string"},
+            requested_result={"type": "string", "enum": [shown]},
+            disposition={"type": "string", "enum": labels},
+        )
+        for shown, labels in ENDINGS.items()
+    ]
+    return form(open_step={"type": "string"}, action={"anyOf": [*actions, *endings]})
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -444,6 +455,10 @@ def _structured_completion(content: object, *, model_id: str) -> ModelCompletion
     action = payload.get("action") if isinstance(payload, dict) else None
     if not isinstance(action, dict):
         raise InvalidModelResponseError("the reply was not one JSON action")
+    if action.get("kind") == "finish":
+        label = action.get("disposition")
+        if label not in ENDINGS.get(str(action.pop("requested_result", "")), []):
+            raise InvalidModelResponseError("the label contradicts the reported result")
     return completion_from_payload(action, model_id=model_id)
 
 
