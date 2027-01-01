@@ -63,5 +63,5 @@ The stand-in is a small local server that copies the documented contract. **No a
 
 1. A text request with tools returns a call, the right model id, and token counts.
 2. A wrong token is refused.
-3. A client that disconnects during a request frees the GPU within 5 seconds.
+3. A client that disconnects while its request is waiting is removed from the queue. On `POST /inference/chat` a disconnect does not stop a model that has already started, so the time until the GPU is free is recorded, not judged. The 5-second target stays open until HALO can stop a running request.
 4. The development sessions give the same result through HALO as through Ollama with thinking off.

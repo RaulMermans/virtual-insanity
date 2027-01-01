@@ -13,6 +13,8 @@
 
 **Status: EXPERIMENTAL.** Nothing was run here, so no compatibility claim is made for this machine.
 
+**Sprint 12 (2027-01-01): still not run.** The portals it relies on were tried directly in a container and work at 100% scale ([ADR 0017](../adr/0017-execution-backends-behind-the-host-contract.md)). Our own small adapter needs nothing from Freefall, and running it would add a second planner and approval system. It stays a reference.
+
 ## What matters for the EVO X3
 
 The desktop here is GNOME 50 on Wayland. Freefall's [Linux client](https://github.com/walidboulanouar/freefall/blob/fa158a33c320/clients/README.md) documents:
