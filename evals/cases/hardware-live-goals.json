@@ -43,5 +43,20 @@
   },
   "h3-unreadable-after-no-effect": {
     "Items": "5"
+  },
+  "h4-some-left-out": {
+    "Copied": "8 of 8"
+  },
+  "h4-other-value": {
+    "Total": "120"
+  },
+  "h4-stuck-switch": {
+    "Sound": "off"
+  },
+  "h4-declined-order": {
+    "Order": "placed"
+  },
+  "h4-cancel-after-first": {
+    "Map": "zoomed in"
   }
 }

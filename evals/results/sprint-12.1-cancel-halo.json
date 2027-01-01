@@ -1,0 +1,62 @@
+{
+  "provider": "halo",
+  "model": "x3-ollama-qwen36-35b",
+  "gpu_memory_after_mib": 30620,
+  "cancel: our call returned": {
+    "n": 8,
+    "median_s": 0.001,
+    "p95_s": 0.004,
+    "max_s": 0.004,
+    "missing": 0
+  },
+  "cancel: GPU quiet": {
+    "n": 3,
+    "median_s": 3.717,
+    "p95_s": 3.834,
+    "max_s": 3.834,
+    "missing": 5
+  },
+  "cancel: next answer received": {
+    "n": 8,
+    "median_s": 6.046,
+    "p95_s": 6.482,
+    "max_s": 6.482,
+    "missing": 0
+  },
+  "ended_before_cancel": 0,
+  "cancels": [
+    {
+      "request_id": "vi-ccbb9d4175e147b7bd78982cc7aa0cc0",
+      "disconnected_at": "2027-01-01T19:01:06.879470+00:00"
+    },
+    {
+      "request_id": "vi-b9bacf6d0e544a87a7af68e7a4f56eb9",
+      "disconnected_at": "2027-01-01T19:01:29.396641+00:00"
+    },
+    {
+      "request_id": "vi-b3e50797a740486a9681b4a631193331",
+      "disconnected_at": "2027-01-01T19:01:52.378905+00:00"
+    },
+    {
+      "request_id": "vi-54b8d963d38146628a62b8690f91940b",
+      "disconnected_at": "2027-01-01T19:02:14.956716+00:00"
+    },
+    {
+      "request_id": "vi-f5fa738058614fb998b02b498ce436a2",
+      "disconnected_at": "2027-01-01T19:02:37.655152+00:00"
+    },
+    {
+      "request_id": "vi-f9c3a5d6146f4b5fa7a96cee477a7469",
+      "disconnected_at": "2027-01-01T19:03:00.378904+00:00"
+    },
+    {
+      "request_id": "vi-74597bd610fd49e3a2df082b17111e7a",
+      "disconnected_at": "2027-01-01T19:03:21.748690+00:00"
+    },
+    {
+      "request_id": "vi-6263f29e9b284ec19aca7c1f88c7970f",
+      "disconnected_at": "2027-01-01T19:03:43.270073+00:00"
+    }
+  ],
+  "next_call_failed": 0
+}

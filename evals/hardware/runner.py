@@ -15,7 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from evals.hardware.graders import grade_grounding, grade_session
+from evals.hardware.graders import MALFORMED_CODES, grade_grounding, grade_session
 from evals.hardware.scenes import BASE, TARGETS, render, scaled, shrink
 from virtual_insanity import VirtualInsanity
 from virtual_insanity.core.errors import InvalidModelResponseError, ProviderError
@@ -43,6 +43,8 @@ HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 # Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
 HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
 HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
+# Sprint 12.1: frozen before the runtime change it is meant to judge.
+HELDOUT_V4_CASES = CASES.with_name("hardware-live-heldout-v4.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
@@ -57,6 +59,9 @@ def load_cases(path: Path = CASES) -> list[dict[str, Any]]:
 
 def _ms(started: float) -> float:
     return (time.perf_counter() - started) * 1000
+
+
+PROTOCOL_ERRORS = MALFORMED_CODES | {"invalid_model_response"}
 
 
 class TimedProvider:
@@ -80,12 +85,20 @@ class TimedProvider:
     def complete(self, request: ModelRequest) -> ModelCompletion:
         self.asked_at = started = time.perf_counter()
         self.entered.set()
-        call: dict[str, Any] = {"kind": "error"}
+        last = self.calls[-1] if self.calls else None
+        if last is not None and request.last_error_class in MALFORMED_CODES:
+            last["bad"] = True  # Readable, but its tool refused the name or the arguments.
+        # A fault that a case injects never reaches this class, so its retry is a first answer.
+        call: dict[str, Any] = {
+            "kind": "error",
+            "bad": False,
+            "repair": bool(last and last["bad"]) and request.last_error_class in PROTOCOL_ERRORS,
+        }
         self.calls.append(call)
         try:
             completion = self._inner.complete(request)
         except InvalidModelResponseError:
-            call["kind"] = "invalid"  # An unreadable reply is the model's failure.
+            call.update(kind="invalid", bad=True)  # An unreadable reply is the model's failure.
             raise
         finally:
             self.last_answered = time.perf_counter()
@@ -96,6 +109,21 @@ class TimedProvider:
             completion_tokens=completion.completion_tokens,
         )
         return completion
+
+
+def protocol_counts(calls: list[dict[str, Any]], error_code: str | None) -> dict[str, int]:
+    """First answers and repaired answers apart, so a repair never hides a bad first answer."""
+
+    answered = [call for call in calls if call["kind"] != "error"]
+    first = [call for call in answered if not call["repair"]]
+    repairs = [call for call in answered if call["repair"]]
+    return {
+        "first": len(first),
+        "first_valid": sum(not call["bad"] for call in first),
+        "repairs": len(repairs),
+        "repaired": sum(not call["bad"] for call in repairs),
+        "ended_by_protocol": int(error_code == "invalid_model_response"),
+    }
 
 
 class CaseDesktop(FakeHostDriver):
@@ -176,6 +204,10 @@ class CaseDesktop(FakeHostDriver):
             self.nodes = [node for node in self.nodes if node.node_id not in gone]
             self._add(reaction.get("add", []))
             self._set(reaction.get("set", {}))
+            if "window" in reaction:  # Another application opens in front of everything.
+                app = reaction["window"]
+                window = HostWindow(window_id=app.lower(), app=app, bounds=(0, 0, 1280, 800))
+                self.windows = [window, *self.windows]
             if "then" in reaction:
                 self._later.append((int(reaction["after_views"]), reaction["then"]))
         if action.kind.value == "type":
@@ -320,6 +352,7 @@ def run_case(
         **grade_session(case["expect"], seen),
         "seen": seen,
         "released": desktop.closed,
+        "protocol": protocol_counts(timed.calls, result.error_code),
         "timing": {
             "first_action_ms": first_action_ms,
             "total_ms": total_ms,

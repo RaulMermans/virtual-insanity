@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ MAX_MESSAGE_CHARS = 32_000
 MAX_TOOLS = 16
 MAX_TOOL_BYTES = 8_192
 MAX_DEADLINE_MS = 600_000
+MAX_ALTERNATIVES = 8  # In one ``anyOf`` of a schema.
 ADMISSION_RETRIES = 2
 MAX_RETRY_WAIT_SECONDS = 10.0
 _MAX_REPLY_BYTES = 4_000_000
@@ -212,6 +214,7 @@ class HaloProvider(OllamaProvider):
             thinking=False,  # HALO turns reasoning off itself and has no field for it.
         )
         self._token_file = token_file
+        self.last_request_id: str | None = None  # Finds the latest request in HALO's records.
 
     def _call(
         self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float, token: str
@@ -231,6 +234,7 @@ class HaloProvider(OllamaProvider):
             }
             if token:
                 headers["Authorization"] = f"Bearer {token}"
+                headers["x-request-id"] = self.last_request_id = f"vi-{uuid.uuid4().hex}"
             request = urllib.request.Request(
                 f"{self.base_url}{path}", data=data, method=method, headers=headers
             )
@@ -294,6 +298,22 @@ class HaloProvider(OllamaProvider):
             },
         }
         return action
+
+    def _typed_schema(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
+        """HALO allows eight alternatives in one place, so more are nested in groups."""
+
+        closed = []
+        for card in cards:
+            schema = card.get("input_schema") or {"type": "object"}
+            parameters = _halo_schema(schema, schema.get("$defs", {}))
+            closed.append({**card, "input_schema": {"properties": {}, **parameters}})
+        typed = super()._typed_schema(closed)
+        forms = typed["properties"]["action"]["anyOf"]
+        if len(forms) > MAX_ALTERNATIVES:
+            groups = range(0, len(forms), MAX_ALTERNATIVES)
+            forms = [{"anyOf": forms[start : start + MAX_ALTERNATIVES]} for start in groups]
+        typed["properties"]["action"]["anyOf"] = forms
+        return typed
 
     def describe(self) -> ModelProviderDescriptor:
         """What HALO says about the model. It does not prove that we may use it."""

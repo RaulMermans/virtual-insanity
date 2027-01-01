@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
@@ -10,7 +11,13 @@ from virtual_insanity.core.errors import (
     InvalidModelResponseError,
     ProviderError,
 )
-from virtual_insanity.models.base import ModelCompletion, ModelRequest, UnconfiguredModelProvider
+from virtual_insanity.models import ollama as ollama_module
+from virtual_insanity.models.base import (
+    ModelCompletion,
+    ModelProviderDescriptor,
+    ModelRequest,
+    UnconfiguredModelProvider,
+)
 from virtual_insanity.models.factory import provider_from_settings
 from virtual_insanity.models.ollama import (
     OllamaProvider,
@@ -159,3 +166,84 @@ def test_live_finish_wording_does_not_reach_the_agent() -> None:
     assert digest == "11bd145296cd95529729ddfe785a02862bb6056f8b0b9f14f2cf3307f18abe13"
     live = protocol.native_tool_definitions([], finish_description="live")
     assert live[-1]["function"]["description"] == "live"
+
+
+NATIVE = ModelProviderDescriptor(configured=True, capabilities=("native_tool_calling",))
+
+
+def _live_request(**fields: object) -> Any:
+    from virtual_insanity.desktop.host_driver import _TOOLS
+    from virtual_insanity.models.base import ModelRequest
+
+    cards = [
+        {"tool_id": name, "description": text, "input_schema": schema.model_json_schema()}
+        for name, (schema, text) in _TOOLS.items()
+    ]
+    return ModelRequest(
+        run_id="r", objective="o", timeout_seconds=1, tools=cards, structured=True, **fields
+    )
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "I pressed Bold, but nothing changed.",
+        'Done. {"action":{"kind":"tool","tool_id":"host_click","arguments":{"node_id":"a"}}}',
+        '{"kind":"tool","tool_id":"host_click","arguments":{}}',
+        '{"action":{"kind":"finish","answer":"ok","disposition":',
+        '{"action":{"kind":"finish","answer":"ok","disposition":"objective_completed"}}',
+        '{"action":{"kind":"finish","answer":"The door stayed locked.",'
+        '"requested_result":"missing","disposition":"objective_completed"}}',
+        "",
+    ],
+)
+def test_a_live_reply_that_is_not_exactly_one_action_is_refused(
+    content: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An action quoted inside prose must never run."""
+
+    provider = OllamaProvider("m", action_protocol="ollama_tools")
+    monkeypatch.setattr(provider, "_http_json", lambda *_, **__: {"message": {"content": content}})
+    with pytest.raises(InvalidModelResponseError):
+        provider._complete_native(_live_request(), NATIVE)
+
+
+def test_a_live_turn_sends_one_closed_form_per_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = OllamaProvider("m", action_protocol="ollama_tools")
+    sent: list[dict[str, Any]] = []
+    action = {"kind": "tool", "tool_id": "host_click", "arguments": {"node_id": "a"}}
+
+    def reply(_: str, payload: dict[str, Any], **__: object) -> dict[str, Any]:
+        sent.append(payload)
+        return {"message": {"content": json.dumps({"action": action})}}
+
+    monkeypatch.setattr(provider, "_http_json", reply)
+    request = _live_request()
+    done = provider._complete_native(request, NATIVE)
+    assert (done.tool_id, done.arguments) == ("host_click", {"node_id": "a"})
+    forms = sent[0]["format"]["properties"]["action"]["anyOf"]
+    names = [form["properties"].get("tool_id", {}).get("enum") for form in forms]
+    assert names == [[card["tool_id"]] for card in request.tools] + [None, None]
+    order = ["kind", "answer", "requested_result", "disposition"]
+    assert list(forms[-1]["properties"]) == order
+    assert list(sent[0]["format"]["properties"]) == ["open_step", "action"]
+    with pytest.raises(InvalidModelResponseError):  # Without the schema only a real call counts.
+        provider._complete_native(request.model_copy(update={"structured": False}), NATIVE)
+    assert "format" not in sent[1] and "JSON object" not in sent[1]["messages"][0]["content"]
+
+
+def test_earlier_actions_are_shown_in_the_form_the_reply_must_have() -> None:
+    call = {"function": {"name": "host_click", "arguments": {"node_id": "ok"}}}
+    history = [
+        {"role": "user", "content": "Objective: x"},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "content": "{}"},
+    ]
+    shown = ollama_module.typed_history(history)
+    assert not any(message.get("tool_calls") or message["role"] == "tool" for message in shown)
+    assert json.loads(shown[1]["content"])["action"] == {
+        "kind": "tool",
+        "tool_id": "host_click",
+        "arguments": {"node_id": "ok"},
+    }
+    assert "untrusted data" in shown[2]["content"]

@@ -184,6 +184,19 @@ def test_an_unmodified_editor_works(editor: IsolatedHostDriver) -> None:
     assert len(editor.capture_frame(lambda _: False).windows) == windows + 1
 
 
+@pytest.mark.parametrize("scale", SCALES)
+def test_a_menu_of_the_editor_saves_the_file(scale: float) -> None:
+    for driver in opened(scale, "note"):
+        page = next(
+            n for n in driver.get_accessibility_tree(lambda _: False) if n.role == "textbox"
+        )
+        act(driver, "host_type", node_id=page.node_id, text="Meeting at 10")
+        assert driver.note() == ""
+        act(driver, "host_click", node_id=nodes(driver)["File"].node_id)
+        act(driver, "host_click", node_id=nodes(driver)["Save"].node_id)
+        assert driver.note().strip() == "Meeting at 10"
+
+
 def test_a_control_without_a_sound_position_cannot_be_used(small: IsolatedHostDriver) -> None:
     """A toolkit whose window size does not match the X server gives no clickable control."""
 

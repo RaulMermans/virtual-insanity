@@ -104,7 +104,7 @@ HALO Control is the intended governed route for inference. On the EVO X3 it list
 | A reply that cannot be read | The model is asked again, with a JSON schema that its answer must match | The session ends at the third unusable reply in a row |
 | A finish labelled `answer_produced` although the caller's screen checks pass on a fresh view | The label is corrected and the result is `verified` | Only with `expect_screen`; never for a refusal or a cancellation |
 
-Lessons from the runs are kept by hand in `evals/computer_use/v2/lessons.json`. The runtime does not read that file; only the evaluation harness can show them to a model.
+Lessons from the runs are kept by hand in `evals/computer_use/v3/lessons.json`. The runtime does not read that file; only the evaluation harness can show them to a model.
 
 ## Tools
 

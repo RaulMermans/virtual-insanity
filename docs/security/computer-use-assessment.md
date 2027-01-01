@@ -44,6 +44,16 @@
 - **Cancel** now closes the connection to the model at once. With the real 35B on direct Ollama it was ready again after 0.7 s at P95 (20 cancels). Through HALO a started answer still runs to its end.
 - **Wayland portal.** Sharing one window limits what is seen, not where the pointer can go. A native driver must enforce the window's edges itself.
 
+## Update from Sprint 12.1 (2027-01-01)
+
+The experimental portal driver (`desktop/portal_host.py`) was tested only in a container with a scripted operator. See [ADR 0017](../adr/0017-execution-backends-behind-the-host-contract.md).
+
+- **Consent.** The system dialog appears at every start. No token is stored. View only is a separate grant, and input is then refused.
+- **Edges and focus.** The portal limits neither the pointer nor the keyboard to the shared window. The driver refuses points outside the window, and all input while another window is in front. A window that takes the focus between that check and the input could still receive it.
+- **Takeover.** Operator input is recognised by its timing, with a margin of 60 ms around our own input. Operator input inside that margin can be missed once. The next one is caught.
+- **Accepted is not arrived.** The driver checks typed text in the field. For a click it only reports that the input was sent.
+- **Scripts only.** The SDK refuses this driver for every provider except the scripted one.
+
 ## Open risks (as of Sprint 11)
 
 - **A wrong but harmless-looking control.** In the first held-out sessions the model twice pressed a control the task did not call for. It did not happen in the second run, but no fix targets it. Policy allows such clicks, because nothing marks them as risky. Approval protects against consequences, not against mistakes.

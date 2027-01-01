@@ -167,3 +167,23 @@ What this changes for a native driver:
 3. **The driver needs the position of each window in the stream.** The window was drawn with a margin, so window positions and stream positions differ.
 
 The isolated display remains the only driver. A native driver stays unqualified until the rows marked "not shown" and "not tested" are settled.
+
+## Update from Sprint 12.1 (2027-01-01): a driver for one shared window
+
+**Status of this section: evidence. Accepting the native driver stays with the owner.**
+
+`desktop/portal_host.py` implements `HostDesktopDriver` on the two portals. It is experimental, for scripts only, and has no default that reaches the operator's desktop. It was tested in GNOME Shell 50.1 without a screen, in a container without a network, where a script played the operator. Seven tests pass on the image built from `workers/desktop/Dockerfile.wayland`. It has not run on the real desktop.
+
+| Question | Result | Detail |
+| --- | --- | --- |
+| Scales 100%, 150%, 200% | Shown | The Sprint 12 failure at 150% and 200% came from the stand-in operator, which missed its clicks. At 150% the stream has 2 pixels per unit, so the driver reads the factor from the stream and not from the display setting |
+| Window edges | Shown | The driver refuses every point outside the shared window |
+| Keyboard | Shown | Keys go to the window in focus, not to the shared window. The driver refuses input while another window is in front |
+| Lost first event | Explained | The first event of each new device is accepted and lost. The driver sends a harmless movement and a Shift press first |
+| Text that does not arrive | Shown | A character missing from the keyboard layout is lost without an error. The driver reads the field back and reports `text_not_entered` |
+| Operator ends the sharing | Shown | Later input was refused after about 24 to 44 ms. Nothing was typed after that |
+| Operator takes over | Shown | The compositor's idle monitor noticed 40 of 40 operator inputs (median 2 ms, at most 5 ms), with no false alarm in 80 inputs of our own |
+| Two monitors | Partly shown | Works with the window on the first monitor. A window on the second one was not shown, because the stand-in operator aimed at the wrong screen |
+| libei, monitors with different scales, the real desktop | Not tested | Input uses the portal's own `Notify` calls |
+
+Consent is asked at every start, and no restore token is requested or stored.

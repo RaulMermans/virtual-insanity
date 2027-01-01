@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -14,13 +15,17 @@ from virtual_insanity.models.base import (
     ModelRequest,
 )
 
-LESSONS = Path(__file__).resolve().parents[1] / "computer_use/v2/lessons.json"
+LESSONS = Path(__file__).resolve().parents[1] / "computer_use/v3/lessons.json"
 
 
 def select(
-    model: str, *, engine: str = "simulated desktop", version: str = __version__
+    model: str,
+    *,
+    engine: str = "simulated desktop",
+    version: str = __version__,
+    today: date | None = None,
 ) -> list[dict[str, Any]]:
-    """Guidance in scope for this model, engine, and runtime version, and not withdrawn."""
+    """Guidance in scope for this model, engine, and version, neither withdrawn nor expired."""
 
     record = json.loads(LESSONS.read_text(encoding="utf-8"))
     return [
@@ -32,6 +37,7 @@ def select(
         and model in lesson["applies_to"]["models"]
         and engine == lesson["applies_to"]["engine"]
         and version in lesson["runtime_versions"]
+        and (today or date.today()) <= date.fromisoformat(lesson["expires"])
     ]
 
 

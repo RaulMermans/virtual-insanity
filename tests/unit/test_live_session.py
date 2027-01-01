@@ -227,14 +227,14 @@ def test_success_claimed_without_any_action_is_questioned_once() -> None:
     assert len(provider.requests) == 2  # A refused attempt is an attempt.
 
 
-def test_after_a_useless_action_only_the_schema_is_accepted() -> None:
+def test_every_turn_accepts_only_an_action() -> None:
     class Dead(Panel):
         def perform(self, action: ActionDescriptor, permit: ActionPermit) -> dict[str, Any]:
             return {**super().perform(action, permit), "performed": True, "changed": False}
 
     session, _, provider = make([press("Dead"), ending("execution_blocked")], panel=Dead())
     session.run("press Dead")
-    assert [item.prompt_role for item in provider.requests] == ["act", "repair"]
+    assert all(item.structured for item in provider.requests)
     assert provider.requests[1].last_error_class == "no_observed_effect"
 
 

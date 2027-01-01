@@ -47,6 +47,9 @@ class ModelRequest(BaseModel):
     active_subgoal: dict[str, Any] | None = None
     # Live sessions act on a screen, so their finish labels mean something else than an answer's.
     finish_description: str | None = None
+    # Accept nothing but one action that matches its tool's schema. Providers enforce it where the
+    # model server can; the runtime validates the action again either way.
+    structured: bool = False
 
 
 class ModelCompletion(BaseModel):

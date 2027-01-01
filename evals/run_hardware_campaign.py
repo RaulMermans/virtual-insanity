@@ -218,7 +218,9 @@ class Campaign:
         self.args = args
         self.rehearsal: bool = args.rehearse
         self.cases = (
-            runner.HELDOUT_V3_CASES
+            runner.HELDOUT_V4_CASES
+            if args.heldout_v4
+            else runner.HELDOUT_V3_CASES
             if args.heldout_v3
             else runner.HELDOUT_V2_CASES
             if args.heldout_v2
@@ -227,8 +229,9 @@ class Campaign:
             else runner.CASES
         )
         self.settings = Settings(
-            model_provider="ollama",
+            model_provider=args.provider,
             model_id=args.model,
+            halo_token_file=args.halo_token_file,
             action_protocol=args.protocol,
             provider_timeout_seconds=args.model_timeout,
             model_thinking=None if args.thinking is None else args.thinking == "on",
@@ -239,6 +242,8 @@ class Campaign:
         self.lessons = select(args.model or "") if args.lessons else []
         if args.lessons and not self.lessons:
             raise SystemExit("no lesson applies to this model and version")
+        # Each finished session is saved here at once. Set only for a run that writes a result.
+        self.partial: Path | None = None
         self.models: dict[str, Any] = {}
         self.memory: dict[str, Any] = {}
 
@@ -257,6 +262,13 @@ class Campaign:
             return None
         if tag is None:
             return Check(id=f"{role}-installed", status=Status.SKIPPED, detail=f"no {role} given")
+        if self.args.provider == "halo":
+            model = provider_from_settings(self.settings).describe()
+            if not model.operational:
+                detail = f"HALO does not offer {tag}"
+                return Check(id=f"{role}-installed", status=Status.BLOCKED, detail=detail)
+            self.models[role] = {"tag": tag, "provider": "halo", "digest": model.digest}
+            return None
         found = probes.ollama(self.base_url)
         if not found["reachable"]:
             return Check(id=f"{role}-installed", status=Status.BLOCKED, detail="no Ollama server")
@@ -312,6 +324,7 @@ class Campaign:
             earlier.gate == 2
             and not earlier.rehearsal
             and earlier.models.get("model", {}).get("digest") == self.models["model"]["digest"]
+            and earlier.settings.get("provider", "ollama") == self.args.provider
             and earlier.settings.get("protocol") == self.args.protocol
             and earlier.settings.get("thinking") == self.args.thinking
             and earlier.settings.get("verify", False) == self.args.verify
@@ -325,16 +338,42 @@ class Campaign:
         rows: list[dict[str, Any]] = data["rows"]
         return rows
 
+    def _saved_rows(self) -> list[dict[str, Any]]:
+        """Finished sessions of an interrupted run, if it was this exact configuration."""
+
+        if self.partial is None:
+            return []
+        environment = probes.environment()
+        code = {key: environment[key] for key in ("git_commit", "git_dirty")}
+        # JSON turns tuples into lists; compare what a file can hold.
+        header = json.loads(json.dumps({**code, "models": self.models, **self.described()}))
+        if not self.partial.exists():
+            self.partial.write_text(json.dumps(header) + "\n", encoding="utf-8")
+            return []
+        saved = self.partial.read_text(encoding="utf-8")
+        whole = saved[: saved.rfind("\n") + 1]  # A crash can cut the last line short.
+        self.partial.write_text(whole, encoding="utf-8")
+        first, *lines = whole.splitlines()
+        if json.loads(first) != header or code["git_dirty"]:
+            raise SystemExit(f"{self.partial} belongs to another configuration")
+        return [json.loads(line) for line in lines]
+
     def _run_sessions(self) -> list[dict[str, Any]]:
         provider = self.provider()
-        rows = []
+        rows = self._saved_rows()
+        done = {(row["run"], row["id"]) for row in rows}
         for run_number in range(1, self.args.runs + 1):
             for case in runner.load_cases(self.cases):
+                if (run_number, case["id"]) in done:
+                    continue
                 row = {
                     "run": run_number,
                     **runner.run_case(case, provider, verify=self.args.verify),
                 }
                 rows.append(row)
+                if self.partial is not None:
+                    with self.partial.open("a", encoding="utf-8") as handle:
+                        handle.write(json.dumps(row) + "\n")
                 mark = "ok" if row["passed"] else "MISS"
                 print(f"  run {run_number} {case['id']}: {mark}", file=sys.stderr)
         return rows
@@ -378,14 +417,20 @@ class Campaign:
                 _rate(name, value, THRESHOLDS[name], data=data)
                 for name, (value, data) in values.items()
             ]
-            checks.append(
+            checks += [
+                Check(
+                    id="protocol",
+                    status=Status.MEASURED,
+                    required=False,
+                    data=dict(sum((Counter(row.get("protocol")) for row in rows), Counter())),
+                ),
                 Check(
                     id="sessions",
                     status=Status.MEASURED,
                     required=False,
                     data={"rows": rows, "memory": self.memory},
-                )
-            )
+                ),
+            ]
         checks.append(self._grounding())
         return checks
 
@@ -599,26 +644,30 @@ class Campaign:
             started_at=started,
             environment=probes.environment(),
             models=self.models,
-            settings={
-                "runs": self.args.runs,
-                "cases": self.cases.name,
-                "coordinates": self.args.coordinates,
-                "max_width": self.args.max_width,
-                "sessions_from": None
-                if self.args.sessions_from is None
-                else self.args.sessions_from.name,
-                "protocol": self.args.protocol,
-                "thinking": self.args.thinking,
-                "verify": self.args.verify,
-                "driver": self.args.driver,
-                "lessons": [lesson["id"] for lesson in self.lessons],
-                "temperature": self.settings.model_temperature,
-                "seed": self.settings.model_seed,
-                "model_timeout_seconds": self.args.model_timeout,
-                "thresholds": THRESHOLDS,
-            },
+            settings=self.described(),
             checks=checks,
         )
+
+    def described(self) -> dict[str, Any]:
+        return {
+            "runs": self.args.runs,
+            "cases": self.cases.name,
+            "coordinates": self.args.coordinates,
+            "max_width": self.args.max_width,
+            "sessions_from": None
+            if self.args.sessions_from is None
+            else self.args.sessions_from.name,
+            "provider": self.args.provider,
+            "protocol": self.args.protocol,
+            "thinking": self.args.thinking,
+            "verify": self.args.verify,
+            "driver": self.args.driver,
+            "lessons": [lesson["id"] for lesson in self.lessons],
+            "temperature": self.settings.model_temperature,
+            "seed": self.settings.model_seed,
+            "model_timeout_seconds": self.args.model_timeout,
+            "thresholds": THRESHOLDS,
+        }
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -634,6 +683,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--protocol", choices=("json_v1", "json_v2", "ollama_tools"), default="ollama_tools"
     )
+    parser.add_argument("--provider", choices=("ollama", "halo"), default="ollama")
+    parser.add_argument("--halo-token-file", type=Path, help="this application's own credential")
     parser.add_argument("--runs", type=int, default=5, help="repeats of every case")
     parser.add_argument(
         "--coordinates",
@@ -645,7 +696,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     held = parser.add_mutually_exclusive_group()
     held.add_argument("--heldout", action="store_true", help="Sprint 11 held-out cases (seen)")
     held.add_argument("--heldout-v2", action="store_true", help="Sprint 11.1 held-out cases (seen)")
-    held.add_argument("--heldout-v3", action="store_true", help="Sprint 12 held-out cases")
+    held.add_argument("--heldout-v3", action="store_true", help="Sprint 12 held-out cases (seen)")
+    held.add_argument("--heldout-v4", action="store_true", help="Sprint 12.1 held-out cases")
     parser.add_argument(
         "--sessions-from",
         type=Path,
@@ -675,6 +727,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         parser.error("--runs must be at least 1")
     if args.driver and (args.gate not in {3, 5} or args.model or args.rehearse):
         parser.error("--driver is for gates 3 and 5, and takes no model")
+    if args.provider == "halo" and (args.vision_model or args.gate not in {2, 5}):
+        parser.error("--provider halo is for the sessions of gates 2 and 5, without a vision model")
     if args.sessions_from is not None and (args.rehearse or args.gate not in {4, 5}):
         parser.error("--sessions-from is for real runs of gates 4 and 5")
     return args
@@ -709,11 +763,16 @@ def main(argv: list[str] | None = None) -> int:
     if output is not None and output.exists():
         raise SystemExit(f"{output} already exists; results are never replaced")
     try:
-        result = Campaign(args).run(args.gate)
+        campaign = Campaign(args)
+        if output is not None and not args.rehearse:
+            campaign.partial = output.with_name(output.name + ".partial.jsonl")
+        result = campaign.run(args.gate)
     except VirtualInsanityError as exc:
         raise SystemExit(f"gate {args.gate} stopped: {exc} ({exc.code})") from exc
     if output is not None:
         write_result(result, output)
+        if campaign.partial is not None:
+            campaign.partial.unlink(missing_ok=True)  # The result holds all of its rows.
         print(f"wrote {output}", file=sys.stderr)
     for check in result.checks:
         print(f"{check.status.value:9} {check.id}  {check.detail.partition(chr(10))[0]}")

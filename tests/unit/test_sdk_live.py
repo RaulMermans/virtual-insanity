@@ -22,12 +22,15 @@ from virtual_insanity import (
     SessionState,
     VirtualInsanity,
     VirtualInsanityError,
+    __version__,
 )
 from virtual_insanity.browser.session import launch_count
+from virtual_insanity.core.live_session import ScreenCheck
 from virtual_insanity.desktop.fake_host import FakeHostDriver, demo_desktop
 from virtual_insanity.desktop.isolated_host import IsolatedHostDriver
+from virtual_insanity.desktop.qualification import ActorQualification
 from virtual_insanity.execution.policy import load_policy
-from virtual_insanity.models.base import ModelCompletion, ModelRequest
+from virtual_insanity.models.base import ModelCompletion, ModelProviderDescriptor, ModelRequest
 from virtual_insanity.models.scripted import ScriptedProvider
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -319,3 +322,60 @@ def test_a_scripts_only_driver_refuses_every_real_model(tmp_path: Path) -> None:
     engine = VirtualInsanity(provider=Actor(), data_dir=tmp_path, policy=allowed)  # type: ignore[arg-type]
     with pytest.raises(VirtualInsanityError, match="scripts only"):
         engine.create_live_session(host_driver=driver)
+
+
+def test_only_the_exact_qualified_setup_opens_the_isolated_driver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image = "sha256:" + "a" * 64
+    monkeypatch.setattr(IsolatedHostDriver, "image_id", staticmethod(lambda: image))
+
+    class Actor:
+        def describe(self) -> ModelProviderDescriptor:
+            return ModelProviderDescriptor(
+                configured=True, operational=True, provider="p", model_id="m", digest="d" * 12
+            )
+
+        def complete(self, request: ModelRequest) -> None: ...
+
+    allowed = load_policy().model_copy(update={"allow_host_desktop": True})
+    engine = VirtualInsanity(provider=Actor(), data_dir=tmp_path, policy=allowed)  # type: ignore[arg-type]
+    good = ActorQualification(
+        provider="p",
+        model_id="m",
+        model_digest="d" * 12,
+        runtime_version=__version__,
+        driver="isolated",
+        driver_image=image,
+        evidence=("result.json",),
+    )
+    options = {
+        "host_driver": IsolatedHostDriver(),
+        "autonomy_mode": "ask_risky",
+        "expect_screen": [ScreenCheck(label="Name", value="Ada")],
+        "qualification": good,
+    }
+    engine.create_live_session(**options).close()  # type: ignore[arg-type]
+
+    class Native(FakeHostDriver):
+        scripted_only = True
+
+    wrong = [
+        {"expect_screen": ()},
+        {"autonomy_mode": "drive"},
+        {"host_driver": Native([])},
+        {"qualification": None},
+        *(
+            {"qualification": good.model_copy(update=change)}
+            for change in (
+                {"provider": "q"},
+                {"model_id": "n"},
+                {"model_digest": "e" * 12},
+                {"runtime_version": "0"},
+                {"driver_image": "sha256:" + "b" * 64},
+            )
+        ),
+    ]
+    for change in wrong:
+        with pytest.raises(VirtualInsanityError, match="scripts only"):
+            engine.create_live_session(**{**options, **change})  # type: ignore[arg-type]

@@ -2,7 +2,7 @@
 
 Windows come from the X server and controls from the accessibility bus, so it works with
 applications that know nothing about it. It cannot reach the operator's desktop. Nothing
-selects it automatically, and only scripts may use it: see ``scripted_only``.
+selects it automatically. Only scripts may use it, or a model with an ``ActorQualification``.
 
 Everything above the driver works in logical coordinates. Pixels are ``scale`` times larger,
 as on a scaled native desktop, and this file is the only place that converts between them.
@@ -57,12 +57,14 @@ _START = (
     f"dbus-daemon --session --address={_BUS} --fork; openbox & "
     "/usr/libexec/at-spi-bus-launcher --launch-immediately & exec sleep infinity"
 )
+NOTE = "/tmp/note.txt"
 # What may be opened, and the window name to wait for. Nothing else can be started.
 APPS = {
     "form3": (["python3", "/tmp/host_form.py", "3", "Form"], "Form"),
     "form4": (["python3", "/tmp/host_form.py", "4", "Form"], "Form"),
     "vault": (["python3", "/tmp/host_form.py", "vault"], "Vault"),
     "mousepad": (["mousepad"], "Mousepad"),
+    "note": (["mousepad", NOTE], "Mousepad"),  # An existing file, so Save asks for no name.
 }
 _PLACES = {"Form": (60, 40), "Mousepad": (60, 40), "Vault": (900, 100)}
 _KEYS = {"next_tab": "ctrl+Tab", "previous_tab": "ctrl+shift+Tab", "close_tab": "ctrl+w"}
@@ -90,15 +92,18 @@ class ActionReceipt(BaseModel):
 class IsolatedHostDriver:
     """Drives the applications it opened. ``emergency_stop`` is safe from any thread."""
 
-    # No actor is qualified, so the SDK refuses this driver to every real model.
+    # The SDK refuses a real model unless the caller passes a matching ActorQualification.
     scripted_only = True
 
-    def __init__(self, *, scale: float = 1.0, apps: tuple[str, ...] = ("form3", "vault")) -> None:
+    def __init__(
+        self, *, scale: float = 1.0, apps: tuple[str, ...] = ("form3", "vault"), note: str = ""
+    ) -> None:
         if scale not in SCALES:
             raise ValueError(f"scale must be one of {SCALES}")
         if not apps or not set(apps) <= set(APPS):
             raise ValueError(f"apps must be some of {sorted(APPS)}")
         self.apps = apps
+        self._note = note
         self.scale = scale
         self.pixel_size = (round(LOGICAL_SIZE[0] * scale), round(LOGICAL_SIZE[1] * scale))
         self.container = f"vi-host-{uuid.uuid4().hex[:12]}"
@@ -112,6 +117,19 @@ class IsolatedHostDriver:
         self._reading = threading.Lock()
         self._last_hash: str | None = None
         self._frames = 0
+
+    @staticmethod
+    def image_id() -> str | None:
+        """Identity of the image that would run now. None if it is not built."""
+
+        found = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", HOST_IMAGE_NAME],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return found.stdout.strip() or None
 
     # --- lifecycle ---------------------------------------------------------------------
 
@@ -142,10 +160,11 @@ class IsolatedHostDriver:
             raise UnsupportedExecutionError("the isolated display did not start")
         try:
             deadline = time.monotonic() + timeout_seconds
-            for name in ("host_screen.py", "host_form.py"):
+            for name in ("a11y_roles.py", "host_screen.py", "host_form.py"):
                 program = (DOCKERFILE_DIR / "apps" / name).read_bytes()
                 self._exec("sh", "-c", f"cat > /tmp/{name}", stdin=program)
             self._until(lambda: self._screen()["size"] == [width, height], deadline)
+            self._exec("sh", "-c", f"cat > {NOTE}", stdin=self._note.encode())
             for app in self.apps:
                 argv, title = APPS[app]
                 subprocess.run(
@@ -158,8 +177,13 @@ class IsolatedHostDriver:
                 x, y = (str(round(part * self.scale)) for part in _PLACES[title])
                 self._exec("xdotool", "windowmove", window.window_id, x, y)
             front = self._opened(APPS[self.apps[0]][1], deadline)
-            self._exec("xdotool", "windowactivate", front.window_id)
-            self._until(lambda: self.active_window().window_id == front.window_id, deadline)
+
+            def in_front() -> bool:
+                # Asked again each time: a window manager that is still starting ignores it.
+                self._exec("xdotool", "windowactivate", front.window_id)
+                return self.active_window().window_id == front.window_id
+
+            self._until(in_front, deadline)
             self._until(lambda: bool(self.get_accessibility_tree(lambda _: False)), deadline)
             self._last_input = time.monotonic()
         except BaseException:
@@ -355,6 +379,11 @@ class IsolatedHostDriver:
 
         events: dict[str, Any] = json.loads(self._exec("cat", f"/tmp/vi-journal-{title}.json"))
         return events
+
+    def note(self) -> str:
+        """What the editor wrote to disk. For tests: the driver itself never reads it."""
+
+        return self._exec("cat", NOTE).decode("utf-8", "replace")
 
     def detect_user_takeover(self) -> bool:
         """True when a key or the pointer was used after the last input this driver sent."""

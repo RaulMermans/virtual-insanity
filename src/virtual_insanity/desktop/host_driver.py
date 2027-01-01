@@ -419,7 +419,10 @@ class HostActuator:
         return window, self._target(min(hits, key=lambda node: node.bounds[2] * node.bounds[3]))
 
     def _point_target(self, x: int, y: int) -> ActionTarget | None:
-        window, target = self._resolve_point(self.capture().windows, self.nodes(), x, y)
+        frame = self.capture()
+        if x >= frame.width or y >= frame.height:
+            raise ToolError("the point is outside the screen", code="point_off_screen")
+        window, target = self._resolve_point(frame.windows, self.nodes(), x, y)
         if window is not None and self._excluded(window):
             raise AuthorizationError("the point is in an excluded window", code="excluded_app")
         if self._viewed is not None:

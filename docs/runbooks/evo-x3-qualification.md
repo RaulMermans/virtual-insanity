@@ -149,6 +149,13 @@ uv run python evals/run_hardware_campaign.py --gate 5 --driver isolated
 
 Gate 5 then plays 54 scripted sessions at 100%, 150%, and 200% and plants three faults that the grader must catch.
 
+The portal driver has its own image, with GNOME and no screen. Without the image its tests are skipped. They never use the operator's session.
+
+```bash
+docker build -t virtual-insanity-desktop:wayland-s12.1 -f workers/desktop/Dockerfile.wayland workers/desktop
+uv run pytest tests/integration/test_portal_host.py
+```
+
 ## Gate 4: performance
 
 ```bash

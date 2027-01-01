@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +48,7 @@ from virtual_insanity.core.errors import (
 from virtual_insanity.core.graph import run_mission
 from virtual_insanity.core.live_session import LiveEvent, LiveSession, ScreenCheck
 from virtual_insanity.desktop.host_driver import HostDesktopDriver
+from virtual_insanity.desktop.qualification import ActorQualification
 from virtual_insanity.execution.autonomy import AutonomyMode
 from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
 from virtual_insanity.models.base import ModelProvider
@@ -524,6 +525,7 @@ class VirtualInsanity:
         max_tokens: int = 100_000,
         approval_ttl_seconds: float = 300.0,
         expect_screen: Iterable[ScreenCheck] = (),
+        qualification: ActorQualification | None = None,
     ) -> LiveSessionHandle:
         """Prepare an interactive session. Nothing launches until ``start``.
 
@@ -533,6 +535,8 @@ class VirtualInsanity:
         ``expect_screen`` describes the end state on the host desktop. The runtime then checks
         it on a fresh view, and only then reports the result as verified. Never fill it from
         model output: the caller is what makes it trustworthy.
+
+        ``qualification`` is needed only for a model on a driver that is otherwise for scripts.
         """
 
         checks = tuple(expect_screen)
@@ -566,11 +570,21 @@ class VirtualInsanity:
         model = provider or self._resolve_provider()
         scripted = isinstance(model, ScriptedProvider)
         if getattr(host_driver, "scripted_only", False) and not scripted:
-            raise UnsupportedExecutionError(
-                "this desktop driver is experimental and accepts scripts only; no model is "
-                "qualified to use it",
-                code="profile_restriction",
+            problem = (
+                "no qualification was given"
+                if qualification is None
+                else qualification.mismatch(
+                    model=model.describe(),
+                    driver=cast(HostDesktopDriver, host_driver),
+                    mode=mode,
+                    has_screen_check=bool(checks),
+                )
             )
+            if problem:
+                raise UnsupportedExecutionError(
+                    f"this desktop driver is experimental and accepts scripts only: {problem}",
+                    code="profile_restriction",
+                )
         workspace = create_workspace(
             str(uuid.uuid4()),
             self.data_dir,

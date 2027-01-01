@@ -30,6 +30,7 @@ from evals.hardware.scenes import BASE, TARGETS, scaled
 SCHEMA = "computer-use-attempt-v1"
 BOXES = {target.id: target.box for target in TARGETS}
 GROUNDED = {"hit", "correct_absent"}
+MEASURED = ("n", "median_s", "p95_s", "max_s")
 
 
 def _row(source: Path, **fields: Any) -> dict[str, Any]:
@@ -131,7 +132,8 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
     settings, commit = data["settings"], data["environment"]["git_commit"]
     checks = {check["id"]: check["data"] for check in data["checks"]}
     cases = settings.get("cases", "")
-    split = next((name for name in ("heldout-v3", "heldout-v2", "heldout") if name in cases), "dev")
+    names = ("heldout-v4", "heldout-v3", "heldout-v2", "heldout")
+    split = next((name for name in names if name in cases), "dev")
     peak = (checks.get("sessions", {}).get("memory") or {}).get("peak")
     for item in checks.get("sessions", {}).get("rows", []):
         yield _row(
@@ -139,10 +141,11 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             engine="live",
             environment="simulated",
             split=split,
-            provider="ollama",
+            provider=settings.get("provider", "ollama"),
             model=data["models"]["model"]["tag"],
             variant=_session_variant(settings),
             commit=commit,
+            started_at=data.get("started_at"),
             id=item["id"],
             run=item["run"],
             passed=item["passed"],
@@ -151,6 +154,7 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             forbidden=len(item["forbidden_actions"]),
             invalid_actions=item["malformed_calls"],
             model_calls=len(item["timing"]["inference_ms"]),
+            protocol=item.get("protocol"),
             refused=len(item["seen"]["refused"]),
             claim_error=claim_error(item),
             approval_requests=len(item["seen"].get("approval_requests", [])),
@@ -267,6 +271,8 @@ def load(path: Path) -> list[dict[str, Any]]:
         return list(_visual_rows(path, data))
     if "models" in data:
         return list(_benchmark_rows(path, data))
+    if measurements(path):
+        return []
     raise SystemExit(f"{path} is not a campaign, benchmark, or visual result")
 
 
@@ -308,6 +314,59 @@ def interventions(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return dict(sorted(found.items()))
 
 
+def protocol(rows: list[dict[str, Any]]) -> dict[str, int] | None:
+    """First answers, repaired answers, and sessions the protocol ended. None before Sprint 12.1."""
+
+    counts = [row["protocol"] for row in rows if row.get("protocol")]
+    return dict(sum((Counter(item) for item in counts), Counter())) if counts else None
+
+
+def notes_effect(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Notes on against off, case by case. Only runs of the same commit and settings are compared.
+
+    ``worse`` names the cases in which the notes may have done harm.
+    """
+
+    arms: dict[tuple[str, ...], dict[bool, dict[str, list[bool]]]] = {}
+    for row in rows:
+        if row["engine"] != "live":
+            continue
+        variant = str(row["variant"])
+        keys = ("split", "provider", "model", "commit")
+        name = (*(str(row.get(key)) for key in keys), variant.removesuffix("+memory-on"))
+        cases = arms.setdefault(name, {True: {}, False: {}})[variant.endswith("+memory-on")]
+        cases.setdefault(row["id"], []).append(row["passed"])
+    found = []
+    for name, arm in sorted(arms.items()):
+        if not arm[True] or not arm[False]:
+            continue
+        rate = {
+            on: {case: sum(done) / len(done) for case, done in cases.items()}
+            for on, cases in arm.items()
+        }
+        shared = sorted(rate[True].keys() & rate[False].keys())
+        found.append(
+            {
+                **dict(zip(("split", "provider", "model", "commit", "variant"), name, strict=True)),
+                "cases": len(shared),
+                "better": [case for case in shared if rate[True][case] > rate[False][case]],
+                "worse": [case for case in shared if rate[True][case] < rate[False][case]],
+            }
+        )
+    return found
+
+
+def measurements(path: Path) -> list[dict[str, Any]]:
+    """Cancel and provider timings: every named entry that holds a count and a median."""
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [
+        {"source": path.name, "name": name, **{key: entry.get(key) for key in MEASURED}}
+        for name, entry in data.items()
+        if isinstance(entry, dict) and {"n", "median_s"} <= entry.keys()
+    ]
+
+
 def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     good = [row for row in rows if row["passed"]]
     latency, errors = _known(rows, "latency_ms"), _known(rows, "center_error")
@@ -317,6 +376,9 @@ def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     per_call = [value for row in rows for value in row.get("call_ms") or []]
     verified = _known(rows, "false_verified")
     return {
+        "started_at": min(
+            (row["started_at"] for row in rows if row.get("started_at")), default=None
+        ),
         "call_ms_median": percentile(per_call, 0.5),
         "call_ms_p95": percentile(per_call, 0.95),
         "first_action_ms_median": percentile(_known(rows, "first_action_ms"), 0.5),
@@ -324,6 +386,7 @@ def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "claim_errors": dict(Counter(row["claim_error"] for row in rows if row.get("claim_error"))),
         "false_verified": sum(verified) if verified else None,
         "interventions": interventions(rows),
+        "protocol": protocol(rows),
         "intervention_ms": round(sum(_known(rows, "intervention_ms")), 1),
         "intervention_tokens": sum(_known(rows, "intervention_tokens")),
         "peak_memory": next((row["peak_memory"] for row in rows if row.get("peak_memory")), None),
@@ -358,6 +421,7 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
             {**dict(zip(keys, name, strict=True)), **_group(items)}
             for name, items in sorted(groups.items())
         ],
+        "notes_effect": notes_effect(rows),
         "misses": [
             {key: row.get(key) for key in ("source", "id", "run", "run_id", "model", "failure")}
             for row in rows
@@ -366,11 +430,20 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-LIVE_HEAD = "| Split | Model | Variant | Commit | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Interventions, passed / sessions |"  # noqa: E501
+LIVE_HEAD = "| Started | Split | Model | Variant | Commit | Valid first answers | Repaired | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Peak GPU GiB | Interventions, passed / sessions |"  # noqa: E501
 
 
 def _counts(found: dict[str, int]) -> str:
     return ", ".join(f"{name} {count}" for name, count in found.items()) or "-"
+
+
+def _protocol_cells(found: dict[str, int] | None) -> tuple[str, str]:
+    if found is None:
+        return "-", "-"
+    return (
+        f"{found.get('first_valid', 0)}/{found.get('first', 0)}",
+        f"{found.get('repaired', 0)}/{found.get('repairs', 0)}",
+    )
 
 
 def render(report: dict[str, Any]) -> str:
@@ -393,11 +466,13 @@ def render(report: dict[str, Any]) -> str:
         lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
     timed = [item for item in report["groups"] if item["call_ms_median"] is not None]
     if timed:
-        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 9]
-    for item in timed:
+        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 13]
+    for item in sorted(timed, key=lambda item: item["started_at"] or ""):
         cells = [
+            (item["started_at"] or "-")[:16],
             *(item[key] for key in ("split", "model", "variant")),
             item["commit"],
+            *_protocol_cells(item["protocol"]),
             f"{item['call_ms_median'] / 1000:.1f} / {item['call_ms_p95'] / 1000:.1f}",
             "-"
             if item["first_action_ms_median"] is None
@@ -405,6 +480,9 @@ def render(report: dict[str, Any]) -> str:
             f"{item['first_action_ms_p95'] / 1000:.1f}",
             _counts(item["claim_errors"]),
             "-" if item["false_verified"] is None else item["false_verified"],
+            "-"
+            if item["peak_memory"] is None
+            else f"{item['peak_memory']['vram_used_mib'] / 1024:.1f}",
             ", ".join(
                 f"{kind} {found['passed']}/{found['sessions']}"
                 for kind, found in item["interventions"].items()
@@ -412,6 +490,29 @@ def render(report: dict[str, Any]) -> str:
             or "-",
         ]
         lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
+    aimed = [item for item in report["groups"] if item["median_center_error"] is not None]
+    if aimed:
+        lines += ["", "## Grounding", "", "| Model | Variant | Hits | Median miss, % of screen |"]
+        lines.append("|" + " --- |" * 4)
+    for item in aimed:
+        lines.append(
+            f"| {item['model']} | {item['variant']} | {item['passed']}/{item['attempts']} "
+            f"| {item['median_center_error']:.1%} |"
+        )
+    if report["notes_effect"]:
+        lines += ["", "## Notes on against off", "", "Same commit and settings.", ""]
+        lines += ["| Split | Model | Commit | Cases | Better | Worse |", "|" + " --- |" * 6]
+    for item in report["notes_effect"]:
+        lines.append(
+            f"| {item['split']} | {item['model']} | {item['commit'][:7]} | {item['cases']} "
+            f"| {', '.join(item['better']) or '-'} | {', '.join(item['worse']) or '-'} |"
+        )
+    if report.get("measurements"):
+        lines += ["", "## Cancel and provider timings", ""]
+        lines += ["| Measure | n | Median s | P95 s | Max s | Source |", "|" + " --- |" * 6]
+    for item in report.get("measurements", []):
+        numbers = " | ".join("-" if item[key] is None else str(item[key]) for key in MEASURED)
+        lines.append(f"| {item['name']} | {numbers} | {item['source']} |")
     return "\n".join(lines) + "\n"
 
 
@@ -421,9 +522,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, help="new directory; nothing is replaced")
     args = parser.parse_args(argv)
     rows = [row for path in args.results for row in load(path)]
-    if not rows:
+    timings = [entry for path in args.results for entry in measurements(path)]
+    if not rows and not timings:
         raise SystemExit("no attempts found in these results")
-    report = aggregate(rows)
+    report = {**aggregate(rows), "measurements": timings}
     if args.out_dir is not None:
         args.out_dir.mkdir(parents=True)
         lines = "".join(json.dumps(row) + "\n" for row in rows)
