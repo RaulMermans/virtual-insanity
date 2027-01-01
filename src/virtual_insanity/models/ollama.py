@@ -106,7 +106,12 @@ THINKING_TOKEN_ALLOWANCE = 4096
 STRUCTURED_REPLY = (
     " Reply with one JSON object and nothing else. To call a function: "
     '{"action":{"kind":"tool","tool_id":"<function name>","arguments":{...}}}. To call finish: '
-    '{"action":{"kind":"finish","answer":"...","disposition":"..."}}.'
+    '{"action":{"kind":"finish","answer":"...","disposition":"..."}}. '
+    "You get a new turn after every function, and none after finish. If a step of the objective "
+    "is still open and CURRENT_PAGE has the control for it, call the function for that step; "
+    "never use finish to report progress or to name a next step. "
+    "If your answer says that the requested result is missing, the disposition is not "
+    "objective_completed."
 )
 
 SYSTEM_NATIVE = (
