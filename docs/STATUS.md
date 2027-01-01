@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.6.0a1
-**Active sprint:** Sprint 12.1 — actor protocol, desktop qualification, and governed inference (in progress, see `docs/sprints/sprint-12.1-plan.md`). Sprint 12 closed as `SPRINT_12_PARTIALLY_QUALIFIED`. The isolated desktop driver passes its scripted gates. No actor is qualified, and no model may control a desktop. Previous sprint: 11.1 (`SPRINT_11_1_PARTIALLY_QUALIFIED`). Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
+**Active sprint:** none. Sprint 12.1 closed as `SPRINT_12_1_PARTIALLY_QUALIFIED`: every model reply is now a valid action, but no actor is qualified, and no model may control a desktop. See `docs/sprints/sprint-12.1-implementation-report.md`. Previous sprint: 12 (`SPRINT_12_PARTIALLY_QUALIFIED`). Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop (`virtual-insanity-desktop:s6.1`), single-modality-first routing, phase-scoped tool exposure, completion budget reservation, objective-sensitive empty-document save protection, runtime-owned verified completion for trusted acceptance contracts (`0/4` live false positives, `6/6` negative rejections), bounded JSON-schema protocol repair, and opt-in runtime evaluator (detection-qualified / recovery-experimental). Sprint 6.3 lifted `qual-v1` editor creation to **3/3 graded** (`0` unauthorized attempts), cut frozen adaptive primary tokens by **21.4%** (`477.9k -> 375.6k`) with **0.0%** termination protocol failures, preserved **9/10** single-modality, **3/3** Mousepad exact-once typing, **100%** worker cleanup, **0** policy violations, and passing financial/browser regressions; full-engine gates (frozen adaptive `12/15` vs `13/15`, mixed-modality `3/5`, and multi-step desktop artifact round-trip `0/3`) remain unmet due to 30B/7B model competence. Ready only for a restricted experimental SDK pending owner scope approval. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -27,7 +27,8 @@
 - `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. First real answers in Sprint 12: 9 calls with function calls, the JSON schema, and one short live session. A wrong token was refused. Not used for regular traffic
 - `IsolatedHostDriver` (Sprints 11.1 and 12): a `HostDesktopDriver` on the isolated display. It reads windows from the display server and controls from the accessibility service. 54 of 54 scripted sessions passed at 100%, 150%, and 200%. The SDK refuses it for every provider that is not scripted
 - `PortalHostDriver` (Sprint 12.1, experimental, scripts only): one window shared through the GNOME portals. Seven tests pass in GNOME without a screen, inside a container with a scripted operator. Never run on a real desktop
-- Typed action on every live turn (Sprint 12.1): the whole reply must be one action that fits the schema. Its effect with a real model is not measured yet
+- Typed action on every live turn (Sprint 12.1): the whole reply must be one action that fits the schema. With `qwen3.6:35b`, every first answer was valid in all campaigns
+- `ActorQualification` (Sprint 12.1): opens the isolated driver to one exact model, runtime version, and driver image. None exists
 
 ## Tested
 
@@ -50,7 +51,7 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 ## Blocked
 
 - Host desktop control: no qualified native driver. The Linux portal driver is experimental; macOS and Windows have none
-- Live-agent competence: `qwen3.6:35b` with thinking off passed three development runs in Sprint 12 but not the new held-out cases: valid calls 95.5% and 92.8% (limit 98%), and correct claims 94.1% without the runtime check (limit 95%). After a cancel the model is ready again within 0.7 s at P95
+- Live-agent competence: `qwen3.6:35b` with thinking off passed 150 of 150 development sessions in Sprint 12.1 but not the new held-out cases: 86.1% of the final claims were right (limit 95%), 95.8% with the runtime check on. When it could not watch a clip, it made up the answer. After a cancel the model is ready again within 0.7 s at P95
 - Inference through HALO Control: text access is active, but moving real traffic there is the owner's decision; until then the project uses direct Ollama. HALO does not accept pictures and does not stop a running answer when the client disconnects
 - Pictures in the live session: the model receives accessibility nodes only
 - `python_execute`: no approved isolated worker

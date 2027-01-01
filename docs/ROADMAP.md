@@ -145,7 +145,7 @@ Provisional and evidence-driven. A sprint starts only when the previous sprint's
 
 **Objective:** Close what blocks Sprint 13: an actor that always answers with a valid action and claims only what it did.
 **Dependencies:** Sprint 12.
-**Status:** In progress. See `docs/sprints/sprint-12.1-plan.md`.
+**Status:** Partial (`SPRINT_12_1_PARTIALLY_QUALIFIED`). Every reply is now a valid action, but on new held-out cases 86.1% of the final claims were right (limit 95%). No model may control a desktop, and Sprint 13 stays a no-go. See `docs/sprints/sprint-12.1-implementation-report.md`.
 
 # From here
 
