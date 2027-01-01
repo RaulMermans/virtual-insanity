@@ -9,7 +9,7 @@ What Virtual Insanity needs from HALO, and what already works. Written for the H
 
 ### 1. Register the application: done
 
-Virtual Insanity has its own application id and token, and may use `x3-ollama-qwen36-35b` through `POST /inference/chat`. Real use on 2027-01-01: 9 calls, and later 153 test calls, none of which was refused or failed.
+Virtual Insanity has its own application id and token, and may use `x3-ollama-qwen36-35b` through `POST /inference/chat`. Real use on 2027-01-01: 9 calls, and later 145 test calls, none of which was refused or failed.
 
 ### 2. A workload profile
 
@@ -43,7 +43,7 @@ On `POST /inference/chat` a disconnect only removes a request that still waits. 
 - an answer that says whether the model really stopped, so that the client never guesses;
 - the turn free for the next request within 5 seconds.
 
-Measured with 8 cancels of answers with up to 200 tokens: in 5 of them the GPU was still busy after 5 seconds. On direct Ollama, closing the connection made the model ready again within 0.8 seconds (20 cancels). HALO's streaming route and its jobs can be cancelled, but the request names a capability instead of a model. A qualified actor is tied to one exact model, so they are not used.
+Measured with 8 cancels of answers of up to 200 tokens: by HALO's records all 8 had started, ran to their limit, and ended 1.5 to 2.3 seconds after the disconnect. They are recorded as succeeded, although nobody received them. On direct Ollama, closing the connection made the model ready again within 0.8 seconds (20 cancels). HALO's streaming route and its jobs can be cancelled, but the request names a capability instead of a model. A qualified actor is tied to one exact model, so they are not used.
 
 ## What the client already does
 
