@@ -66,7 +66,11 @@ def summary(values: list[float | None]) -> dict[str, Any]:
 
 def request(text: str, tokens: int) -> ModelRequest:
     return ModelRequest(
-        run_id="measure-cancel", objective=text, timeout_seconds=60, max_output_tokens=tokens
+        run_id="measure-cancel",
+        objective=text,
+        timeout_seconds=60,
+        max_output_tokens=tokens,
+        structured=True,
     )
 
 
