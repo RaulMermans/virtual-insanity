@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,7 @@ from virtual_insanity.execution.base import require_permit
 from virtual_insanity.execution.policy import load_policy
 from virtual_insanity.execution.tool_actuator import ToolActuator
 from virtual_insanity.models.base import ModelCompletion, ModelRequest
+from virtual_insanity.models.ollama import OllamaProvider
 from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.events import EventType
 from virtual_insanity.observability.local_sink import MemorySink
@@ -232,6 +235,55 @@ def test_cancel_during_a_model_call_discards_its_proposal() -> None:
     session, panel, _ = make([press("one")], hook=lambda _count: session.cancel())
     assert session.run("press").state is SessionState.CANCELED
     assert panel.pressed == [] and panel.closed == 1
+
+
+def test_cancel_drops_the_model_request_at_once() -> None:
+    """A slow model must not hold a canceled session, and the server must see the client leave."""
+
+    asked, left = threading.Event(), threading.Event()
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self._answer({"models": [{"name": "m"}]})
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/api/show":
+                return self._answer({"capabilities": ["tools", "completion"]})
+            asked.set()
+            self.connection.settimeout(10)
+            if self.connection.recv(1) == b"":  # Returns when the client hangs up.
+                left.set()
+
+        def _answer(self, body: dict[str, Any]) -> None:
+            raw = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_: Any) -> None: ...
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    provider = OllamaProvider(
+        "m", base_url=f"http://127.0.0.1:{server.server_port}", action_protocol="ollama_tools"
+    )
+    session = LiveSession(provider=provider, actuator=(panel := Panel()), policy=load_policy())
+    results: list[LiveResult] = []
+    worker = threading.Thread(target=lambda: results.append(session.run("press")))
+    worker.start()
+    try:
+        assert asked.wait(5)
+        started = time.monotonic()
+        session.cancel()
+        worker.join(5)
+        assert time.monotonic() - started < 2 and left.wait(2)
+        assert results[0].state is SessionState.CANCELED and results[0].error_code is None
+        assert panel.pressed == [] and panel.closed == 1
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_cancel_from_another_thread() -> None:

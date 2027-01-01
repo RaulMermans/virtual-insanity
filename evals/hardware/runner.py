@@ -72,6 +72,11 @@ class TimedProvider:
     def describe(self) -> ModelProviderDescriptor:
         return self._inner.describe()
 
+    def stop_request(self, thread_id: int) -> None:
+        stop = getattr(self._inner, "stop_request", None)
+        if stop is not None:
+            stop(thread_id)
+
     def complete(self, request: ModelRequest) -> ModelCompletion:
         self.asked_at = started = time.perf_counter()
         self.entered.set()

@@ -305,6 +305,7 @@ class LiveSession:
         self._proposed_disposition: str | None = None
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
+        self._asking: int | None = None  # The thread that waits for the model, if any.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -404,7 +405,10 @@ class LiveSession:
         return self.proceed()
 
     def cancel(self, reason: str = "operator") -> None:
-        """Stop before the next action. A call already in flight finishes first."""
+        """Stop before the next action. An action already in flight finishes first.
+
+        A model request is dropped at once, if the provider can do that.
+        """
 
         with self._lock:
             if self._state in TERMINAL_STATES:
@@ -412,8 +416,14 @@ class LiveSession:
             if not self._cancel.is_set():
                 self._cancel_reason = reason
                 self._cancel.set()
-            if self._active:
+            waiting = self._asking
+            if self._active and waiting is None:
                 return
+        if waiting is not None:
+            stop = getattr(self._provider, "stop_request", None)
+            if stop is not None:
+                stop(waiting)
+            return
         self._finish(SessionState.CANCELED)
 
     def abort(self, reason: str = "operator") -> None:
@@ -1018,14 +1028,19 @@ class LiveSession:
         """The model's reply, or None if the provider could not read an action in it."""
 
         started = self._clock()
+        self._asking = threading.get_ident()
         try:
             completion = self._provider.complete(request)
         except VirtualInsanityError as exc:
+            if self._cancel.is_set():
+                return None  # The request was dropped on purpose; its error means nothing.
             self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
             if isinstance(exc, InvalidModelResponseError):
                 self._note_reply(None, (self._clock() - started) * 1000)
                 return None
             raise
+        finally:
+            self._asking = None
         self._trace_event(
             EventType.MODEL_COMPLETED,
             status="completed",

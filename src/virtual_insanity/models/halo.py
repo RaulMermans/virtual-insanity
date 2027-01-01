@@ -192,7 +192,7 @@ class HaloProvider(OllamaProvider):
                 f"{self.base_url}{path}", data=data, method=method, headers=headers
             )
             try:
-                with local_opener().open(request, timeout=left) as response:
+                with local_opener(self._requests).open(request, timeout=left) as response:
                     parsed = json.loads(response.read(_MAX_REPLY_BYTES))
             except urllib.error.HTTPError as exc:
                 error, retry_after = _http_error(exc)

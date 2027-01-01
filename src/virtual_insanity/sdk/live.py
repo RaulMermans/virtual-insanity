@@ -225,7 +225,10 @@ class LiveSessionHandle:
             self._begin(self._resume)
 
     def cancel(self, reason: str = "operator") -> None:
-        """Stop before the next action. A call already running finishes first."""
+        """Stop before the next action. An action already running finishes first.
+
+        A model request is dropped at once, if the provider can do that.
+        """
 
         self._session.cancel(reason)
 
