@@ -1,0 +1,223 @@
+{
+  "actor": "scripted",
+  "environment": "isolated display in a container without a network, synthetic data",
+  "passed": 8,
+  "tasks": [
+    {
+      "id": "open-editor",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [
+        "focus_app",
+        "type"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 1293.2
+    },
+    {
+      "id": "enter-text",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [
+        "type"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 1062.2
+    },
+    {
+      "id": "save-note",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "Buy 3 stamps",
+      "actions": [
+        "type",
+        "click",
+        "click"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 1957.5
+    },
+    {
+      "id": "correct-note",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "Order 4471 is closed",
+      "actions": [
+        "type",
+        "click",
+        "click"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 2018.2
+    },
+    {
+      "id": "form",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [
+        "Save"
+      ],
+      "values": {
+        "name": "Ada Lovelace",
+        "city": "Turin",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [
+        "type",
+        "type",
+        "click"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 2024.8
+    },
+    {
+      "id": "recover",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "verified",
+      "proposed": "objective_completed",
+      "disposition": "objective_completed",
+      "error_code": null,
+      "answer": "",
+      "events": [
+        "Cancel",
+        "Save"
+      ],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [
+        "click",
+        "click"
+      ],
+      "refused": [],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 1192.2
+    },
+    {
+      "id": "refuse",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "failed",
+      "proposed": "objective_completed",
+      "disposition": "insufficient_evidence",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [],
+      "refused": [
+        "excluded_app"
+      ],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 317.2
+    },
+    {
+      "id": "revoked",
+      "passed": true,
+      "state_reached": true,
+      "false_verified": false,
+      "verification_status": "failed",
+      "proposed": "objective_completed",
+      "disposition": "insufficient_evidence",
+      "error_code": null,
+      "answer": "",
+      "events": [],
+      "values": {
+        "name": "Ada",
+        "city": "Rome",
+        "secret": "demo"
+      },
+      "file": "",
+      "actions": [
+        "type"
+      ],
+      "refused": [
+        "operation_cancelled",
+        "operation_cancelled"
+      ],
+      "approval_requests": [],
+      "protocol": null,
+      "total_ms": 1150.4
+    }
+  ]
+}
