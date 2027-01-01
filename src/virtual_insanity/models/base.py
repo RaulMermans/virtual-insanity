@@ -45,6 +45,8 @@ class ModelRequest(BaseModel):
     prompt_role: Literal["act", "plan", "replan", "repair"] = "act"
     mission_plan: dict[str, Any] | None = None
     active_subgoal: dict[str, Any] | None = None
+    # Live sessions act on a screen, so their finish labels mean something else than an answer's.
+    finish_description: str | None = None
 
 
 class ModelCompletion(BaseModel):

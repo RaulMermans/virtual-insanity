@@ -97,6 +97,22 @@ def test_groups_keep_environments_apart_and_misses_traceable() -> None:
     assert low < 0.75 and high == 1.0
 
 
+def test_commits_interventions_and_claims_stay_visible() -> None:
+    base = {"engine": "live", "split": "dev", "model": "m", "variant": "v", "source": "a.json"}
+    base |= {"environment": "simulated", "id": "x", "failure": None}
+    challenged = {"intervention_kinds": ["challenged", "challenged"], "call_ms": [1000.0, 3000.0]}
+    rows = [
+        {**base, "commit": "a" * 40, "passed": False, "claim_error": "claimed_without_success"},
+        {**base, "commit": "b" * 40, "passed": True, "false_verified": False, **challenged},
+    ]
+    before, after = report.aggregate(rows)["groups"]
+    assert (before["commit"], after["commit"]) == ("a" * 7, "b" * 7)
+    assert before["claim_errors"] == {"claimed_without_success": 1}
+    assert before["false_verified"] is None and after["false_verified"] == 0
+    assert after["interventions"] == {"challenged": {"sessions": 1, "passed": 1}}
+    assert (after["call_ms_median"], after["call_ms_p95"]) == (1000.0, 3000.0)
+
+
 def test_past_results_load_and_are_not_overwritten(tmp_path: Path) -> None:
     source = ROOT / "evals/results/sprint-06.3-browser-regression.json"
     out = tmp_path / "report"

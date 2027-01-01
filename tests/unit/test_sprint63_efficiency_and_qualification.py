@@ -372,3 +372,19 @@ def test_analytics_reports_strict_e2e_null_fp_and_schema_overhead() -> None:
     assert ds["token_consumption"]["tool_schema_overhead_share"] == 0.25
     md = render_analytics_markdown(ds, title="Test")
     assert "Strict end-to-end success rate" in md
+
+
+def test_click_uses_the_coordinates_of_a_current_target_ref() -> None:
+    session = DesktopSession()
+    session.grounded_clicks = False
+    session.current_observation_id = "obs-2"
+    session.observations["obs-2"] = {"sha256": "a", "width": 50, "height": 50}
+    session.groundings["old"] = {"observation_id": "obs-1", "x": 5, "y": 5}
+    session.groundings["now"] = {"observation_id": "obs-2", "x": 99, "y": 5}
+    for ref, code in (("old", "stale_element"), ("made-up", "stale_element")):
+        with pytest.raises(ToolError) as refused:
+            session.click(x=None, y=None, observation_id="obs-2", target_ref=ref)
+        assert refused.value.code == code
+    # Its point is used, and still has to pass the bounds check.
+    with pytest.raises(ToolError, match="out of bounds"):
+        session.click(x=None, y=None, observation_id="obs-2", target_ref="now")

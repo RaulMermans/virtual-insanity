@@ -98,3 +98,47 @@ The EVO X3 runs GNOME Shell 50.1 on Wayland, with two 1920x1080 monitors at scal
 | C. NOCA | Excluded on the main display, because it refuses Wayland |
 
 **Proposal for Sprint 12:** build the first `HostDesktopDriver` against the isolated Xvfb display. It needs no system change, can be graded from application state, and cannot touch the operator's desktop. This moves the wrapping of that worker, planned above for after a native driver, to the front. Try the portal second, for single windows only and with the operator present.
+
+## Update after Sprint 11.1 (2026-12-31)
+
+**Status of this section: proposed. The owner decides.** Nothing here opened a capture or input session on the operator's desktop.
+
+### What was checked
+
+| Topic | Finding | Source |
+| --- | --- | --- |
+| Portals on this machine | `RemoteDesktop` v2, `ScreenCast` v5, `InputCapture` v1. Monitor, window, and virtual sources; keyboard, pointer, and touch | Read from D-Bus here |
+| Versions | GNOME Shell 50.1, `xdg-desktop-portal` 1.21.1, libei 1.5.0, PipeWire 1.6.2, GTK 4.22.4 | Package list here |
+| Input | `ConnectToEIS` is the recommended path. It works once per session, after `Start`. After that, input goes only through it | [RemoteDesktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
+| Coordinates | A stream has a `size` in compositor coordinates that may differ from its pixel size, so logical and pixel sizes must both be read. `mapping_id` (v5) links a stream to its input region. `position` exists for monitors only | [ScreenCast portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html) |
+| Consent | The user picks the source in a system dialog. The default is not to remember it. A restore token works once | Same pages |
+| Accessibility | Switched off in this session (`org.a11y.Status.IsEnabled` is false). GTK 4 does not provide screen positions on Wayland, only positions inside the window | D-Bus here; [Accerciser](https://gitlab.gnome.org/GNOME/accerciser/-/merge_requests/33) |
+| `/dev/uinput` | Root only here. Using it needs a group or udev change and bypasses the portal's consent | File mode here |
+
+### Backends looked at
+
+| Backend | Position |
+| --- | --- |
+| [Freefall](../integrations/freefall-assessment.md) | Unchanged: experimental and replaceable. Not run |
+| [portal-use](https://github.com/johnohhh1/portal_use) | Useful as a reading example: portal, PipeWire, and libei without root. Five commits and no release, so not a dependency |
+| [computer-use-linux](https://github.com/agent-sh/computer-use-linux) | Not adopted. Its pointer path needs `/dev/uinput` or the portal, and targeting a window needs a GNOME Shell extension |
+
+### Decision proposed
+
+1. **First driver: the isolated display.** Done as `desktop/isolated_host.py`, driven by scripts only.
+2. **First native driver: our own small adapter on the two portals**, with input through libei. No `uinput`, no Shell extension, no X11 route.
+3. **Share one window, never the whole screen.** The contract requires excluded windows to be masked before pixels leave the driver, and a monitor stream has no window list to mask with. A window stream contains only the window the operator picked.
+4. **Never store a restore token** until autonomy is qualified. Every session then starts with the operator's own click.
+5. **Positions come from the window stream**, not from global accessibility positions. Turning accessibility on is the operator's choice.
+
+### What the isolated driver taught us
+
+- Everything above the driver can work in logical coordinates. One function in the driver converts to pixels. This held at 100%, 150%, and 200%.
+- `ActionReceipt` as built has `performed`, `stopped`, and `failed`, plus both points and both frame hashes. Point 5 above asked for `unknown`; the isolated display never produced one, so it waits for the native driver.
+- `xdotool mousemove --sync` hangs when the pointer is already on the target. The older isolated desktop had the same fault, so a second click in one place was never sent there.
+
+### Open before a native driver may be qualified
+
+- Revocation while an action is running, and how fast libei input stops.
+- Telling the operator's input from our own on Wayland. `InputCapture` exists but was not tried.
+- Fractional scaling and a second monitor. This machine runs both monitors at 100%.

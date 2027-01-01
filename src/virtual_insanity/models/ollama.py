@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -148,6 +149,19 @@ SYSTEM_REPAIR = (
     "in answer and disposition=answer_produced (or objective_completed). "
     "Never change permissions or invent values not present in observations."
 )
+
+
+_PLACEHOLDER = re.compile(r"\[[A-Za-z][A-Za-z _-]+\]|<[A-Za-z][A-Za-z _-]+>")
+
+
+def _is_placeholder(answer: str | None, request: ModelRequest) -> bool:
+    """An answer such as "[Strongest Segment]" that nothing the model saw contains."""
+
+    text = (answer or "").strip()
+    if not _PLACEHOLDER.fullmatch(text):
+        return False
+    seen = [request.objective, request.observations, request.current_page, request.retained_facts]
+    return text not in json.dumps(seen, ensure_ascii=False, default=str)
 
 
 def _native_system_prompt(capabilities: dict[str, Any]) -> str:
@@ -332,6 +346,7 @@ class OllamaProvider:
         action_protocol: str | ActionProtocol = ActionProtocol.JSON_V2,
         temperature: float = 0.0,
         seed: int | None = None,
+        thinking: bool | None = None,
     ) -> None:
         if not is_local_base_url(base_url):
             raise ProviderError("ollama provider only accepts a local base URL")
@@ -341,12 +356,15 @@ class OllamaProvider:
         self.action_protocol = parse_protocol(action_protocol)
         self.temperature = temperature
         self.seed = seed
+        self.thinking = thinking  # None leaves the choice to the model server.
         self._descriptor: ModelProviderDescriptor | None = None
         self._descriptor_at = 0.0
 
     def _http_json(
         self, path: str, payload: dict[str, Any] | None, timeout: float
     ) -> dict[str, Any]:
+        if path == "/api/chat" and payload is not None and self.thinking is not None:
+            payload = {**payload, "think": self.thinking}
         return ollama_json(path, payload, base_url=self.base_url, timeout=timeout)
 
     def _listed_models(self, timeout: float) -> dict[str, str | None]:
@@ -416,7 +434,11 @@ class OllamaProvider:
             options["seed"] = self.seed
         if request.max_output_tokens is not None:
             # Ollama counts thinking against num_predict; without headroom the action is cut off.
-            thinking = self._descriptor is not None and "thinking" in self._descriptor.capabilities
+            thinking = (
+                self.thinking is not False
+                and self._descriptor is not None
+                and "thinking" in self._descriptor.capabilities
+            )
             extra = THINKING_TOKEN_ALLOWANCE if thinking else 0
             options["num_predict"] = request.max_output_tokens + extra
         return options
@@ -498,6 +520,8 @@ class OllamaProvider:
             f"Tools: {json.dumps(cards)}",
             "Remaining budgets: " + json.dumps(remaining),
         ]
+        if request.finish_description:
+            user_parts.append("Finish: " + request.finish_description)
         contract_line = _output_contract_line(request)
         if contract_line:
             user_parts.insert(1, "Output contract: " + contract_line)
@@ -566,7 +590,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "tools": native_tool_definitions(cards),
+            "tools": native_tool_definitions(cards, finish_description=request.finish_description),
             "messages": native_messages(
                 system=_native_system_prompt(request.capabilities),
                 objective=request.objective,
@@ -640,6 +664,8 @@ class OllamaProvider:
             user_parts.append("RETAINED_FACTS: " + json.dumps(request.retained_facts[-6:]))
         if request.observations:
             user_parts.append("RECENT_OBSERVATIONS: " + json.dumps(request.observations[-4:]))
+        if request.finish_description:
+            user_parts.append("Finishing: " + request.finish_description)
         detail = request.last_error_detail or "previous reply had no valid tool or finish call"
         user_parts.append(
             f"REPAIR REQUIRED ({request.last_error_class or 'invalid_model_response'}): {detail}"
@@ -654,7 +680,10 @@ class OllamaProvider:
             ],
             "options": self._sampling_options(request),
         }
-        return self._chat_json_completion(payload, request.timeout_seconds)
+        completion = self._chat_json_completion(payload, request.timeout_seconds)
+        if completion.kind == "finish" and _is_placeholder(completion.answer, request):
+            raise InvalidModelResponseError("the repaired answer was a placeholder")
+        return completion
 
     def _complete_plan(self, request: ModelRequest) -> ModelCompletion:
         user_parts = [

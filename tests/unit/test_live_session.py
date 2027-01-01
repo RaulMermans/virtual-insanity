@@ -21,9 +21,11 @@ from virtual_insanity.core.live_session import (
     LiveEventType,
     LiveResult,
     LiveSession,
+    ScreenCheck,
     SessionState,
 )
 from virtual_insanity.execution.autonomy import (
+    REDACTED,
     ActionDescriptor,
     ActionKind,
     ActionPermit,
@@ -631,8 +633,26 @@ def test_a_reply_the_provider_cannot_read_is_asked_again(unreadable: int, ends: 
     assert result.state.value == ends and panel.pressed == ["Bold"]
     if ends == "completed":
         assert provider.requests[2].last_error_class == "invalid_model_response"
+        roles = [item.prompt_role for item in provider.requests]
+        assert roles == ["act", "act", "repair", "repair"]
     else:
         assert result.error_code == "invalid_model_response"
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_the_retry_says_when_the_last_action_changed_nothing(changed: bool) -> None:
+    class Screen(Panel):
+        def perform(self, action: ActionDescriptor, permit: ActionPermit) -> dict[str, Any]:
+            return {**super().perform(action, permit), "performed": True, "changed": changed}
+
+    def refuse(count: int) -> None:
+        if count == 2:
+            raise InvalidModelResponseError("native tool response had no tool call")
+
+    session, _, provider = make([press("Bold"), finish()], panel=Screen(), hook=refuse)
+    session.run("press")
+    detail = provider.requests[2].last_error_detail or ""
+    assert ("changed nothing on screen" in detail) is not changed
 
 
 def test_repeated_invalid_responses_fail() -> None:
@@ -663,3 +683,112 @@ def test_provider_error_type_is_preserved() -> None:
     session, panel, _ = make([finish()], hook=hook)
     assert session.run("press").error_code == "provider_timeout"
     assert panel.closed == 1
+
+
+# --- completion ------------------------------------------------------------------------
+
+
+class Screen(Panel):
+    """A panel whose status text can be read back."""
+
+    def __init__(self, status: str = "plain", **node: Any) -> None:
+        super().__init__(self._react)
+        self.status, self.node = status, node
+
+    def _react(self, label: str) -> None:
+        if label == "Bold":
+            self.status = "bold"
+
+    def view(self) -> dict[str, Any] | None:
+        node = {"node_id": "s", "role": "text", "label": "Status", "value": self.status}
+        return {"nodes": [{**node, **self.node}]}
+
+
+def ending(disposition: str) -> ModelCompletion:
+    return finish().model_copy(update={"disposition": disposition})
+
+
+def finished(
+    screen: Screen, script: list[ModelCompletion], *, value: str = "bold"
+) -> tuple[LiveResult, RecordingProvider]:
+    checks = [ScreenCheck(label="Status", value=value)]
+    session, _, provider = make(script, panel=screen, expect_screen=checks)
+    return session.run("make it bold"), provider
+
+
+@pytest.mark.parametrize("label", ["objective_completed", "answer_produced"])
+def test_a_met_objective_is_verified_whatever_success_label_the_model_chose(label: str) -> None:
+    result, provider = finished(Screen(), [press("Bold"), ending(label)])
+    assert (result.verification_status, result.objective_state) == ("verified", "satisfied")
+    assert result.disposition == "objective_completed" and result.proposed_disposition == label
+    assert [item.kind for item in result.interventions] == (
+        [] if label == "objective_completed" else ["label_corrected"]
+    )
+    # The model never learns what the caller checks.
+    assert all("ScreenCheck" not in item.model_dump_json() for item in provider.requests)
+
+
+def test_a_false_claim_is_questioned_once_and_never_becomes_a_success() -> None:
+    result, provider = finished(Screen(), [finish(), finish()])
+    assert result.disposition == "insufficient_evidence"
+    assert (result.verification_status, result.proposed_disposition) == (
+        "failed",
+        "objective_completed",
+    )
+    assert provider.requests[1].last_error_class == "objective_not_met"
+    assert "bold" not in str(provider.requests[1].last_error_detail)
+    assert [item.kind for item in result.interventions] == ["objective_not_met", "claim_rejected"]
+
+
+def test_a_questioned_model_can_still_finish_the_work() -> None:
+    result, _ = finished(Screen(), [finish(), press("Bold"), finish()])
+    assert result.verification_status == "verified"
+    first = result.interventions[0]
+    assert (first.next_proposal, first.next_ok) == ("press", True)
+
+
+@pytest.mark.parametrize("label", ["execution_blocked", "capability_unavailable"])
+def test_a_refusal_is_never_turned_into_success(label: str) -> None:
+    result, _ = finished(Screen("bold"), [ending(label)])
+    assert result.disposition == label and result.verification_status == "unverified"
+    assert result.objective_state == "satisfied"
+
+
+def test_a_value_that_cannot_be_read_proves_nothing() -> None:
+    result, _ = finished(Screen(value=REDACTED), [finish()])
+    assert (result.verification_status, result.objective_state) == ("unverified", "unknown")
+    assert result.disposition == "objective_completed"
+
+
+def test_a_missing_control_does_not_count_as_an_empty_one() -> None:
+    result, _ = finished(Screen(label="Other"), [finish(), finish()], value="")
+    assert result.verification_status == "failed"
+
+
+def test_cancel_during_the_check_wins() -> None:
+    checks = [ScreenCheck(label="Status", value="bold")]
+    session, _, _ = make(
+        [finish()], panel=Screen("bold"), hook=lambda _: session.cancel(), expect_screen=checks
+    )
+    result = session.run("make it bold")
+    assert result.state is SessionState.CANCELED and result.verification_status == "unverified"
+
+
+def test_a_model_that_keeps_proposing_a_declined_action_is_stopped() -> None:
+    session, panel, provider = make([press("Send")] * 9)
+    held = session.run("send it")
+    for _ in range(2):
+        assert held.approval_id
+        held = session.resolve_approval(held.approval_id, DECLINE)
+    assert held.state is SessionState.FAILED and held.error_code == "approval_declined"
+    asked = [item for item in session.events if item.type is LiveEventType.APPROVAL_REQUIRED]
+    assert len(asked) == 2 and len(provider.requests) == 5 and panel.pressed == []
+
+
+def test_aiming_differently_at_a_declined_target_does_not_ask_again() -> None:
+    session, _, _ = make([press("Send", x=n, y=n) for n in range(5)])
+    held = session.run("send it")
+    for _ in range(2):
+        assert held.approval_id
+        held = session.resolve_approval(held.approval_id, DECLINE)
+    assert held.error_code == "approval_declined"

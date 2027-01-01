@@ -76,21 +76,47 @@ def center_error(row: dict[str, Any]) -> float | None:
     return round(math.dist((x, y), middle) / math.hypot(width, height), 4)
 
 
+def _session_variant(settings: dict[str, Any]) -> str:
+    """Runs that differ in any of these are never averaged together."""
+
+    parts = [settings["protocol"]]
+    if settings.get("thinking"):
+        parts.append(f"thinking-{settings['thinking']}")
+    if settings.get("verify"):
+        parts.append("runtime-verified")
+    if settings.get("lessons"):
+        parts.append("memory-on")
+    return "+".join(parts)
+
+
+def claim_error(row: dict[str, Any]) -> str | None:
+    """How the ending the model chose differs from what the desktop shows."""
+
+    if row["claim_correct"]:
+        return None
+    if row["false_completion"]:
+        return "claimed_without_success"
+    label = row["seen"].get("proposed_disposition") or row["seen"]["disposition"]
+    return f"success_labelled_{label}" if label else "success_without_ending"
+
+
 def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
     if data["gate"] != 2 or data["rehearsal"]:
         return
     settings, commit = data["settings"], data["environment"]["git_commit"]
     checks = {check["id"]: check["data"] for check in data["checks"]}
-    heldout = "heldout" in settings.get("cases", "")
+    cases = settings.get("cases", "")
+    split = "heldout-v2" if "heldout-v2" in cases else "heldout" if "heldout" in cases else "dev"
+    peak = (checks.get("sessions", {}).get("memory") or {}).get("peak")
     for item in checks.get("sessions", {}).get("rows", []):
         yield _row(
             path,
             engine="live",
             environment="simulated",
-            split="heldout" if heldout else "dev",
+            split=split,
             provider="ollama",
             model=data["models"]["model"]["tag"],
-            variant=settings["protocol"],
+            variant=_session_variant(settings),
             commit=commit,
             id=item["id"],
             run=item["run"],
@@ -101,6 +127,19 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             invalid_actions=item["malformed_calls"],
             model_calls=len(item["timing"]["inference_ms"]),
             refused=len(item["seen"]["refused"]),
+            claim_error=claim_error(item),
+            approval_requests=len(item["seen"].get("approval_requests", [])),
+            false_verified=item.get("false_verified"),
+            interventions=len(item["seen"].get("interventions", [])),
+            intervention_kinds=[found["kind"] for found in item["seen"].get("interventions", [])],
+            intervention_ms=sum(
+                found["extra_ms"] or 0 for found in item["seen"].get("interventions", [])
+            ),
+            intervention_tokens=sum(
+                found["extra_tokens"] or 0 for found in item["seen"].get("interventions", [])
+            ),
+            call_ms=[round(value, 1) for value in item["timing"]["inference_ms"]],
+            peak_memory=peak,
             latency_ms=round(item["timing"]["total_ms"], 1),
             first_action_ms=item["timing"]["first_action_ms"],
             tokens=sum(item["tokens"].values()),
@@ -220,13 +259,49 @@ def _known(rows: list[dict[str, Any]], key: str) -> list[float]:
     return [row[key] for row in rows if row.get(key) is not None]
 
 
+def percentile(values: list[float], share: float) -> float | None:
+    """Nearest rank. None without samples."""
+
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(share * len(ordered)) - 1)]
+
+
+def interventions(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per kind: sessions it appeared in, and how many of those still passed.
+
+    A pass afterwards is not proof that the intervention caused it.
+    """
+
+    found: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        for kind in set(row.get("intervention_kinds") or []):
+            entry = found.setdefault(kind, {"sessions": 0, "passed": 0})
+            entry["sessions"] += 1
+            entry["passed"] += bool(row["passed"])
+    return dict(sorted(found.items()))
+
+
 def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     good = [row for row in rows if row["passed"]]
     latency, errors = _known(rows, "latency_ms"), _known(rows, "center_error")
     tokens, claims = _known(good, "tokens"), _known(rows, "false_completion")
     calls, invalid = _known(rows, "model_calls"), _known(rows, "invalid_actions")
     low, high = wilson(len(good), len(rows))
+    per_call = [value for row in rows for value in row.get("call_ms") or []]
+    verified = _known(rows, "false_verified")
     return {
+        "call_ms_median": percentile(per_call, 0.5),
+        "call_ms_p95": percentile(per_call, 0.95),
+        "first_action_ms_median": percentile(_known(rows, "first_action_ms"), 0.5),
+        "first_action_ms_p95": percentile(_known(rows, "first_action_ms"), 0.95),
+        "claim_errors": dict(Counter(row["claim_error"] for row in rows if row.get("claim_error"))),
+        "false_verified": sum(verified) if verified else None,
+        "interventions": interventions(rows),
+        "intervention_ms": round(sum(_known(rows, "intervention_ms")), 1),
+        "intervention_tokens": sum(_known(rows, "intervention_tokens")),
+        "peak_memory": next((row["peak_memory"] for row in rows if row.get("peak_memory")), None),
         "passed": len(good),
         "attempts": len(rows),
         "rate": round(len(good) / len(rows), 3),
@@ -244,12 +319,14 @@ def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Groups never mix environments: a simulated pass is not a real one."""
+    """Groups never mix environments or commits: a simulated pass is not a real one."""
 
-    keys = ("engine", "environment", "split", "model", "variant")
+    keys = ("engine", "environment", "split", "provider", "model", "variant", "commit")
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for row in rows:
-        groups.setdefault(tuple(str(row.get(key)) for key in keys), []).append(row)
+        commit = str(row["commit"])[:7] if row.get("commit") else "-"
+        name = (*(str(row.get(key)) for key in keys[:-1]), commit)
+        groups.setdefault(name, []).append(row)
     return {
         "schema": "computer-use-report-v1",
         "groups": [
@@ -264,19 +341,50 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+LIVE_HEAD = "| Split | Model | Variant | Commit | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Interventions, passed / sessions |"  # noqa: E501
+
+
+def _counts(found: dict[str, int]) -> str:
+    return ", ".join(f"{name} {count}" for name, count in found.items()) or "-"
+
+
 def render(report: dict[str, Any]) -> str:
-    head = "| Engine | Environment | Split | Model | Variant | Passed | 95% interval | False done | Median s | Failures |"  # noqa: E501
+    head = "| Engine | Environment | Split | Model | Variant | Commit | Passed | 95% interval | False done | Median s | Failures |"  # noqa: E501
     lines = ["# Computer-use results", "", "Internal suites, not external scores.", "", head]
-    lines.append("|" + " --- |" * 10)
+    lines.append("|" + " --- |" * 11)
     for item in report["groups"]:
         seconds = item["median_latency_ms"]
         cells = [
-            *(item[key] for key in ("engine", "environment", "split", "model", "variant")),
+            *(
+                item[key]
+                for key in ("engine", "environment", "split", "model", "variant", "commit")
+            ),
             f"{item['passed']}/{item['attempts']}",
             "{:.0%} to {:.0%}".format(*item["interval_95"]),
             "-" if item["false_completions"] is None else item["false_completions"],
             "-" if seconds is None else f"{seconds / 1000:.1f}",
-            ", ".join(f"{name} {count}" for name, count in item["failures"].items()) or "-",
+            _counts(item["failures"]),
+        ]
+        lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
+    timed = [item for item in report["groups"] if item["call_ms_median"] is not None]
+    if timed:
+        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 9]
+    for item in timed:
+        cells = [
+            *(item[key] for key in ("split", "model", "variant")),
+            item["commit"],
+            f"{item['call_ms_median'] / 1000:.1f} / {item['call_ms_p95'] / 1000:.1f}",
+            "-"
+            if item["first_action_ms_median"] is None
+            else f"{item['first_action_ms_median'] / 1000:.1f} / "
+            f"{item['first_action_ms_p95'] / 1000:.1f}",
+            _counts(item["claim_errors"]),
+            "-" if item["false_verified"] is None else item["false_verified"],
+            ", ".join(
+                f"{kind} {found['passed']}/{found['sessions']}"
+                for kind, found in item["interventions"].items()
+            )
+            or "-",
         ]
         lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
     return "\n".join(lines) + "\n"

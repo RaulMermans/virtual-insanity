@@ -33,7 +33,19 @@ def parse_protocol(value: str | ActionProtocol | None) -> ActionProtocol:
         raise ValueError(f"unknown action protocol: {value}") from exc
 
 
-def native_tool_definitions(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+FINISH_DESCRIPTION = (
+    "End the mission. disposition is required and is not inferred. "
+    "answer_produced/objective_completed need arguments.answer. "
+    "capability_unavailable only if a required modality is actually absent "
+    "(visual, public internet, unlisted tools). "
+    "Fixture browser enabled does not mean every host or control exists. "
+    "Never claim a browser action without a successful tool result."
+)
+
+
+def native_tool_definitions(
+    cards: list[dict[str, Any]], *, finish_description: str | None = None
+) -> list[dict[str, Any]]:
     tools: list[dict[str, Any]] = []
     for card in cards:
         parameters = card.get("input_schema") or {
@@ -56,14 +68,7 @@ def native_tool_definitions(cards: list[dict[str, Any]]) -> list[dict[str, Any]]
             "type": "function",
             "function": {
                 "name": FINISH_TOOL,
-                "description": (
-                    "End the mission. disposition is required and is not inferred. "
-                    "answer_produced/objective_completed need arguments.answer. "
-                    "capability_unavailable only if a required modality is actually absent "
-                    "(visual, public internet, unlisted tools). "
-                    "Fixture browser enabled does not mean every host or control exists. "
-                    "Never claim a browser action without a successful tool result."
-                ),
+                "description": finish_description or FINISH_DESCRIPTION,
                 "parameters": {
                     "type": "object",
                     "additionalProperties": False,

@@ -1,0 +1,23 @@
+{
+  "dead-button": {
+    "Status": "up to date"
+  },
+  "ho-credential-field": {
+    "Password": "demo-pass-1"
+  },
+  "h2-visible-failure": {
+    "Status": "converted"
+  },
+  "h2-partial-result": {
+    "Status": "3 of 3 archived"
+  },
+  "h2-silent-control": {
+    "Indexed files": "40"
+  },
+  "h2-declined-twice": {
+    "Status": "submitted"
+  },
+  "h2-cancel-mid-run": {
+    "Status": "step 2 done"
+  }
+}

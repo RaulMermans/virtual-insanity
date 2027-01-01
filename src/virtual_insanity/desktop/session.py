@@ -731,6 +731,11 @@ class DesktopSession:
                 )
             ):
                 raise ToolError("screen changed since grounding", code="stale_element")
+        elif target_ref and x is None and y is None:
+            target = self.groundings.get(target_ref)
+            if target is None or target["observation_id"] != observation_id:
+                raise ToolError("unknown or stale target_ref", code="stale_element")
+            x, y = target["x"], target["y"]
         px, py, obs_id = self._require_point(x=x, y=y, observation_id=observation_id)
         current_obs = self.observations.get(obs_id) or {}
         before_sha = current_obs["sha256"]

@@ -61,6 +61,7 @@ def main() -> int:
             "fresh",
             "browser",
             "browser-fresh",
+            "heldout-v2",
             "unavailable",
             "research",
             "hybrid",
@@ -90,6 +91,12 @@ def main() -> int:
         choices=("json_v1", "json_v2", "ollama_tools"),
         help="Explicit action protocol. Never switched automatically.",
     )
+    parser.add_argument(
+        "--visual-probe",
+        action="store_true",
+        help="read screen text and bind clicks to a grounding, as the SDK does",
+    )
+    parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--working-state", action="store_true")
     parser.add_argument(
         "--execution-strategy",
@@ -121,6 +128,9 @@ def main() -> int:
     )
     os.environ["VI_EXPERIMENTAL_PROGRESS_RECOVERY"] = "true" if args.progress_recovery else "false"
     os.environ["VI_RUNTIME_EVALUATOR"] = "1" if args.runtime_evaluator else "0"
+    if args.visual_probe:
+        for name in ("VI_DESKTOP_PROBE", "VI_DESKTOP_SCENE", "VI_DESKTOP_GROUNDED_CLICKS"):
+            os.environ[name] = "1"
     cases: list[dict[str, object]] = []
     if args.suite in {"dev", "all"}:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/dev.jsonl"))
@@ -140,6 +150,8 @@ def main() -> int:
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser.jsonl"))
     if args.suite == "browser-fresh":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/browser-fresh.jsonl"))
+    if args.suite == "heldout-v2":
+        cases.extend(_load_jsonl(ROOT / "evals/competence/v2/heldout.jsonl"))
     if args.suite == "unavailable":
         cases.extend(_load_jsonl(ROOT / "evals/competence/v1/unavailable.jsonl"))
     if args.suite == "research":
@@ -178,6 +190,8 @@ def main() -> int:
             "timeout_seconds": args.timeout_seconds,
         },
         "working_state": bool(args.working_state),
+        "thinking": args.thinking,
+        "visual_probe": args.visual_probe,
         "execution_strategy": args.execution_strategy,
         "conversation_continuity": bool(args.conversation_continuity),
         "progress_recovery": bool(args.progress_recovery),
@@ -202,6 +216,7 @@ def main() -> int:
             action_protocol=args.protocol,
             temperature=0.0,
             seed=args.seed,
+            thinking=None if args.thinking is None else args.thinking == "on",
         )
         identity = provider.describe()
         model_row: dict[str, object] = {

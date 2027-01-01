@@ -1,7 +1,7 @@
 # Status
 
 **Version:** 0.6.0a1
-**Active sprint:** Sprint 11 — EVO X3 qualification (`SPRINT_11_PARTIALLY_QUALIFIED`). It ran on the target. No actor model passed Gate 2, and no native desktop driver exists. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
+**Active sprint:** Sprint 11.1 — actor recovery, HALO client, and native desktop readiness (`SPRINT_11_1_PARTIALLY_QUALIFIED`). `qwen3.6:35b` with thinking off met every limit on new held-out sessions, but two of its four latest development runs missed the valid-call limit, so no actor is reliably qualified. An isolated desktop driver exists for scripts only; no native driver exists. Last qualified sprint: 8B (`SPRINT_08B_THRESHOLD_MET`)
 **Maturity:** Bounded LangGraph hybrid agent with programmatic tools, opt-in fixture browser, opt-in research retrieval, opt-in isolated visual desktop (`virtual-insanity-desktop:s6.1`), single-modality-first routing, phase-scoped tool exposure, completion budget reservation, objective-sensitive empty-document save protection, runtime-owned verified completion for trusted acceptance contracts (`0/4` live false positives, `6/6` negative rejections), bounded JSON-schema protocol repair, and opt-in runtime evaluator (detection-qualified / recovery-experimental). Sprint 6.3 lifted `qual-v1` editor creation to **3/3 graded** (`0` unauthorized attempts), cut frozen adaptive primary tokens by **21.4%** (`477.9k -> 375.6k`) with **0.0%** termination protocol failures, preserved **9/10** single-modality, **3/3** Mousepad exact-once typing, **100%** worker cleanup, **0** policy violations, and passing financial/browser regressions; full-engine gates (frozen adaptive `12/15` vs `13/15`, mixed-modality `3/5`, and multi-step desktop artifact round-trip `0/3`) remain unmet due to 30B/7B model competence. Ready only for a restricted experimental SDK pending owner scope approval. Unrestricted open-internet browsing is not implemented.
 
 ## Implemented
@@ -23,6 +23,9 @@
 - Stale-target refusal on the host desktop contract (Sprint 10.1, offline tests only): a click or text entry is refused if its target changed since the model saw the screen
 - EVO X3 qualification campaign, five gates (Sprint 10.1): `evals/run_hardware_campaign.py`. Run on the target in Sprint 11: Gate 1 passed, Gate 2 failed, Gates 3 to 5 incomplete
 - Live session guards (Sprint 11): one challenge after a success claim without effect, no further question after two declines, and another try after an unreadable reply
+- Runtime-owned live completion (Sprint 11.1): an optional screen check decides `verified`; the model's label never does. 35 verified completions in 50 real-model sessions, none false
+- `HaloProvider` (Sprint 11.1): chosen explicitly, no fallback. Identity and refusal checked live; no model answer received through HALO
+- `IsolatedHostDriver` (Sprint 11.1): a `HostDesktopDriver` on the isolated display, tested with scripts at 100%, 150%, and 200%
 
 ## Tested
 
@@ -45,8 +48,8 @@ Sprint 5 visual desktop is implemented as an opt-in modality (`--enable-visual`)
 ## Blocked
 
 - Host desktop control: no native macOS, Windows, or Linux driver exists; the stub raises `NotImplementedError`
-- Live-agent competence: `qwen3.6:35b` completes 66% of the development cases (limit 80%) and 93% of the held-out cases, on a simulated desktop. Latency is measured, but no target is agreed
-- Inference through HALO Control: HALO lists the models as text-only, and our client cannot send an access token. Sprint 11 called Ollama directly
+- Live-agent competence: `qwen3.6:35b` with thinking off completes 90% to 100% of the development cases and 96% of the held-out cases on a simulated desktop. Its valid calls range from 95.6% to 99.2% between runs (limit 98%). Release after a cancel was not measured again
+- Inference through HALO Control: this application is not registered, so HALO refuses it, and HALO does not accept local pictures. The owner chose direct Ollama until the project moves into IRIS
 - Pictures in the live session: the model receives accessibility nodes only
 - `python_execute`: no approved isolated worker
 - Unrestricted open-internet browsing (Chromium remains fixture-only)

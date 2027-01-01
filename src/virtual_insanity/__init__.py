@@ -30,6 +30,7 @@ from virtual_insanity.core.live_session import (
     LiveEvent,
     LiveEventType,
     LiveResult,
+    ScreenCheck,
     SessionState,
 )
 from virtual_insanity.execution.autonomy import ApprovalState, AutonomyMode
@@ -76,6 +77,7 @@ __all__ = [
     "SDKMissionResult",
     "SDKProfileName",
     "SDKProfileSpec",
+    "ScreenCheck",
     "SessionState",
     "TerminalStatus",
     "ToolCallSummary",

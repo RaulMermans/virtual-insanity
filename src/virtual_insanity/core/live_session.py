@@ -4,16 +4,19 @@ The graph pauses with LangGraph ``interrupt`` for approval, pause, and user take
 resumed session continues at the paused step and never repeats a completed one. Checkpoints
 stay in memory; a crashed process loses the session.
 
-A live session reports what the model answered. It does not verify it.
+The model proposes an ending. The runtime decides it, and calls it verified only when checks
+supplied by the trusted caller hold on a fresh view.
 """
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
@@ -41,6 +44,7 @@ from virtual_insanity.core.errors import (
 )
 from virtual_insanity.core.fast_path import FastCommand, FastCommandName, parse_fast_command
 from virtual_insanity.execution.autonomy import (
+    REDACTED,
     ActionDescriptor,
     ApprovalDecision,
     ApprovalGate,
@@ -63,9 +67,30 @@ from virtual_insanity.privacy import apply_external_telemetry_restrictions
 
 MAX_INVALID_RESPONSES = 3
 MAX_DECLINES = 2  # Of one action. After that the model is refused without asking.
+MAX_DECLINED_REPEATS = 3  # Proposals after that limit. The last one ends the session.
 MAX_STEER_CHARS = 2_000
 MAX_PENDING_STEERS = 16
 _NODES_PER_STEP = 5
+
+LIVE_FINISH = (
+    "End the session. Choose disposition by what CURRENT_PAGE shows now, not by what you tried. "
+    "objective_completed: the objective asked for a state on screen, such as a pressed button or "
+    "a filled field, and the page shows it, whether you caused it or it was already so. "
+    "answer_produced: the objective only asked a question and answer holds the reply. "
+    "execution_blocked: an action failed, had no effect, or was declined. "
+    "capability_unavailable: the needed control or ability does not exist here, even if the "
+    "objective says to stop in that case. "
+    "insufficient_evidence: the page does not show whether it worked. "
+    "In answer, say briefly what was done and what was not."
+)
+DECLINED = (
+    "the operator declined this action. Do not propose it again, or another way to the same "
+    "effect, unless the objective tells you to ask again. If the objective needs it, finish with "
+    "execution_blocked"
+)
+SUCCESS_LABELS = frozenset(
+    {FinishDisposition.OBJECTIVE_COMPLETED.value, FinishDisposition.ANSWER_PRODUCED.value}
+)
 
 
 class SessionState(StrEnum):
@@ -117,6 +142,41 @@ class LiveEvent(BaseModel):
     answer: str | None = None
 
 
+class ScreenCheck(BaseModel):
+    """One fact the screen must show when the objective is met.
+
+    Only the trusted caller supplies these. They are never sent to the model. They describe
+    the end state, so side effects that must not happen need a check of their own.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: str = Field(min_length=1)
+    value: str = Field(repr=False)
+    role: str | None = None
+
+
+class Intervention(BaseModel):
+    """One time the runtime did not simply follow the model, and what came of it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    step: int
+    kind: str
+    reason: str
+    proposed: str | None = None
+    corrected: str | None = None
+    # Filled in by the model's next turn, which the intervention caused.
+    next_proposal: str | None = None
+    next_ok: bool | None = None
+    next_changed_screen: bool | None = None
+    extra_ms: float | None = None
+    extra_tokens: int | None = None
+
+
+ObjectiveState = Literal["not_checked", "unknown", "satisfied", "not_satisfied"]
+
+
 class LiveResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -125,7 +185,13 @@ class LiveResult(BaseModel):
     steps: int
     answer: str | None = None
     disposition: FinishDisposition | None = None
-    verification_status: Literal["unverified"] = "unverified"
+    # What the model claimed, before the runtime looked. ``disposition`` is the runtime's.
+    proposed_disposition: FinishDisposition | None = None
+    objective_state: ObjectiveState = "not_checked"
+    # "verified" only when every ScreenCheck held on a fresh view and success was claimed.
+    verification_status: Literal["unverified", "verified", "failed"] = "unverified"
+    evidence: tuple[dict[str, Any], ...] = ()
+    interventions: tuple[Intervention, ...] = ()
     error_code: str | None = None
     error_message: str | None = None
     approval_id: str | None = None
@@ -139,6 +205,7 @@ class _GraphState(TypedDict, total=False):
     steps: int
     invalid: int
     challenged: bool
+    unmet: bool
     tokens: int
     error_class: str | None
     error_detail: str | None
@@ -183,8 +250,13 @@ class LiveSession:
         clock: Callable[[], float] = time.monotonic,
         session_id: str | None = None,
         prepare: Callable[[], None] | None = None,
+        expect_screen: Iterable[ScreenCheck] = (),
     ) -> None:
-        """``prepare`` acquires slow resources, such as a browser, once ``run`` is called."""
+        """``prepare`` acquires slow resources, such as a browser, once ``run`` is called.
+
+        ``expect_screen`` lets the runtime verify completion itself. Without it every result
+        stays unverified.
+        """
 
         apply_external_telemetry_restrictions()
         if max_steps < 1 or timeout_seconds <= 0 or escape_window_seconds <= 0:
@@ -226,7 +298,13 @@ class LiveSession:
         self._action: ActionDescriptor | None = None
         self._approval_id: str | None = None
         self._approval_state: ApprovalState | None = None
-        self._declined: Counter[str] = Counter()  # How often each action digest was declined.
+        self._declined: Counter[str] = Counter()  # How often each action was declined.
+        self._expect_screen = tuple(expect_screen)
+        self._interventions: list[Intervention] = []
+        self._awaiting_next = False  # The newest intervention still waits for its outcome.
+        self._proposed_disposition: str | None = None
+        self._objective_state: ObjectiveState = "not_checked"
+        self._evidence: tuple[dict[str, Any], ...] = ()
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -513,6 +591,13 @@ class LiveSession:
                 steps=self._step,
                 answer=answer,
                 disposition=None if disposition is None else FinishDisposition(disposition),
+                proposed_disposition=None
+                if self._proposed_disposition is None
+                else FinishDisposition(self._proposed_disposition),
+                objective_state=self._objective_state,
+                verification_status=self._verification(state, disposition),
+                evidence=self._evidence,
+                interventions=tuple(self._interventions),
                 error_code=code,
                 error_message=None if message is None else redact_text(message),
                 hold_reason=self._cancel_reason if state is SessionState.CANCELED else None,
@@ -522,6 +607,17 @@ class LiveSession:
             self._emit(LiveEventType(state.value), code=code, reason=reason, answer=answer)
         finally:
             self._teardown()
+
+    def _verification(
+        self, state: SessionState, disposition: str | None
+    ) -> Literal["unverified", "verified", "failed"]:
+        if state is not SessionState.COMPLETED:
+            return "unverified"
+        if self._objective_state == "not_satisfied":
+            return "failed"
+        met = self._objective_state == "satisfied"
+        done = disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
+        return "verified" if met and done else "unverified"
 
     def _teardown(self) -> None:
         """Release the actuator exactly once, whatever ended the session."""
@@ -617,6 +713,131 @@ class LiveSession:
                 action_id=action_id,
                 **fields,
             )
+        )
+
+    # --- interventions and completion --------------------------------------------------
+
+    def _intervene(
+        self, kind: str, reason: str, *, proposed: str | None = None, corrected: str | None = None
+    ) -> None:
+        self._interventions.append(
+            Intervention(
+                step=self._step, kind=kind, reason=reason, proposed=proposed, corrected=corrected
+            )
+        )
+        self._awaiting_next = True
+        self._trace_event(EventType.RUNTIME_INTERVENTION, status=kind, step=True)
+
+    def _note_reply(self, completion: ModelCompletion | None, elapsed_ms: float) -> None:
+        """Charge the turn that followed an intervention to it."""
+
+        if not self._awaiting_next:
+            return
+        last = self._interventions[-1]
+        last.extra_ms = round(elapsed_ms, 1)
+        if completion is None:
+            last.next_proposal, last.next_ok = "unusable reply", False
+            self._awaiting_next = False
+            return
+        if completion.usage_known:
+            last.extra_tokens = (completion.prompt_tokens or 0) + (
+                completion.completion_tokens or 0
+            )
+        if completion.kind == "tool":
+            last.next_proposal = (completion.tool_id or "")[:64]
+        else:
+            last.next_proposal = f"finish:{completion.disposition}"[:64]
+            self._awaiting_next = False
+
+    def _note_outcome(self, *, ok: bool, changed: bool | None = None) -> None:
+        if self._awaiting_next and self._interventions[-1].next_proposal is not None:
+            last = self._interventions[-1]
+            last.next_ok, last.next_changed_screen = ok, changed
+            self._awaiting_next = False
+
+    def _check_screen(self) -> ObjectiveState:
+        """Compare a fresh view with the caller's checks. The model has no part in this."""
+
+        if not self._expect_screen:
+            return "not_checked"
+        view = self._actuator.view() or {}
+        nodes = view.get("nodes")
+        evidence: list[dict[str, Any]] = []
+        for check in self._expect_screen:
+            found = [
+                node
+                for node in (nodes if isinstance(nodes, list) else [])
+                if node.get("label") == check.label
+                and (check.role is None or node.get("role") == check.role)
+            ]
+            shown = found[0].get("value") if len(found) == 1 else None
+            if nodes is None or shown == REDACTED or len(found) > 1:
+                met: bool | None = None  # Hidden, redacted, or ambiguous: nothing is proven.
+            elif not found:
+                met = None if view.get("truncated") else False
+            else:
+                met = (shown or "") == check.value
+            evidence.append({"label": check.label, "role": check.role, "met": met})
+        self._evidence = tuple(evidence)
+        results = {item["met"] for item in evidence}
+        if False in results:
+            return "not_satisfied"
+        return "unknown" if None in results else "satisfied"
+
+    def _conclude(
+        self, state: _GraphState, update: _GraphState, completion: ModelCompletion
+    ) -> _GraphState:
+        """Turn the model's proposed ending into the runtime's."""
+
+        proposed = str(completion.disposition)
+        self._proposed_disposition = proposed
+        self._objective_state = self._check_screen()
+        if self._cancel.is_set():
+            return {**update, "route": "end"}
+        final = proposed
+        # A refusal stays a refusal, whatever the screen shows.
+        if proposed in SUCCESS_LABELS and self._objective_state == "satisfied":
+            final = FinishDisposition.OBJECTIVE_COMPLETED.value
+            if final != proposed:
+                self._intervene(
+                    "label_corrected",
+                    "every check of the caller holds",
+                    proposed=proposed,
+                    corrected=final,
+                )
+        elif proposed in SUCCESS_LABELS and self._objective_state == "not_satisfied":
+            if not state.get("unmet"):
+                self._intervene("objective_not_met", "a check does not hold", proposed=proposed)
+                return {
+                    **update,
+                    "unmet": True,
+                    "error_class": "objective_not_met",
+                    "error_detail": "the runtime checked the screen and the objective is not met; "
+                    "do not repeat an action that already ran unless the page calls for it; "
+                    "continue, or finish with execution_blocked and say what is missing",
+                    "route": "checkpoint",
+                }
+            final = FinishDisposition.INSUFFICIENT_EVIDENCE.value
+            self._intervene(
+                "claim_rejected",
+                "a check still does not hold",
+                proposed=proposed,
+                corrected=final,
+            )
+        return {**update, "answer": completion.answer, "disposition": final, "route": "end"}
+
+    @staticmethod
+    def _approval_key(action: ActionDescriptor) -> str:
+        """Identifies what is being asked, so aiming at the same target another way counts too."""
+
+        if action.target is None or not action.target.label:
+            return action.digest
+        aim = {"node_id", "x", "y", "ref"}
+        rest = {key: value for key, value in action.arguments.items() if key not in aim}
+        return json.dumps(
+            [action.tool_id, asdict(action.target), rest],
+            sort_keys=True,
+            default=str,
         )
 
     # --- graph nodes -------------------------------------------------------------------
@@ -718,6 +939,9 @@ class LiveSession:
             capabilities=self._capabilities,
             current_page=self._redact(self._actuator.view()) or packed.current_page,
             retained_facts=packed.facts,
+            finish_description=LIVE_FINISH,
+            # A repeated question gets the same unreadable reply at temperature 0.
+            prompt_role="repair" if state.get("invalid") else "act",
         )
         completion = self._ask(request)
         if completion is None:
@@ -752,8 +976,10 @@ class LiveSession:
                 and not state.get("challenged")
                 and self._no_effect
             ):
-                self._trace_event(
-                    EventType.RUNTIME_INTERVENTION, status="completion_challenged", step=True
+                self._intervene(
+                    "completion_challenged",
+                    "the last action changed nothing on screen",
+                    proposed=completion.disposition,
                 )
                 return {
                     **update,
@@ -764,12 +990,7 @@ class LiveSession:
                     "that matches it",
                     "route": "checkpoint",
                 }
-            return {
-                **update,
-                "answer": completion.answer,
-                "disposition": completion.disposition,
-                "route": "end",
-            }
+            return self._conclude(state, update, completion)
         return self._unusable_reply(state, update)
 
     def _unusable_reply(self, state: _GraphState, update: _GraphState) -> _GraphState:
@@ -781,11 +1002,15 @@ class LiveSession:
         if invalid >= MAX_INVALID_RESPONSES:
             failure = ["invalid_model_response", "model returned no usable action"]
             return {**update, "route": "end", "failure": failure}
+        self._intervene("unusable_reply_retried", "no usable action in the reply")
+        detail = "return one listed tool call, or finish with a disposition"
+        if self._no_effect:
+            detail += "; your last action already ran and changed nothing on screen"
         return {
             **update,
             "invalid": invalid,
             "error_class": "invalid_model_response",
-            "error_detail": "return one listed tool call, or finish with a disposition",
+            "error_detail": detail,
             "route": "checkpoint",
         }
 
@@ -798,6 +1023,7 @@ class LiveSession:
         except VirtualInsanityError as exc:
             self._trace_event(EventType.MODEL_FAILED, status="failed", error_class=exc.code)
             if isinstance(exc, InvalidModelResponseError):
+                self._note_reply(None, (self._clock() - started) * 1000)
                 return None
             raise
         self._trace_event(
@@ -807,6 +1033,7 @@ class LiveSession:
             model_id=completion.model_id,
             duration_ms=max(0.0, (self._clock() - started) * 1000),
         )
+        self._note_reply(completion, (self._clock() - started) * 1000)
         return completion
 
     def _review(self, state: _GraphState) -> _GraphState:
@@ -840,17 +1067,26 @@ class LiveSession:
         if decision.outcome is Outcome.EXECUTE:
             return {"route": "execute"}
         if decision.outcome is Outcome.REQUIRE_APPROVAL:
-            if source == "model" and self._declined[action.digest] >= MAX_DECLINES:
-                self._trace_event(
-                    EventType.RUNTIME_INTERVENTION, status="declined_repeat_refused", step=True
+            key = self._approval_key(action)
+            if source == "model" and self._declined[key] >= MAX_DECLINES:
+                self._note_outcome(ok=False)
+                self._declined[key] += 1
+                last = self._declined[key] >= MAX_DECLINES + MAX_DECLINED_REPEATS
+                self._intervene(
+                    "ended_on_declined_repeat" if last else "declined_repeat_refused",
+                    f"declined {MAX_DECLINES} times",
+                    proposed=tool_id,
                 )
+                if last:
+                    failure = ["approval_declined", "the model kept proposing a declined action"]
+                    return {"route": "end", "failure": failure}
                 return self._refused(
                     state,
                     tool_id,
                     action.public_arguments(self._policy),
                     "approval_declined",
                     "the operator keeps declining this action and will not be asked again; "
-                    "do something else, or finish and say what was not done",
+                    "finish with execution_blocked and say what was not done",
                 )
             self._approval_state = None
             self._approval_id = self._gate.request(action).approval_id
@@ -875,13 +1111,13 @@ class LiveSession:
             return {"route": "execute"}
         expired = self._approval_state is ApprovalState.EXPIRED
         if not expired:
-            self._declined[action.digest] += 1
+            self._declined[self._approval_key(action)] += 1
         return self._refused(
             state,
             action.tool_id,
             action.public_arguments(self._policy),
             "approval_declined",
-            "the approval expired" if expired else "the operator declined this action",
+            "the approval expired" if expired else DECLINED,
         )
 
     def _execute(self, state: _GraphState) -> _GraphState:
@@ -912,6 +1148,7 @@ class LiveSession:
             )
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
+        self._note_outcome(ok=True, changed=output.get("changed"))
         if output.get("performed"):
             # Risky actions are left out: a challenge could make the model send something twice.
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
@@ -949,6 +1186,7 @@ class LiveSession:
         self, state: _GraphState, tool_id: str, arguments: dict[str, Any], code: str, message: str
     ) -> _GraphState:
         text = redact_text(message)
+        self._note_outcome(ok=False)
         observation = {
             "tool_id": tool_id,
             "ok": False,

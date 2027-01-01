@@ -67,7 +67,7 @@ Programmatic + bounded fixture browser + opt-in Research Gateway + opt-in isolat
 | `browser/` | Isolated Chromium session and DOM tools |
 | `desktop/` | Isolated Xvfb worker, grounding, desktop tools |
 | `sandbox.py` | Readiness probe only; `python_execute` blocked |
-| `models/` | Scripted and local Ollama providers |
+| `models/` | Scripted, HALO, and local Ollama providers |
 | `observability/` | Local JSONL events |
 | `cli.py` | `vi-agent doctor` / `run` |
 
@@ -91,19 +91,20 @@ Cloud inference is disabled by default (`VI_ALLOW_CLOUD_INFERENCE=false`) and is
 
 ### Which boundary each run used
 
-HALO Control is the intended governed route for inference. On the EVO X3 it lists every model as text-only, with tool calling experimental or unset (checked 2026-12-31). It therefore cannot serve visual grounding today, and Virtual Insanity has no HALO provider. All Sprint 11 measurements call the local Ollama service directly. That is an evaluation route, not a decision to bypass HALO in production.
+HALO Control is the intended governed route for inference. On the EVO X3 it lists every model as text-only, with tool calling experimental or unset (checked 2026-12-31). It therefore cannot serve visual grounding today. Set `VI_MODEL_PROVIDER=halo` and `VI_HALO_TOKEN_FILE` to use it; a HALO refusal is an error and is never retried on Ollama (ADR 0018). It is not live yet: Virtual Insanity is not registered with HALO, so requests are refused. The Sprint 11 and 11.1 measurements call the local Ollama service directly. That is an evaluation route, not a decision to bypass HALO in production.
 
 ## Live session guards
 
-`LiveSession` owns three bounded reactions to a model's behavior. None of them grants authority. The first two are traced as `runtime.intervention`, the third as a failed model call.
+`LiveSession` reacts to a model's behavior in bounded ways. None of them grants authority. Each is traced as `runtime.intervention`, and an unreadable reply also as a failed model call.
 
 | Trigger | Reaction | Limit |
 | --- | --- | --- |
 | Success claimed after a low-risk action that changed nothing | The model is asked once to check | Once; never after a risky action |
-| An action the operator already declined | Refused without asking again | After two declines, until the operator gives new guidance |
-| A reply that cannot be read | The model is asked again | The session ends at the third unusable reply in a row |
+| An action the operator already declined | Refused without asking again | After two declines, until the operator gives new guidance. The session ends if the model keeps proposing it |
+| A reply that cannot be read | The model is asked again, with a JSON schema that its answer must match | The session ends at the third unusable reply in a row |
+| A finish labelled `answer_produced` although the caller's screen checks pass on a fresh view | The label is corrected and the result is `verified` | Only with `expect_screen`; never for a refusal or a cancellation |
 
-Lessons from the runs are kept by hand in `evals/computer_use/v1/lessons.json`. The runtime does not read that file.
+Lessons from the runs are kept by hand in `evals/computer_use/v2/lessons.json`. The runtime does not read that file; only the evaluation harness can show them to a model.
 
 ## Tools
 

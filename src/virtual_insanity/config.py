@@ -56,12 +56,14 @@ class Settings(BaseSettings):
     model_provider: str | None = None
     model_id: str | None = None
     model_base_url: str | None = None
+    halo_token_file: Path | None = None
     policy_path: Path | None = None
     provider_timeout_seconds: float = Field(default=30.0, gt=0, le=300.0)
     allow_cloud_inference: bool = False
     action_protocol: Literal["json_v1", "json_v2", "ollama_tools"] = "json_v2"
     model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     model_seed: int | None = Field(default=None, ge=0)
+    model_thinking: bool | None = None
     experimental_working_state: bool = False
     execution_strategy: Literal["react", "plan_execute"] = "react"
     experimental_conversation_continuity: bool = False
@@ -78,6 +80,7 @@ class Settings(BaseSettings):
         "model_provider",
         "model_id",
         "model_base_url",
+        "halo_token_file",
         "policy_path",
         mode="before",
     )
