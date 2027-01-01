@@ -721,30 +721,32 @@ class OllamaProvider:
         if not cards:
             # Models otherwise keep calling tools from history that are no longer offered.
             remaining["final_turn"] = "only finish is available: call finish now"
+        messages = native_messages(
+            system=_native_system_prompt(request.capabilities)
+            + (STRUCTURED_REPLY if request.structured else ""),
+            objective=request.objective,
+            observations=list(request.observations),
+            last_error_class=request.last_error_class,
+            last_error_detail=request.last_error_detail,
+            remaining=remaining,
+            working_state=request.working_state,
+            output_contract=_output_contract_line(request),
+            current_page=request.current_page,
+            retained_facts=list(request.retained_facts),
+            mission_plan=request.mission_plan,
+            active_subgoal=request.active_subgoal,
+        )
+        if request.structured:
+            messages = typed_history(messages)
         payload = {
             "model": self.model_id,
             "stream": False,
             "tools": native_tool_definitions(cards, finish_description=request.finish_description),
-            "messages": native_messages(
-                system=_native_system_prompt(request.capabilities)
-                + (STRUCTURED_REPLY if request.structured else ""),
-                objective=request.objective,
-                observations=list(request.observations),
-                last_error_class=request.last_error_class,
-                last_error_detail=request.last_error_detail,
-                remaining=remaining,
-                working_state=request.working_state,
-                output_contract=_output_contract_line(request),
-                current_page=request.current_page,
-                retained_facts=list(request.retained_facts),
-                mission_plan=request.mission_plan,
-                active_subgoal=request.active_subgoal,
-            ),
+            "messages": messages,
             "options": self._sampling_options(request),
         }
         if request.structured:
             payload["format"] = self._typed_schema(cards)
-            payload["messages"] = typed_history(payload["messages"])
         try:
             body = self._http_json("/api/chat", payload, timeout=request.timeout_seconds)
         except ProviderError:

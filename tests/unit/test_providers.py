@@ -191,6 +191,9 @@ def _live_request(**fields: object) -> Any:
         'Done. {"action":{"kind":"tool","tool_id":"host_click","arguments":{"node_id":"a"}}}',
         '{"kind":"tool","tool_id":"host_click","arguments":{}}',
         '{"action":{"kind":"finish","answer":"ok","disposition":',
+        '{"action":{"kind":"finish","answer":"ok","disposition":"objective_completed"}}',
+        '{"action":{"kind":"finish","answer":"The door stayed locked.",'
+        '"requested_result":"missing","disposition":"objective_completed"}}',
         "",
     ],
 )
@@ -220,8 +223,10 @@ def test_a_live_turn_sends_one_closed_form_per_tool(monkeypatch: pytest.MonkeyPa
     assert (done.tool_id, done.arguments) == ("host_click", {"node_id": "a"})
     forms = sent[0]["format"]["properties"]["action"]["anyOf"]
     names = [form["properties"].get("tool_id", {}).get("enum") for form in forms]
-    assert names == [[card["tool_id"]] for card in request.tools] + [None]
-    assert list(forms[-1]["properties"]) == ["kind", "answer", "disposition"]
+    assert names == [[card["tool_id"]] for card in request.tools] + [None, None]
+    order = ["kind", "answer", "requested_result", "disposition"]
+    assert list(forms[-1]["properties"]) == order
+    assert list(sent[0]["format"]["properties"]) == ["open_step", "action"]
     with pytest.raises(InvalidModelResponseError):  # Without the schema only a real call counts.
         provider._complete_native(request.model_copy(update={"structured": False}), NATIVE)
     assert "format" not in sent[1] and "JSON object" not in sent[1]["messages"][0]["content"]

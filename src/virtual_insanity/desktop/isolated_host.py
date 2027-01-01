@@ -2,7 +2,7 @@
 
 Windows come from the X server and controls from the accessibility bus, so it works with
 applications that know nothing about it. It cannot reach the operator's desktop. Nothing
-selects it automatically, and only scripts may use it: see ``scripted_only``.
+selects it automatically. Only scripts may use it, or a model with an ``ActorQualification``.
 
 Everything above the driver works in logical coordinates. Pixels are ``scale`` times larger,
 as on a scaled native desktop, and this file is the only place that converts between them.
@@ -90,7 +90,7 @@ class ActionReceipt(BaseModel):
 class IsolatedHostDriver:
     """Drives the applications it opened. ``emergency_stop`` is safe from any thread."""
 
-    # No actor is qualified, so the SDK refuses this driver to every real model.
+    # The SDK refuses a real model unless the caller passes a matching ActorQualification.
     scripted_only = True
 
     def __init__(self, *, scale: float = 1.0, apps: tuple[str, ...] = ("form3", "vault")) -> None:
@@ -112,6 +112,19 @@ class IsolatedHostDriver:
         self._reading = threading.Lock()
         self._last_hash: str | None = None
         self._frames = 0
+
+    @staticmethod
+    def image_id() -> str | None:
+        """Identity of the image that would run now. None if it is not built."""
+
+        found = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", HOST_IMAGE_NAME],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return found.stdout.strip() or None
 
     # --- lifecycle ---------------------------------------------------------------------
 

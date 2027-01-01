@@ -110,6 +110,7 @@ def test_a_request_is_authenticated_bounded_and_identified(halo: StandIn, token:
     assert completion.arguments == {"node_id": "bold"} and completion.prompt_tokens == 10
     path, headers, body = halo.seen[0]
     assert path == "/inference/chat" and headers["authorization"] == "Bearer test-token"
+    assert headers["x-request-id"].startswith("vi-") and len(headers["x-request-id"]) == 35
     assert 0 < int(headers["x-halo-deadline-ms"]) <= 5000
     assert body["modelId"] == MODEL and body["maxTokens"] == 100
     assert [tool["name"] for tool in body["tools"]] == ["host_click", "finish"]

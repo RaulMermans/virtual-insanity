@@ -74,6 +74,7 @@ def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dic
     client: list[float | None] = []
     gpu: list[float | None] = []
     ready: list[float | None] = []
+    ids: list[str | None] = []
     too_early = failed = 0
     for run in range(runs):
         done = threading.Event()
@@ -83,7 +84,7 @@ def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dic
             text: str = f"In your answer, count to 300 in words. Run {run}.",
         ) -> None:
             with contextlib.suppress(Exception):  # A cancelled call is expected to fail.
-                provider.complete(request(text, 400))
+                provider.complete(request(text, 200))
             done.set()
 
         thread = threading.Thread(target=answer)
@@ -93,6 +94,7 @@ def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dic
             too_early += 1
             thread.join()
             continue
+        ids.append(getattr(provider, "last_request_id", None))
         start = time.monotonic()
         assert thread.ident is not None
         provider.stop_request(thread.ident)
@@ -109,6 +111,7 @@ def measure(provider: OllamaProvider, busy: Callable[[], int], runs: int) -> dic
         "cancel: GPU quiet": summary(gpu),
         "cancel: next answer received": summary(ready),
         "ended_before_cancel": too_early,
+        "cancelled_request_ids": [item for item in ids if item],
         "next_call_failed": failed,
     }
 

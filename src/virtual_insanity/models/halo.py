@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -213,6 +214,7 @@ class HaloProvider(OllamaProvider):
             thinking=False,  # HALO turns reasoning off itself and has no field for it.
         )
         self._token_file = token_file
+        self.last_request_id: str | None = None  # Finds the latest request in HALO's records.
 
     def _call(
         self, method: str, path: str, body: dict[str, Any] | None, *, timeout: float, token: str
@@ -232,6 +234,7 @@ class HaloProvider(OllamaProvider):
             }
             if token:
                 headers["Authorization"] = f"Bearer {token}"
+                headers["x-request-id"] = self.last_request_id = f"vi-{uuid.uuid4().hex}"
             request = urllib.request.Request(
                 f"{self.base_url}{path}", data=data, method=method, headers=headers
             )

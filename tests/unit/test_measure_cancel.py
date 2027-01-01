@@ -14,7 +14,7 @@ class Slow:
         self.stopped = threading.Event()
 
     def complete(self, request: Any) -> None:
-        if request.max_output_tokens == 400:
+        if request.max_output_tokens == 200:
             self.stopped.wait(5)
             raise RuntimeError("cancelled")
 
