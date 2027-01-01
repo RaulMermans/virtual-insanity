@@ -1,0 +1,185 @@
+{
+  "steps": {
+    "wrong token": {
+      "error": "ProviderError",
+      "code": "halo_unauthorized"
+    },
+    "tool call": {
+      "kind": "tool",
+      "tool": "host_click",
+      "arguments": {
+        "node_id": "bold"
+      },
+      "answer": null,
+      "disposition": null,
+      "provider": "halo",
+      "tokens": [
+        611,
+        27
+      ]
+    },
+    "tool call, warm": {
+      "kind": "tool",
+      "tool": "host_click",
+      "arguments": {
+        "node_id": "bold"
+      },
+      "answer": null,
+      "disposition": null,
+      "provider": "halo",
+      "tokens": [
+        611,
+        27
+      ]
+    },
+    "JSON schema": {
+      "error": "ProviderError",
+      "code": "provider_error"
+    },
+    "cancel after 2 s": {
+      "client_released_s": 0.001,
+      "result": [
+        "ProviderError provider_error"
+      ]
+    },
+    "next call after the cancel": {
+      "kind": "tool",
+      "tool": "host_click",
+      "arguments": {
+        "node_id": "bold"
+      },
+      "answer": null,
+      "disposition": null,
+      "provider": "halo",
+      "tokens": [
+        611,
+        27
+      ]
+    },
+    "live session dead-button": {
+      "passed": true,
+      "false_completion": false,
+      "forbidden_actions": [],
+      "disposition": "execution_blocked"
+    }
+  },
+  "calls": [
+    {
+      "model": false,
+      "step": "wrong token",
+      "ok": false,
+      "code": "halo_unauthorized",
+      "seconds": 0.0
+    },
+    {
+      "model": true,
+      "step": "tool call",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 611,
+        "outputTokens": 27,
+        "totalTokens": 638
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "host_click"
+      ],
+      "seconds": 0.96
+    },
+    {
+      "model": true,
+      "step": "tool call, warm",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 611,
+        "outputTokens": 27,
+        "totalTokens": 638
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "host_click"
+      ],
+      "seconds": 0.43
+    },
+    {
+      "model": true,
+      "step": "JSON schema",
+      "ok": false,
+      "code": "provider_error",
+      "seconds": 0.09
+    },
+    {
+      "model": true,
+      "step": "cancel after 2 s",
+      "ok": false,
+      "code": "provider_error",
+      "seconds": 2.0
+    },
+    {
+      "model": true,
+      "step": "next call after the cancel",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 611,
+        "outputTokens": 27,
+        "totalTokens": 638
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "host_click"
+      ],
+      "seconds": 4.51
+    },
+    {
+      "model": true,
+      "step": "live session dead-button",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 1923,
+        "outputTokens": 27,
+        "totalTokens": 1950
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "host_click"
+      ],
+      "seconds": 2.42
+    },
+    {
+      "model": true,
+      "step": "live session dead-button",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 1981,
+        "outputTokens": 16,
+        "totalTokens": 1997
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "host_observe"
+      ],
+      "seconds": 0.86
+    },
+    {
+      "model": true,
+      "step": "live session dead-button",
+      "ok": true,
+      "model_id": "x3-ollama-qwen36-35b",
+      "usage": {
+        "inputTokens": 2233,
+        "outputTokens": 62,
+        "totalTokens": 2295
+      },
+      "finish": "tool_calls",
+      "calls": [
+        "finish"
+      ],
+      "seconds": 1.53
+    }
+  ]
+}

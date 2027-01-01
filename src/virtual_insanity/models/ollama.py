@@ -601,7 +601,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "format": action_schema_v2(request.tool_ids),
+            "format": self._action_schema(request),
             "messages": [
                 {"role": "system", "content": SYSTEM_V2},
                 {"role": "user", "content": "\n".join(user_parts)},
@@ -667,6 +667,9 @@ class OllamaProvider:
             raise
         return self._attach_usage(completion, body)
 
+    def _action_schema(self, request: ModelRequest) -> dict[str, Any]:
+        return action_schema_v2(request.tool_ids)
+
     def _complete_repair(self, request: ModelRequest) -> ModelCompletion:
         """Bounded JSON-schema-enforced repair for malformed/missing native tool calls."""
         raw_cards = request.tools or [{"tool_id": item} for item in request.tool_ids]
@@ -715,7 +718,7 @@ class OllamaProvider:
         payload = {
             "model": self.model_id,
             "stream": False,
-            "format": action_schema_v2(request.tool_ids),
+            "format": self._action_schema(request),
             "messages": [
                 {"role": "system", "content": SYSTEM_REPAIR},
                 {"role": "user", "content": "\n".join(user_parts)},

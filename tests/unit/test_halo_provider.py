@@ -19,7 +19,7 @@ from virtual_insanity.config import Settings
 from virtual_insanity.core.errors import ConfigurationError, ProviderError
 from virtual_insanity.models.base import ModelRequest
 from virtual_insanity.models.factory import provider_from_settings
-from virtual_insanity.models.halo import HaloProvider, halo_request
+from virtual_insanity.models.halo import _SCHEMA_KEYWORDS, HaloProvider, halo_request
 from virtual_insanity.models.protocol import native_messages, native_tool_definitions
 
 MODEL = "x3-model"
@@ -197,3 +197,27 @@ def test_the_token_must_be_private_and_configured(token: Path) -> None:
         provider._http_json("/api/chat", {"model": MODEL, "messages": []}, 1.0)
     with pytest.raises(ProviderError):
         HaloProvider(MODEL, token_file=token, base_url="http://example.com")
+
+
+def test_the_repair_schema_uses_only_what_halo_accepts(token: Path) -> None:
+    from virtual_insanity.desktop.host_driver import _TOOLS
+
+    cards = [
+        {"tool_id": name, "description": text, "input_schema": schema.model_json_schema()}
+        for name, (schema, text) in _TOOLS.items()
+    ]
+    request = ModelRequest(
+        run_id="r", objective="o", timeout_seconds=5, tools=cards, tool_ids=list(_TOOLS)
+    )
+    schema = HaloProvider(MODEL, token_file=token)._action_schema(request)
+
+    def check(node: dict[str, Any]) -> None:
+        assert set(node) <= _SCHEMA_KEYWORDS and len(node.get("anyOf", [])) <= 8
+        assert node.get("type") != "object" or node["additionalProperties"] is False
+        children = [*node.get("properties", {}).values(), *node.get("anyOf", [])]
+        for child in [*children, *([node["items"]] if "items" in node else [])]:
+            check(child)
+
+    check(schema)
+    assert "node_id" in schema["properties"]["arguments"]["properties"]
+    assert len(json.dumps(schema)) < 16_000
