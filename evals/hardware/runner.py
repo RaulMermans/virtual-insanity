@@ -45,6 +45,8 @@ HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
 HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
 # Sprint 12.1: frozen before the runtime change it is meant to judge.
 HELDOUT_V4_CASES = CASES.with_name("hardware-live-heldout-v4.jsonl")
+# Sprint 12.2: frozen before the check on where a typed value comes from.
+HELDOUT_V5_CASES = CASES.with_name("hardware-live-heldout-v5.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
