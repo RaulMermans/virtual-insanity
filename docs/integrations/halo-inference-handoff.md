@@ -55,8 +55,8 @@ The stand-in is a small local server that copies the documented contract. **No a
 
 ## Open points
 
-- **Cancellation.** HALO stops work when the client disconnects. The client waits for the reply today, so it does not disconnect early.
-- **Repeats.** After a provider error the agent loop may ask the model again as a new turn. HALO asks clients not to repeat a request that may have run. Please say whether a new turn counts.
+- **Cancellation.** Corrected on 2027-01-01 by the HALO maintainers: on `POST /inference/chat` a disconnect only cancels a request that is still waiting. Once the model has started, HALO lets it finish and keeps the turn occupied. A cancel can therefore not free the GPU early on this route.
+- **Repeats.** After a provider error the agent loop may ask the model again as a new turn. HALO asks clients not to repeat a request that may have run. Answer from HALO: a new turn counts as a repeat if it asks for the same step, because the first request may have run. The session must decide, not the client.
 - **Tool calling** is marked experimental in HALO's model record.
 
 ## Acceptance test after registration

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 IMAGE_NAME = "virtual-insanity-desktop:s6.1"
+HOST_IMAGE_NAME = "virtual-insanity-desktop:host-s12"  # Dockerfile.host
 SCREEN_WIDTH = 1024
 SCREEN_HEIGHT = 768
 WORKER_USER = "1000:1000"

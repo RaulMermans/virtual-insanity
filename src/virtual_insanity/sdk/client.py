@@ -52,6 +52,7 @@ from virtual_insanity.execution.autonomy import AutonomyMode
 from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
 from virtual_insanity.models.base import ModelProvider
 from virtual_insanity.models.factory import provider_from_settings
+from virtual_insanity.models.scripted import ScriptedProvider
 from virtual_insanity.observability.events import EventType, TraceEvent
 from virtual_insanity.observability.local_sink import LocalJsonlSink
 from virtual_insanity.privacy import apply_external_telemetry_restrictions
@@ -563,6 +564,13 @@ class VirtualInsanity:
         if workspace_write and not policy.allow_workspace_write:
             raise AuthorizationError("workspace writes are blocked by the effective policy")
         model = provider or self._resolve_provider()
+        scripted = isinstance(model, ScriptedProvider)
+        if getattr(host_driver, "scripted_only", False) and not scripted:
+            raise UnsupportedExecutionError(
+                "this desktop driver is experimental and accepts scripts only; no model is "
+                "qualified to use it",
+                code="profile_restriction",
+            )
         workspace = create_workspace(
             str(uuid.uuid4()),
             self.data_dir,

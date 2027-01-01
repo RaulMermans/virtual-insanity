@@ -1,124 +1,126 @@
 #!/usr/bin/env python3
-"""A form with known contents for the isolated host-driver tests.
+"""A form with known contents for the isolated host-driver tests, in GTK 3 or GTK 4.
 
-It writes two files. The tree is what an accessibility service would say. The journal is what
-the app itself received, and only tests read it, so the driver cannot grade its own work.
+It keeps a journal of what the application itself received. Only tests read that file, so the
+driver cannot grade its own work.
+
+    host_form.py <3|4> <title>      the form
+    host_form.py vault              a window that policy may exclude
 """
 
 import json
 import os
-import tkinter as tk
+import sys
 
-SCALE = float(os.environ.get("VI_SCALE", "1"))
-JOURNAL: list = []
+import gi
+
+KIND = sys.argv[1]
+MAJOR = "3" if KIND == "vault" else KIND
+gi.require_version("Gtk", f"{MAJOR}.0")
+gi.require_version("Gdk", f"{MAJOR}.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+TITLE = "Vault" if KIND == "vault" else sys.argv[2]
+LAYOUT = float(os.environ.get("VI_LAYOUT", "1"))
+PATH = f"/tmp/vi-journal-{TITLE}.json"
+STYLE = """
+.mark, .vault { border: none; box-shadow: none; padding: 0; min-width: 0; min-height: 0; }
+.mark { background: #1c7ed6; }
+.vault { background: #ff00ff; }
+"""
+journal = {"events": [], "status": "idle", "values": {}}
 
 
 def px(value):
-    return round(value * SCALE)
+    return round(value * LAYOUT)
 
 
-def write(path, data):
-    with open(path + ".new", "w", encoding="utf-8") as handle:
-        json.dump(data, handle)
-    os.replace(path + ".new", path)
+def save():
+    with open(PATH + ".new", "w", encoding="utf-8") as handle:
+        json.dump(journal, handle)
+    os.replace(PATH + ".new", PATH)
 
 
-root = tk.Tk()
-root.title("Form")
-root.geometry(f"{px(800)}x{px(600)}+0+0")
-root.configure(bg="#202020")
-FONT = ("DejaVu Sans", -px(16))
-status = tk.StringVar(value="idle")
-values = {"name": tk.StringVar(), "city": tk.StringVar(value="Rome")}
-widgets = {}
+def style(widget, name):
+    widget.get_style_context().add_class(name)
 
 
-def place(node_id, role, label, widget, x, y, w, h):
-    widget.place(x=px(x), y=px(y), width=px(w), height=px(h))
-    widgets[node_id] = (role, label, widget)
+def name_it(widget, label):
+    if MAJOR == "3":
+        widget.get_accessible().set_name(label)
+    else:
+        widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
 
 
-def record(name, event=None):
-    at = None if event is None else [event.x_root, event.y_root]
-    JOURNAL.append({"event": name, "at": at})
-    publish(again=False)
+def form(window):
+    fixed = Gtk.Fixed()
+    status = Gtk.Label(label="idle")
+
+    def press(label):
+        journal["events"].append(label)
+        journal["status"] = label.lower() + " pressed"
+        status.set_text(journal["status"])
+        save()
+
+    def changed(entry, key):
+        journal["values"][key] = entry.get_text()
+        save()
+
+    def put(widget, x, y, w, h):
+        widget.set_size_request(px(w), px(h))
+        fixed.put(widget, px(x), px(y))
+
+    for row, (key, label, text) in enumerate(
+        (("name", "Name", ""), ("city", "City", "Rome"), ("secret", "Password", "demo"))
+    ):
+        entry = Gtk.Entry()
+        entry.set_text(text)
+        entry.set_visibility(key != "secret")
+        name_it(entry, label)
+        journal["values"][key] = text
+        entry.connect("changed", changed, key)
+        put(entry, 200, 60 + 60 * row, 300, 36)
+    for column, label in enumerate(("Save", "Cancel")):
+        button = Gtk.Button(label=label)
+        button.connect("clicked", lambda _, label=label: press(label))
+        put(button, 200 + 160 * column, 260, 120, 40)
+    mark = Gtk.Button()
+    style(mark, "mark")
+    name_it(mark, "Mark")
+    mark.connect("clicked", lambda _: press("Mark"))
+    put(mark, 560, 60, 14, 14)
+    put(status, 200, 340, 300, 30)
+    return fixed
 
 
-def press(name):
-    status.set(name.lower() + " pressed")
+def build(app):
+    window = Gtk.ApplicationWindow(application=app)
+    window.set_title(TITLE)
+    sheet = Gtk.CssProvider()
+    if MAJOR == "3":
+        sheet.load_from_data(STYLE.encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), sheet, 800)
+    else:
+        sheet.load_from_data(STYLE, -1)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), sheet, 800)
+    if KIND == "vault":
+        window.set_default_size(px(300), px(200))
+        style(window, "vault")
+    else:
+        window.set_default_size(px(620), px(420))
+        inside = form(window)
+        if MAJOR == "3":
+            window.add(inside)
+        else:
+            window.set_child(inside)
+    window.show_all() if MAJOR == "3" else window.present()
+    save()
 
 
-for row, (key, label) in enumerate({"name": "Name", "city": "City"}.items()):
-    entry = tk.Entry(root, textvariable=values[key], font=FONT)
-    place(key, "textbox", label, entry, 200, 60 + 60 * row, 300, 36)
-for column, label in enumerate(("Save", "Cancel")):
-    button = tk.Button(root, text=label, font=FONT, bg=("#2f9e44", "#c92a2a")[column])
-    button.configure(command=lambda name=label: press(name))
-    place(label.lower(), "button", label, button, 200 + 160 * column, 200, 120, 40)
-place(
-    "tiny",
-    "button",
-    "Mark",
-    tk.Button(root, bg="#1c7ed6", command=lambda: press("Mark")),
-    700,
-    60,
-    14,
-    14,
-)
-place("status", "text", "Status", tk.Label(root, textvariable=status, font=FONT), 200, 280, 300, 30)
-root.bind_all("<Button-1>", lambda event: record(f"click {event.widget}", event), add="+")
-root.bind_all("<Key>", lambda event: record(f"key {event.keysym}"), add="+")
-
-vault = tk.Toplevel(root)
-vault.title("Vault")
-vault.geometry(f"{px(300)}x{px(200)}+{px(900)}+{px(100)}")
-vault.configure(bg="#ff00ff")
-
-
-def box(widget):
-    return [widget.winfo_rootx(), widget.winfo_rooty(), widget.winfo_width(), widget.winfo_height()]
-
-
-def publish(again=True):
-    names = {".": "Form", str(vault): "Vault"}
-    order = [names[str(item)] for item in root.tk.splitlist(root.tk.call("wm", "stackorder", "."))]
-    focus = root.focus_get()
-    write(
-        "/tmp/vi-tree.json",
-        {
-            "windows": [
-                {"title": name, "bounds": box(root if name == "Form" else vault)}
-                for name in reversed(order)
-            ],
-            "nodes": [
-                {
-                    "id": node_id,
-                    "role": role,
-                    "label": label,
-                    "value": widget.get()
-                    if role == "textbox"
-                    else status.get()
-                    if node_id == "status"
-                    else None,
-                    "bounds": box(widget),
-                    "focused": widget is focus,
-                }
-                for node_id, (role, label, widget) in widgets.items()
-            ],
-        },
-    )
-    write(
-        "/tmp/vi-journal.json",
-        {
-            "events": JOURNAL,
-            "status": status.get(),
-            "values": {key: value.get() for key, value in values.items()},
-        },
-    )
-    if again:
-        root.after(60, publish)
-
-
-root.after(200, root.lift)
-root.after(300, publish)
-root.mainloop()
+# The window class that other programs see as the application's name.
+GLib.set_prgname(TITLE)
+if MAJOR == "3":
+    Gdk.set_program_class(TITLE)
+application = Gtk.Application(application_id=f"org.vi.{TITLE}")
+application.connect("activate", build)
+application.run([])

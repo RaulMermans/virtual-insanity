@@ -1,7 +1,7 @@
 """The host-driver contract on a throwaway display, driven by scripts only.
 
-No model runs here. These tests prepare Sprint 12; they do not qualify a native driver. The
-app's own journal decides what happened, not the driver.
+The applications do not help the driver: windows come from the X server and controls from the
+accessibility bus. The form's own journal, or the pixels, decide what happened.
 """
 
 from __future__ import annotations
@@ -19,16 +19,29 @@ from PIL import Image
 from virtual_insanity import VirtualInsanity
 from virtual_insanity.core.errors import AuthorizationError, ToolError
 from virtual_insanity.core.live_session import ScreenCheck, SessionState
-from virtual_insanity.desktop.host_driver import HostActuator
+from virtual_insanity.desktop.host_driver import AccessibilityNode, HostActuator
 from virtual_insanity.desktop.isolated_host import SCALES, IsolatedHostDriver
-from virtual_insanity.desktop.session import image_present
+from virtual_insanity.desktop.worker import HOST_IMAGE_NAME
 from virtual_insanity.execution.autonomy import AutonomyMode, decide, issue_permit
 from virtual_insanity.execution.policy import ExecutionPolicy, load_policy
 from virtual_insanity.models.base import ModelCompletion
 from virtual_insanity.models.scripted import ScriptedProvider
 
+MARK, VAULT = (0x1C, 0x7E, 0xD6), (0xFF, 0x00, 0xFF)
+
+
+def image_built() -> bool:
+    try:
+        found = subprocess.run(
+            ["docker", "image", "inspect", HOST_IMAGE_NAME], capture_output=True, check=False
+        )
+    except FileNotFoundError:
+        return False
+    return found.returncode == 0
+
+
 pytestmark = pytest.mark.skipif(
-    not image_present(), reason="the isolated desktop image is not built on this machine"
+    not image_built(), reason="the host-driver image is not built on this machine"
 )
 
 
@@ -42,69 +55,163 @@ def policy(*excluded: str) -> ExecutionPolicy:
     )
 
 
-@pytest.fixture(params=SCALES)
-def driver(request: pytest.FixtureRequest) -> Iterator[IsolatedHostDriver]:
-    found = IsolatedHostDriver(scale=request.param)
+def opened(scale: float, *apps: str) -> Iterator[IsolatedHostDriver]:
+    found = IsolatedHostDriver(scale=scale, apps=apps)
     found.start()
     yield found
     found.close()
+
+
+@pytest.fixture(
+    params=[(scale, app) for scale in SCALES for app in ("form3", "form4")],
+    ids=lambda item: f"{item[1]}-{item[0]}",
+)
+def driver(request: pytest.FixtureRequest) -> Iterator[IsolatedHostDriver]:
+    yield from opened(request.param[0], request.param[1], "vault")
 
 
 @pytest.fixture
 def small() -> Iterator[IsolatedHostDriver]:
-    found = IsolatedHostDriver()
-    found.start()
-    yield found
-    found.close()
+    yield from opened(1.0, "form3", "vault")
 
 
-def act(driver: IsolatedHostDriver, tool_id: str, **arguments: Any) -> dict[str, Any]:
+@pytest.fixture
+def editor() -> Iterator[IsolatedHostDriver]:
+    yield from opened(1.0, "mousepad")
+
+
+def nodes(driver: IsolatedHostDriver) -> dict[str, AccessibilityNode]:
+    """By label. GTK 4 lists the caption of a button too, after the button: the first one wins."""
+
+    found: dict[str, AccessibilityNode] = {}
+    for node in driver.get_accessibility_tree(lambda _: False):
+        found.setdefault(node.label, node)
+    return found
+
+
+def act(
+    driver: IsolatedHostDriver, tool_id: str, *, rules: ExecutionPolicy | None = None, **args: Any
+) -> dict[str, Any]:
     """One scripted action through the real policy, permit, and actuator."""
 
-    rules = policy()
+    rules = rules or policy()
     actuator = HostActuator(driver, rules)
     actuator.view()
-    action = actuator.describe(tool_id, arguments)
+    action = actuator.describe(tool_id, args)
     mode = AutonomyMode.DRIVE
     decide(action, rules, mode)
     return actuator.perform(action, issue_permit(action, rules, mode, approved=True))
 
 
-def test_input_lands_on_its_target_at_every_scale(driver: IsolatedHostDriver) -> None:
+def box_of(image: bytes, colour: tuple[int, int, int]) -> tuple[int, int, int, int] | None:
+    """Where a colour is in the picture: the truth that no driver reading is used for."""
+
+    picture = Image.open(io.BytesIO(image)).convert("RGB")
+    flat = [0] * 768
+    for channel, value in enumerate(colour):
+        flat[channel * 256 + value] = 255
+    bands = picture.point(flat).split()
+    both = Image.composite(bands[1], Image.new("L", picture.size), bands[0])
+    return Image.composite(bands[2], Image.new("L", picture.size), both).getbbox()
+
+
+def test_positions_match_the_pixels_and_input_arrives(driver: IsolatedHostDriver) -> None:
     frame = driver.capture_frame(lambda _: False)
     assert (frame.width, frame.height) == (1280, 800)
-    picture = Image.open(io.BytesIO(frame.image)).convert("RGB")
-    assert picture.size == driver.pixel_size
-    nodes = {node.node_id: node for node in driver.get_accessibility_tree(lambda _: False)}
-    # The tree and the pixels must agree on where a control is: "Mark" is a small blue square.
-    left, top, width, height = nodes["tiny"].bounds
-    middle = driver.to_pixels((left + width // 2, top + height // 2))
-    assert picture.getpixel(middle) == (0x1C, 0x7E, 0xD6)
+    assert Image.open(io.BytesIO(frame.image)).size == driver.pixel_size
+    found = nodes(driver)
+    left, top, width, height = found["Mark"].bounds
+    seen = box_of(frame.image, MARK)
+    assert seen is not None
+    x, y = driver.to_pixels((left + width // 2, top + height // 2))
+    # The middle the driver would click, against the middle of the blue square on screen.
+    assert abs(x - (seen[0] + seen[2]) / 2) <= 2 * driver.scale
+    assert abs(y - (seen[1] + seen[3]) / 2) <= 2 * driver.scale
 
-    assert act(driver, "host_click", node_id="tiny")["changed"] is True
-    assert driver.journal()["status"] == "mark pressed"
+    assert act(driver, "host_click", node_id=found["Mark"].node_id)["changed"] is True
     act(driver, "host_click", x=left + width // 2, y=top + height // 2)
-    clicks = [item for item in driver.journal()["events"] if item["event"].startswith("click")]
-    assert len(clicks) == 2 and clicks[0]["at"] == clicks[1]["at"] == list(middle)
+    act(driver, "host_type", node_id=found["City"].node_id, text="Turin; $(id) 4,2%")
+    act(driver, "host_click", node_id=found["Save"].node_id)
+    journal = driver.journal()
+    assert journal["events"] == ["Mark", "Mark", "Save"]
+    assert journal["values"] == {"name": "", "city": "Turin; $(id) 4,2%", "secret": "demo"}
 
-    act(driver, "host_type", node_id="city", text="Turin; $(id) 4,2%")
-    assert driver.journal()["values"] == {"name": "", "city": "Turin; $(id) 4,2%"}
-
-    receipt = driver.receipts[-1]
-    assert receipt.outcome == "performed" and receipt.window_id == "form"
+    receipt = driver.receipts[2]
+    assert receipt.outcome == "performed" and receipt.window_id == found["City"].window_id
     assert receipt.before_sha256 != receipt.after_sha256 and receipt.characters_sent == 17
     assert "Turin" not in receipt.model_dump_json()
 
 
-def test_a_scripted_session_is_verified_independently(small: IsolatedHostDriver, tmp_path) -> None:
-    def step(tool_id: str, **arguments: Any) -> ModelCompletion:
-        return ModelCompletion(
-            kind="tool", provider="s", model_id="s", tool_id=tool_id, arguments=arguments
-        )
+def test_only_the_excluded_window_is_blacked_out(driver: IsolatedHostDriver) -> None:
+    def hide(window: Any) -> bool:
+        return bool(window.app == "Vault")
 
+    # Put the form partly over the vault, so the edge of the mask matters too.
+    form = driver.active_window().window_id
+    spot = [str(round(part * driver.scale)) for part in (400, 60)]
+    driver._exec("xdotool", "windowmove", form, *spot)
+    time.sleep(0.3)
+    plain = Image.open(io.BytesIO(driver.capture_frame(lambda _: False).image)).convert("RGB")
+    frame = driver.capture_frame(hide)
+    masked = Image.open(io.BytesIO(frame.image)).convert("RGB")
+    vault = next(window for window in frame.windows if window.app == "Vault")
+    assert frame.masked_window_ids == {vault.window_id}
+    assert box_of(frame.image, VAULT) is None and box_of(frame.image, MARK) is not None
+    # Everything that differs lies inside the vault, and nothing of the form was touched.
+    width, height = plain.size
+    a, b = plain.load(), masked.load()
+    assert a is not None and b is not None
+    left, top, w, h = (part * driver.scale for part in vault.bounds)
+    shape = next(window for window in frame.windows if window.app == "Form").bounds
+    fx, fy, fw, fh = (part * driver.scale for part in shape)
+    for x in range(0, width, 3):
+        for y in range(0, height, 3):
+            if a[x, y] != b[x, y]:
+                assert left - 2 <= x <= left + w + 2 and top - 2 <= y <= top + h + 2
+                assert not (fx + 2 < x < fx + fw - 2 and fy + 2 < y < fy + fh - 2)
+
+
+def test_an_unmodified_editor_works(editor: IsolatedHostDriver) -> None:
+    def page() -> AccessibilityNode:
+        found = editor.get_accessibility_tree(lambda _: False)
+        return next(node for node in found if node.role == "textbox")
+
+    act(editor, "host_type", node_id=page().node_id, text="Plain text, 100%.")
+    assert page().value == "Plain text, 100%." and page().app == "Mousepad"
+    # An open menu is a window of its own, so a control of the editor below it is covered.
+    windows = len(editor.capture_frame(lambda _: False).windows)
+    act(editor, "host_click", node_id=nodes(editor)["File"].node_id)
+    assert len(editor.capture_frame(lambda _: False).windows) == windows + 1
+
+
+def test_a_control_without_a_sound_position_cannot_be_used(small: IsolatedHostDriver) -> None:
+    """A toolkit whose window size does not match the X server gives no clickable control."""
+
+    source = small._exec("cat", "/tmp/host_screen.py").replace(
+        b"def place(frame, window):\n", b"def place(frame, window):\n    frame.width += 40\n"
+    )
+    small._exec("sh", "-c", "cat > /tmp/host_screen.py", stdin=source)
+    assert small._reader is not None
+    small._reader.kill()
+    small._reader.wait()
+    found = nodes(small)
+    assert found and not any(node.interactive for node in found.values())
+    with pytest.raises(ToolError, match="not interactive"):
+        act(small, "host_click", node_id=found["Save"].node_id)
+    assert small.journal()["events"] == [] and not small.receipts
+
+
+def completion(tool_id: str, **arguments: Any) -> ModelCompletion:
+    return ModelCompletion(
+        kind="tool", provider="s", model_id="s", tool_id=tool_id, arguments=arguments
+    )
+
+
+def test_a_scripted_session_is_verified_independently(small: IsolatedHostDriver, tmp_path) -> None:
+    found = nodes(small)
     script = [
-        step("host_type", node_id="name", text="Ada"),
-        step("host_click", node_id="save"),
+        completion("host_type", node_id=found["Name"].node_id, text="Ada"),
+        completion("host_click", node_id=found["Save"].node_id),
         ModelCompletion(
             kind="finish", provider="s", model_id="s", answer="", disposition="answer_produced"
         ),
@@ -113,10 +220,7 @@ def test_a_scripted_session_is_verified_independently(small: IsolatedHostDriver,
     with engine.create_live_session(
         autonomy_mode="drive",
         host_driver=small,
-        expect_screen=[
-            ScreenCheck(label="Name", value="Ada"),
-            ScreenCheck(label="Status", value="save pressed"),
-        ],
+        expect_screen=[ScreenCheck(label="Name", value="Ada")],
     ) as session:
         session.start("Set Name to Ada and save.")
         for event in session.events():
@@ -130,10 +234,11 @@ def test_a_scripted_session_is_verified_independently(small: IsolatedHostDriver,
 
 def test_emergency_stop_interrupts_typing_and_is_final(small: IsolatedHostDriver) -> None:
     failed: list[ToolError] = []
+    name = nodes(small)["Name"].node_id
 
     def type_long() -> None:
         try:
-            act(small, "host_type", node_id="name", text="x" * 480)
+            act(small, "host_type", node_id=name, text="x" * 480)
         except ToolError as exc:
             failed.append(exc)
 
@@ -151,28 +256,23 @@ def test_emergency_stop_interrupts_typing_and_is_final(small: IsolatedHostDriver
     time.sleep(0.5)
     assert 0 < len(typed) < 480 and small.journal()["values"]["name"] == typed
     assert small.receipts[-1].outcome == "stopped"
-    before = small.journal()
     with pytest.raises(ToolError):
-        act(small, "host_click", node_id="save")
-    assert small.journal()["status"] == before["status"]
+        act(small, "host_click", node_id=nodes(small)["Save"].node_id)
+    assert small.journal()["events"] == []
 
 
-def test_windows_takeover_and_isolation(small: IsolatedHostDriver) -> None:
-    frame = small.capture_frame(lambda window: window.app == "Vault")
-    assert frame.image == b"" and frame.masked_window_ids == {"vault"}
-    assert small.active_window().app == "Form"
-
+def test_takeover_exclusion_and_isolation(small: IsolatedHostDriver) -> None:
     act(small, "host_focus_app", app="Vault")
     assert small.active_window().app == "Vault"
     with pytest.raises(AuthorizationError):
         HostActuator(small, policy("Vault")).capture()
     act(small, "host_focus_app", app="Form")
 
+    # The driver's own input is not the operator's; a key or a pointer move by others is.
     assert not small.detect_user_takeover()
-    subprocess.run(
-        ["docker", "exec", small.container, "xdotool", "mousemove", "5", "5"], check=True
-    )
-    assert small.detect_user_takeover() and not small.detect_user_takeover()
+    for command in (["mousemove", "5", "5"], ["key", "a"]):
+        subprocess.run(["docker", "exec", small.container, "xdotool", *command], check=True)
+        assert small.detect_user_takeover() and not small.detect_user_takeover()
 
     inspect = "{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{len .Mounts}}"
     seen = subprocess.run(
