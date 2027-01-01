@@ -58,7 +58,7 @@ Each GPU run tests one of these.
 ## GPU and HALO
 
 - Order: about 40 single requests, then one development run, then `v3`, then the three final runs, `v4` twice, and the notes comparison. About 45 minutes in total.
-- Every block is agreed with the HALO session. IRIS, Open VS Code, and FX-02 go first.
+- Every block is agreed with the HALO maintainers. Other work on this machine goes first.
 - Diagnostics may use direct Ollama and say so. Results that count for Gate E go through HALO. Nothing falls back from one to the other.
 - No model is downloaded. Cascade-3 is installed but disabled in HALO, needs 42 GiB of graphics memory, and cannot be loaded beside the 35B.
 
