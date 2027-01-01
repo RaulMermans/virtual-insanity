@@ -92,6 +92,10 @@ NO_EFFECT = (
     "your last action changed nothing on screen, so it does not show success; check the current "
     "page, then act or finish with a disposition that matches it"
 )
+NO_ACTION = (
+    "you took no action. objective_completed is right only if the page already shows the requested "
+    "state. If the control the objective names is not on the page, it is capability_unavailable"
+)
 SUCCESS_LABELS = frozenset(
     {FinishDisposition.OBJECTIVE_COMPLETED.value, FinishDisposition.ANSWER_PRODUCED.value}
 )
@@ -310,6 +314,7 @@ class LiveSession:
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
         self._asking: int | None = None  # The thread that waits for the model, if any.
+        self._acted = False  # Any action that was carried out, looking excluded.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -990,18 +995,20 @@ class LiveSession:
             if (
                 completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
                 and not state.get("challenged")
-                and self._no_effect
+                and (self._no_effect or not self._acted)
             ):
                 self._intervene(
                     "completion_challenged",
-                    "the last action changed nothing on screen",
+                    "the last action changed nothing on screen"
+                    if self._acted
+                    else "nothing was done",
                     proposed=completion.disposition,
                 )
                 return {
                     **update,
                     "challenged": True,
                     "error_class": "no_observed_effect",
-                    "error_detail": NO_EFFECT,
+                    "error_detail": NO_EFFECT if self._acted else NO_ACTION,
                     "route": "checkpoint",
                 }
             return self._conclude(state, update, completion)
@@ -1168,6 +1175,7 @@ class LiveSession:
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
         self._note_outcome(ok=True, changed=output.get("changed"))
+        self._acted = self._acted or not tool_id.endswith(("_observe", "_wait"))
         if output.get("performed"):
             # Risky actions are left out: a challenge could make the model send something twice.
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
