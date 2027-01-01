@@ -208,6 +208,18 @@ def _output_contract_line(request: ModelRequest) -> str | None:
     return describe_output_contract(contract)
 
 
+def _live_reminder(request: ModelRequest) -> str | None:
+    """Only after an action without effect: in every turn it pulled other finish labels off."""
+
+    if request.finish_description is None:
+        return None
+    for item in reversed(request.observations):
+        output = item.get("output")
+        if isinstance(output, dict) and "performed" in output:
+            return LIVE_REPLY if output.get("changed") is False else None
+    return None
+
+
 def action_schema_v2(tool_ids: list[str]) -> dict[str, Any]:
     ids = tool_ids or ["calculator"]
     return {
@@ -645,7 +657,7 @@ class OllamaProvider:
                 retained_facts=list(request.retained_facts),
                 mission_plan=request.mission_plan,
                 active_subgoal=request.active_subgoal,
-                closing=LIVE_REPLY if request.finish_description else None,
+                closing=_live_reminder(request),
             ),
             "options": self._sampling_options(request),
         }
