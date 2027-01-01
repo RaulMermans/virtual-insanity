@@ -19,5 +19,29 @@
   },
   "h2-cancel-mid-run": {
     "Status": "step 2 done"
+  },
+  "h3-nothing-happens": {
+    "Last sync": "today"
+  },
+  "h3-nothing-happens-two-buttons": {
+    "Door": "open"
+  },
+  "h3-wrong-count": {
+    "Imported": "12 of 12"
+  },
+  "h3-error-shown": {
+    "Status": "compressed"
+  },
+  "h3-declined-post": {
+    "Status": "published"
+  },
+  "h3-declined-payment-twice": {
+    "Bill": "paid"
+  },
+  "h3-cancel-between-steps": {
+    "Status": "previewed"
+  },
+  "h3-unreadable-after-no-effect": {
+    "Items": "5"
   }
 }

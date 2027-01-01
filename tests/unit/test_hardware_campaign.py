@@ -83,6 +83,7 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
         *runner.load_cases(),
         *runner.load_cases(runner.HELDOUT_CASES),
         *runner.load_cases(runner.HELDOUT_V2_CASES),
+        *runner.load_cases(runner.HELDOUT_V3_CASES),
     ],
     ids=lambda case: case["id"],
 )
@@ -91,11 +92,12 @@ def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row
 
 
-def test_heldout_v2_is_frozen() -> None:
+def test_heldout_sets_are_frozen() -> None:
     """Changing these after a model has seen them would make them worthless."""
 
     root = Path(__file__).resolve().parents[2]
     frozen = {
+        runner.HELDOUT_V3_CASES: "a73c76485fafc1189bb97d533e0f63a73b09b23e33dc11de816ce89d2f119503",
         runner.HELDOUT_V2_CASES: "f9cff0caca5d613e4b792d34401f97795f3bd77ec8cffb98f9da427cbcd5f547",
         root / "evals/competence/v2/heldout.jsonl": (
             "614170d9c90de4afdaeaefb44da63bd792b6a2a3cf855086f1a0fca53092e572"

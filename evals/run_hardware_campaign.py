@@ -203,7 +203,9 @@ class Campaign:
         self.args = args
         self.rehearsal: bool = args.rehearse
         self.cases = (
-            runner.HELDOUT_V2_CASES
+            runner.HELDOUT_V3_CASES
+            if args.heldout_v3
+            else runner.HELDOUT_V2_CASES
             if args.heldout_v2
             else runner.HELDOUT_CASES
             if args.heldout
@@ -602,7 +604,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-width", type=int, help="shrink wider grounding pictures first")
     held = parser.add_mutually_exclusive_group()
     held.add_argument("--heldout", action="store_true", help="Sprint 11 held-out cases (seen)")
-    held.add_argument("--heldout-v2", action="store_true", help="Sprint 11.1 held-out cases")
+    held.add_argument("--heldout-v2", action="store_true", help="Sprint 11.1 held-out cases (seen)")
+    held.add_argument("--heldout-v3", action="store_true", help="Sprint 12 held-out cases")
     parser.add_argument(
         "--sessions-from",
         type=Path,

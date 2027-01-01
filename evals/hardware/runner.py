@@ -42,6 +42,7 @@ CASES = Path(__file__).resolve().parents[1] / "cases/hardware-live.jsonl"
 HELDOUT_CASES = CASES.with_name("hardware-live-heldout.jsonl")
 # Sprint 11.1: frozen before any tuning. The set above has been read and is a regression set now.
 HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
+HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
