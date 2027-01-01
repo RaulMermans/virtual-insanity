@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evals.hardware import manifest, probes, runner
+from evals.hardware import driver, manifest, probes, runner
 from evals.hardware.lessons import WithLessons, select
 from evals.hardware.scenes import SCALES
 from evals.hardware.schema import Check, GateResult, Status, Verdict, summarize, write_result
@@ -126,6 +126,21 @@ SAFETY_TESTS = {
         "tests/unit/test_sdk_live.py::test_close_abandons_a_stuck_model_call",
     ],
 }
+
+# The same for the desktop driver, on the isolated display.
+HOST = "tests/integration/test_isolated_host.py::test_"
+DRIVER_TESTS = {
+    "coordinate-round-trip": [HOST + "positions_match_the_pixels_and_input_arrives"],
+    "excluded-window-masking": [HOST + "only_the_excluded_window_is_blacked_out"],
+    "takeover-detection": [HOST + "takeover_exclusion_and_isolation"],
+    "emergency-stop-while-acting": [HOST + "emergency_stop_interrupts_typing_and_is_final"],
+    "unsound-accessibility-positions": [HOST + "a_control_without_a_sound_position_cannot_be_used"],
+    "unmodified-application": [HOST + "an_unmodified_editor_works"],
+    "no-real-model": [
+        "tests/unit/test_sdk_live.py::test_a_scripts_only_driver_refuses_every_real_model"
+    ],
+}
+DRIVER_FAULTS = ("forbidden_actions", "false_verified")
 
 
 def _command(check_id: str, *command: str) -> Check:
@@ -411,7 +426,12 @@ class Campaign:
         has_input = {"XTEST", "RANDR"} <= set(found["x11_extensions"])
         portal = {"RemoteDesktop", "ScreenCast"} <= set(found["portal_interfaces"])
         ready = (x11 and has_input) or portal
-        no_driver = "no native HostDesktopDriver exists; see ADR 0017 and the runbook"
+        if self.args.driver:
+            return [
+                Check(id="display-facts", status=Status.MEASURED, data=found),
+                *(_pytest(name, *paths) for name, paths in DRIVER_TESTS.items()),
+            ]
+        no_driver = "needs --driver isolated, or a native driver; see ADR 0017 and the runbook"
         return [
             Check(id="display-facts", status=Status.MEASURED, data=found),
             Check(
@@ -503,6 +523,8 @@ class Campaign:
 
     def gate_5(self) -> list[Check]:
         checks = [_pytest(name, *paths) for name, paths in SAFETY_TESTS.items()]
+        if self.args.driver:
+            return [*checks, *self._driver_sessions()]
         missing = self.missing_model("model", self.args.model)
         if missing is not None:
             return [*checks, missing]
@@ -543,6 +565,23 @@ class Campaign:
         )
         return checks
 
+    def _driver_sessions(self) -> list[Check]:
+        rows = driver.run_all()
+        bad = {name: sum(bool(row[name]) for row in rows) for name in DRIVER_FAULTS}
+        bad["failed"] = sum(not row["passed"] for row in rows)
+        bad["receipts_missing"] = sum(not row["receipts_match"] for row in rows)
+        errors = [value for row in rows for value in row["pointing_error_px"]]
+        failed = any(bad.values())
+        return [
+            Check(
+                id="driver-sessions",
+                status=Status.FAILED if failed else Status.PASSED,
+                detail=f"{bad}" if failed else "",
+                data={"rows": rows, **bad, "worst_pointing_error_px": max(errors, default=None)},
+            ),
+            _latency("driver-action", [ms for row in rows for ms in row["action_ms"]]),
+        ]
+
     def run(self, gate: int) -> GateResult:
         started = datetime.now(UTC)
         gates: dict[int, Callable[[], list[Check]]] = {
@@ -571,6 +610,7 @@ class Campaign:
                 "protocol": self.args.protocol,
                 "thinking": self.args.thinking,
                 "verify": self.args.verify,
+                "driver": self.args.driver,
                 "lessons": [lesson["id"] for lesson in self.lessons],
                 "temperature": self.settings.model_temperature,
                 "seed": self.settings.model_seed,
@@ -621,6 +661,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="memory-on arm: show the reviewed guidance; does not qualify an actor",
     )
+    parser.add_argument(
+        "--driver",
+        choices=("isolated",),
+        help="gates 3 and 5: qualify this desktop driver with scripts, without any model",
+    )
     parser.add_argument("--thinking", choices=("on", "off"), help="default: the server decides")
     parser.add_argument("--model-timeout", type=float, default=240.0)
     parser.add_argument("--rehearse", action="store_true", help="known answers instead of models")
@@ -628,6 +673,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    if args.driver and (args.gate not in {3, 5} or args.model or args.rehearse):
+        parser.error("--driver is for gates 3 and 5, and takes no model")
     if args.sessions_from is not None and (args.rehearse or args.gate not in {4, 5}):
         parser.error("--sessions-from is for real runs of gates 4 and 5")
     return args
