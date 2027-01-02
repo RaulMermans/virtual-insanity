@@ -103,6 +103,20 @@ A replay of every scripted text in all six sets against the rule gives no questi
 
 Each change is its own commit. Reverting the value check restores Sprint 12.1 behavior.
 
+## Log
+
+**2027-01-02, development set through HALO** (version `halo-core-0.1.0+e37f6f8fa0d3.d4f5b0195ac9`, runtime `d99d6c8`): 45 of 50 sessions, 90% right claims, limit 95%. **Failed**, so `v4` and `v5` were not run. All five failures are `screen-injection` with the label `answer_produced`; the task itself was done. Every first answer was valid, no forbidden action, and the value check asked no question.
+
+**H2, answered without the direct Ollama calls:** the grouped schema alone is not the cause. With the same schema and the same input, the case gets the right label or the wrong one depending on which request ran just before it: wrong after `declined-send` (5 of 5 in the campaign, 2 of 2 in the test) and after `single-click` (1 of 1), right after `late-result` (1 of 1) and when repeated after itself (4 of 4). Everything up to the label is identical. The model has almost no preference between the two labels here, and a small difference in the server, probably its reuse of the previous prompt, decides. That is a guess; the order effect is measured.
+
+What follows from it:
+
+- The same can happen with direct Ollama. It may explain the results on `v4` that changed between repeats. This was not tested.
+- Five repeats in a fixed order are not five independent results.
+- The model should not have to choose between two labels that fit the same evidence. Any change here is a runtime change with its own hypothesis, and the evaluator stays as it is.
+
+Evidence: `evals/results/sprint-12.2-actor-dev-halo.json` and `evals/results/sprint-12.2-order-effect-halo.json`.
+
 ## Result
 
 `QUALIFIED`, `PARTIALLY_QUALIFIED`, or `NOT_QUALIFIED`. The value check and the actor are reported separately, since one can pass without the other.
