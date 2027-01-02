@@ -57,6 +57,8 @@ What it does not do:
 - It does not make screen text trusted. A value from an injected instruction has a source too. Policy, approval, and target checks stay as they are.
 - Short values such as "7" can match by chance.
 
+**The final answer** (added 2027-01-02 at the owner's request). The same rule names every number in the final answer, and a short answer as a whole, that is neither in the objective nor in anything the session read. The result lists them in `unsourced`, and the final event and the terminal show them. It marks and does not refuse, because a sum is a right answer without a literal source. The model is not told, so the runs stay comparable. A made-up word inside a longer sentence is not found.
+
 ## The success label
 
 - If the model says the requested result is **missing**, it can no longer choose `answer_produced`. Only the three labels for "not done" are left.

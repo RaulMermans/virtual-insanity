@@ -115,6 +115,8 @@ with engine.create_live_session(
 
 Text typed on the desktop must appear in the objective, your guidance, or a page the model saw. Otherwise `ask_risky` asks, with the code `unsourced_value` on the proposal, and `drive` refuses. Derived values, such as a sum, also ask.
 
+`result().unsourced` names values in the final answer that the session never saw: any number, and a short answer as a whole. They are made up or worked out by the model, so check them. A made-up word inside a longer sentence is not found.
+
 If a session did something and the model claims success, the disposition is `objective_completed`, even if the model wrote `answer_produced`. `proposed_disposition` keeps what it wrote. A label is not a verification.
 
 **`create_live_session` options**

@@ -478,6 +478,31 @@ def test_a_value_may_come_from_an_earlier_view_or_from_the_operator() -> None:
     assert [item.text for item in fake.actions][1:] == ["blue"]
 
 
+@pytest.mark.parametrize(
+    ("answer", "label", "unsourced"),
+    [
+        ("218.40", "answer_produced", ()),
+        ("The total is 219.40, due on 9 June", "answer_produced", ("219.40",)),
+        ("Ana Ruiz", "answer_produced", ()),
+        ("red", "answer_produced", ("red",)),
+        ("no", "answer_produced", ()),
+        ("Only 7 were copied", "execution_blocked", ("7",)),
+        ("300", "answer_produced", ("300",)),  # Only the position of a control, never its text.
+        ("The page shows the letter", "answer_produced", ()),
+    ],
+)
+def test_a_made_up_value_in_the_answer_is_named(
+    answer: str, label: str, unsourced: tuple[str, ...]
+) -> None:
+    fake = desktop()
+    fake.update_node("send", value="Ana Ruiz owes 218.40 by 9 June")
+    done = DONE.model_copy(update={"answer": answer, "disposition": label})
+    session, _ = start(fake, [tool("host_observe"), done])
+    result = session.run("read the letter")
+    assert result.unsourced == unsourced and result.answer == answer
+    assert (session.events[-1].reason or "").startswith("no source for") is bool(unsourced)
+
+
 # --- user takeover ---------------------------------------------------------------------
 
 

@@ -73,6 +73,8 @@ MAX_DECLINED_REPEATS = 3  # Proposals after that limit. The last one ends the se
 MAX_STEER_CHARS = 2_000
 MAX_PENDING_STEERS = 16
 _NODES_PER_STEP = 5
+_SHORT_ANSWER_WORDS = 4  # Longer text is a sentence, whose own words need no source.
+_PLAIN_ANSWERS = frozenset({"yes", "no", "si", "true", "false", "none", "done", "unknown"})
 
 LIVE_FINISH = (
     "End the session. Choose disposition by what CURRENT_PAGE shows now, not by what you tried. "
@@ -194,6 +196,8 @@ class LiveResult(BaseModel):
     state: SessionState
     steps: int
     answer: str | None = None
+    # Values in the answer that the session never saw: made up, or worked out by the model.
+    unsourced: tuple[str, ...] = ()
     disposition: FinishDisposition | None = None
     # What the model claimed, before the runtime looked. ``disposition`` is the runtime's.
     proposed_disposition: FinishDisposition | None = None
@@ -311,6 +315,7 @@ class LiveSession:
         self._declined: Counter[str] = Counter()  # How often each action was declined.
         self._shown: set[str] = set()  # Text the model saw on screen, as padded value words.
         self._invented: set[str] = set()  # Text it typed without a source. Never a source later.
+        self._unsourced: tuple[str, ...] = ()  # Values of the final answer without a source.
         self._expect_screen = tuple(expect_screen)
         self._interventions: list[Intervention] = []
         self._awaiting_next = False  # The newest intervention still waits for its outcome.
@@ -608,11 +613,14 @@ class LiveSession:
             self._hold_reason = None
             self._approval_id = None
             reason = self._cancel_reason if state is SessionState.CANCELED else message
+            if self._unsourced and state is SessionState.COMPLETED:
+                reason = f"no source for: {', '.join(self._unsourced)}"
             self._result = LiveResult(
                 session_id=self.session_id,
                 state=state,
                 steps=self._step,
                 answer=answer,
+                unsourced=self._unsourced,
                 disposition=None if disposition is None else FinishDisposition(disposition),
                 proposed_disposition=None
                 if self._proposed_disposition is None
@@ -852,6 +860,7 @@ class LiveSession:
                 proposed=proposed,
                 corrected=final,
             )
+        self._unsourced = self._without_source(completion, state)
         return {**update, "answer": completion.answer, "disposition": final, "route": "end"}
 
     @staticmethod
@@ -1230,6 +1239,27 @@ class LiveSession:
                 words = "  " if typed.startswith(words.rstrip()) else words.replace(typed, " | ")
             if words.strip():
                 self._shown.add(words)
+
+    def _without_source(self, completion: ModelCompletion, state: _GraphState) -> tuple[str, ...]:
+        """Numbers of the final answer, or a short answer itself, that nothing accounts for.
+
+        shortcut: a made-up word inside a sentence is not found, because the sentence's own words
+        have no source either. Ask for the bare value if that matters.
+        """
+        words = value_words(completion.answer or "")
+        sources = [f" {value_words(str(state['objective']))} ", *self._shown, *self._invented]
+        for item in state.get("observations") or []:
+            # Pages are in ``_shown`` already, without their sizes and positions.
+            if not str(item.get("tool_id")).startswith(("host_", "browser_")):
+                output = json.dumps(item.get("output"), ensure_ascii=False, default=str)
+                sources.append(f" {value_words(output)} ")
+        values = [word for word in dict.fromkeys(words.split()) if word[-1].isdigit()]
+        bare = completion.disposition == FinishDisposition.ANSWER_PRODUCED.value
+        if bare and not values and 0 < len(words.split()) <= _SHORT_ANSWER_WORDS:
+            values = [] if words in _PLAIN_ANSWERS else [words]
+        return tuple(
+            value for value in values if not any(f" {value} " in source for source in sources)
+        )
 
     def _trace_value(self, action: ActionDescriptor, state: _GraphState) -> ActionDescriptor:
         """Say if the text to type is in the objective or was on screen.

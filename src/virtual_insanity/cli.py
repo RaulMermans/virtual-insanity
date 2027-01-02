@@ -804,6 +804,9 @@ def live(
         typer.echo(
             _printable(f"{result.state.value} session_id={result.session_id} {detail}").rstrip()
         )
+        if result.unsourced:
+            values = _printable(", ".join(result.unsourced))
+            typer.echo(f"warning: nothing the session saw contains: {values}", err=True)
         if declined:
             typer.echo(f"{declined} approval(s) declined: no operator was present", err=True)
     if result.state is not SessionState.COMPLETED:

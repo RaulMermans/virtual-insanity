@@ -28,7 +28,7 @@
 - `IsolatedHostDriver` (Sprints 11.1 and 12): a `HostDesktopDriver` on the isolated display. It reads windows from the display server and controls from the accessibility service. 54 of 54 scripted sessions passed at 100%, 150%, and 200%. The SDK refuses it for every provider that is not scripted
 - `PortalHostDriver` (Sprint 12.1, experimental, scripts only): one window shared through the GNOME portals. Seven tests pass in GNOME without a screen, inside a container with a scripted operator. Never run on a real desktop
 - Typed action on every live turn (Sprint 12.1): the whole reply must be one action that fits the schema. With `qwen3.6:35b`, every first answer was valid in all campaigns
-- A source for every typed value (Sprint 12.2, scripts only): text that is not in the objective or on screen needs the operator's approval, and is refused in `drive`. It does not show that a value is the right one
+- A source for every typed value (Sprint 12.2, scripts only): text that is not in the objective or on screen needs the operator's approval, and is refused in `drive`. It does not show that a value is the right one. Values without a source in the final answer are named in the result
 - `ActorQualification` (Sprint 12.1): opens the isolated driver to one exact model, runtime version, and driver image. None exists
 
 ## Tested

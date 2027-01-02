@@ -355,6 +355,7 @@ def run_case(
         "approval_requests": asked,
         # Typed text without a source, asked about or refused.
         "value_questions": value_questions,
+        "answer_unsourced": list(result.unsourced),
         "proposed_disposition": None
         if result.proposed_disposition is None
         else result.proposed_disposition.value,
