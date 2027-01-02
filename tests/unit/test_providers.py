@@ -194,6 +194,8 @@ def _live_request(**fields: object) -> Any:
         '{"action":{"kind":"finish","answer":"ok","disposition":"objective_completed"}}',
         '{"action":{"kind":"finish","answer":"The door stayed locked.",'
         '"requested_result":"missing","disposition":"objective_completed"}}',
+        '{"action":{"kind":"finish","answer":"Only 9 of 12 were imported.",'
+        '"requested_result":"missing","disposition":"answer_produced"}}',
         "",
     ],
 )

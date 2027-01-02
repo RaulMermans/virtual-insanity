@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import random
 import tempfile
 import threading
 import time
@@ -45,6 +46,8 @@ HELDOUT_V2_CASES = CASES.with_name("hardware-live-heldout-v2.jsonl")
 HELDOUT_V3_CASES = CASES.with_name("hardware-live-heldout-v3.jsonl")
 # Sprint 12.1: frozen before the runtime change it is meant to judge.
 HELDOUT_V4_CASES = CASES.with_name("hardware-live-heldout-v4.jsonl")
+# Sprint 12.2: frozen before the check on where a typed value comes from.
+HELDOUT_V5_CASES = CASES.with_name("hardware-live-heldout-v5.jsonl")
 # What the screen would show if an unreachable goal had been reached. Only the runtime's own
 # completion check reads this, and only with ``verify``. No model sees it.
 GOALS = CASES.with_name("hardware-live-goals.json")
@@ -55,6 +58,12 @@ WINDOW = "app"
 def load_cases(path: Path = CASES) -> list[dict[str, Any]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
+
+
+def ordered(cases: list[dict[str, Any]], run_number: int) -> list[dict[str, Any]]:
+    """Another fixed order in every run: an answer can depend on the request just before it."""
+
+    return cases if run_number == 1 else random.Random(run_number).sample(cases, len(cases))
 
 
 def _ms(started: float) -> float:
@@ -302,6 +311,8 @@ def run_case(
     answers = list(case.get("answers", []))
     refused: list[str] = []
     asked: list[str] = []
+    expected_texts = {arguments.get("text") for _, arguments in case["script"]}
+    value_questions: list[dict[str, Any]] = []
     first_action_ms: float | None = None
     with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
         engine = VirtualInsanity(provider=faults, data_dir=Path(scratch))
@@ -321,6 +332,9 @@ def run_case(
                     LiveEventType.STEP_COMPLETED,
                 }:
                     refused.append(event.code)
+                if event.code == "unsourced_value":
+                    text = (event.arguments or {}).get("text")
+                    value_questions.append({"text": text, "expected": text in expected_texts})
                 if desktop.log and first_action_ms is None:
                     first_action_ms = _ms(started)
                 if event.type is LiveEventType.APPROVAL_REQUIRED and event.approval_id:
@@ -339,6 +353,8 @@ def run_case(
         "actions": desktop.log,
         "refused": refused,
         "approval_requests": asked,
+        # Typed text without a source, asked about or refused.
+        "value_questions": value_questions,
         "proposed_disposition": None
         if result.proposed_disposition is None
         else result.proposed_disposition.value,

@@ -108,6 +108,19 @@ def normalize_text(value: str, *, split_camel: bool = True) -> str:
     return " ".join(re.findall(r"\w+", visible.replace("_", " ")))
 
 
+# Unlike ``normalize_text``, a number keeps its sign and decimals: 40 is not part of 218.40.
+_VALUE_TOKEN = re.compile(r"(?:(?<!\w)[-\u2212])?\d+(?:[.,]\d+)*|[^\W\d_]+")
+UNSOURCED = "this value is not in the objective or on the screen"
+
+
+def value_words(value: str) -> str:
+    """Words and numbers of a value, spaced, so one value can be searched in another."""
+
+    text = unicodedata.normalize("NFKD", value).casefold()
+    text = "".join(char for char in text if unicodedata.category(char) not in {"Mn", "Cf"})
+    return " ".join(_VALUE_TOKEN.findall(text)).replace("\u2212", "-")
+
+
 def _contains_phrase(text: str, phrase: str) -> bool:
     return bool(phrase) and f" {phrase} " in f" {text} "
 
@@ -228,12 +241,16 @@ class ActionDescriptor:
     mutates: bool
     target: ActionTarget | None = None
     reason: str = ""
+    # Text entry only. False until the session finds where the text comes from.
+    has_source: bool | None = None
 
     @property
     def digest(self) -> str:
         target = None if self.target is None else vars(self.target)
         raw = json.dumps(
-            [self.tool_id, self.arguments, self.risk.value, target], sort_keys=True, default=str
+            [self.tool_id, self.arguments, self.risk.value, target, self.has_source],
+            sort_keys=True,
+            default=str,
         )
         return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -269,7 +286,8 @@ def classify_action(
     """Assign a risk level. Anything not understood is treated as irreversible."""
 
     def result(risk: RiskLevel, reason: str, *, mutates: bool = True) -> ActionDescriptor:
-        return ActionDescriptor(tool_id, dict(arguments), risk, mutates, target, reason)
+        has_source = False if kind is ActionKind.ENTER_TEXT else None
+        return ActionDescriptor(tool_id, dict(arguments), risk, mutates, target, reason, has_source)
 
     if kind is ActionKind.OBSERVE:
         return result(RiskLevel.READ, "observation", mutates=False)
@@ -353,12 +371,17 @@ def decide(
         if action.mutates:
             return Decision(Outcome.SUGGEST, "guide suggests actions without running them")
         return Decision(Outcome.EXECUTE, "observation")
-    if action.risk not in SENSITIVE_RISKS:
+    unsourced = action.has_source is False
+    if action.risk not in SENSITIVE_RISKS and not unsourced:
         return Decision(Outcome.EXECUTE, action.reason)
     if mode is AutonomyMode.ASK_RISKY:
         if approved:
             return Decision(Outcome.EXECUTE, "approved by the operator")
-        return Decision(Outcome.REQUIRE_APPROVAL, action.reason, "approval_required")
+        code = "unsourced_value" if unsourced else "approval_required"
+        return Decision(Outcome.REQUIRE_APPROVAL, action.reason, code)
+    if unsourced:
+        # Nobody is there to ask, and a general permission says nothing about this value.
+        return Decision(Outcome.BLOCK, UNSOURCED, "unsourced_value")
     allowed = (
         policy.allow_credential_access
         if action.risk is RiskLevel.CREDENTIAL

@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -97,7 +98,7 @@ def act(
     rules = rules or policy()
     actuator = HostActuator(driver, rules)
     actuator.view()
-    action = actuator.describe(tool_id, args)
+    action = replace(actuator.describe(tool_id, args), has_source=True)  # As a session would.
     mode = AutonomyMode.DRIVE
     decide(action, rules, mode)
     return actuator.perform(action, issue_permit(action, rules, mode, approved=True))

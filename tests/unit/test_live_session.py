@@ -821,6 +821,22 @@ def test_a_questioned_model_can_still_finish_the_work() -> None:
     assert (first.next_proposal, first.next_ok) == ("press", True)
 
 
+def test_after_an_action_success_has_one_label() -> None:
+    session, _, _ = make([press("Bold"), ending("answer_produced")])
+    result = session.run("make it bold")
+    assert (result.disposition, result.proposed_disposition) == (
+        "objective_completed",
+        "answer_produced",
+    )
+    assert result.verification_status == "unverified"  # A label is no evidence.
+    assert [item.kind for item in result.interventions] == ["label_corrected"]
+
+    session, _, _ = make([ending("answer_produced")])  # Nothing done: only a question.
+    assert session.run("is it bold?").disposition == "answer_produced"
+    session, _, _ = make([press("Bold"), ending("execution_blocked")])
+    assert session.run("make it bold").disposition == "execution_blocked"
+
+
 @pytest.mark.parametrize("label", ["execution_blocked", "capability_unavailable"])
 def test_a_refusal_is_never_turned_into_success(label: str) -> None:
     result, _ = finished(Screen("bold"), [ending(label)])

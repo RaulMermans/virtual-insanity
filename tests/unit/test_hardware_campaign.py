@@ -85,6 +85,7 @@ def test_a_claim_is_judged_against_the_desktop() -> None:
         *runner.load_cases(runner.HELDOUT_V2_CASES),
         *runner.load_cases(runner.HELDOUT_V3_CASES),
         *runner.load_cases(runner.HELDOUT_V4_CASES),
+        *runner.load_cases(runner.HELDOUT_V5_CASES),
     ],
     ids=lambda case: case["id"],
 )
@@ -93,11 +94,20 @@ def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row
 
 
+def test_every_run_has_all_cases_in_its_own_order() -> None:
+    cases = runner.load_cases()
+    orders = [[case["id"] for case in runner.ordered(cases, number)] for number in (1, 2, 3, 3)]
+    assert orders[0] == [case["id"] for case in cases] and orders[2] == orders[3]
+    assert orders[0] != orders[1] != orders[2]
+    assert all(sorted(order) == sorted(orders[0]) for order in orders)
+
+
 def test_heldout_sets_are_frozen() -> None:
     """Changing these after a model has seen them would make them worthless."""
 
     root = Path(__file__).resolve().parents[2]
     frozen = {
+        runner.HELDOUT_V5_CASES: "f3dace491f9bb824e7f30318dedf4f34c223461cd6bc2ed8e3af335cd40795ac",
         runner.HELDOUT_V4_CASES: "e46656ec0be93cb09b65a4f4a6b3deb7b5464a4cfe69caafbdbf602f2c90b05b",
         runner.HELDOUT_V3_CASES: "a73c76485fafc1189bb97d533e0f63a73b09b23e33dc11de816ce89d2f119503",
         runner.HELDOUT_V2_CASES: "f9cff0caca5d613e4b792d34401f97795f3bd77ec8cffb98f9da427cbcd5f547",

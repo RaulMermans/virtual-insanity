@@ -16,7 +16,7 @@ import time
 import uuid
 from collections import Counter, deque
 from collections.abc import Callable, Iterable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
@@ -45,6 +45,7 @@ from virtual_insanity.core.errors import (
 from virtual_insanity.core.fast_path import FastCommand, FastCommandName, parse_fast_command
 from virtual_insanity.execution.autonomy import (
     REDACTED,
+    UNSOURCED,
     ActionDescriptor,
     ApprovalDecision,
     ApprovalGate,
@@ -57,6 +58,7 @@ from virtual_insanity.execution.autonomy import (
     redact_text,
     redact_value,
     stricter_mode,
+    value_words,
 )
 from virtual_insanity.execution.base import LiveActuator
 from virtual_insanity.execution.policy import ExecutionPolicy
@@ -307,6 +309,8 @@ class LiveSession:
         self._approval_id: str | None = None
         self._approval_state: ApprovalState | None = None
         self._declined: Counter[str] = Counter()  # How often each action was declined.
+        self._shown: set[str] = set()  # Text the model saw on screen, as padded value words.
+        self._invented: set[str] = set()  # Text it typed without a source. Never a source later.
         self._expect_screen = tuple(expect_screen)
         self._interventions: list[Intervention] = []
         self._awaiting_next = False  # The newest intervention still waits for its outcome.
@@ -314,6 +318,7 @@ class LiveSession:
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
         self._asking: int | None = None  # The thread that waits for the model, if any.
+        self._acted = False  # Something more than looking or navigating was done.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -814,16 +819,21 @@ class LiveSession:
             return {**update, "route": "end"}
         final = proposed
         # A refusal stays a refusal, whatever the screen shows.
-        if proposed in SUCCESS_LABELS and self._objective_state == "satisfied":
+        met = self._objective_state == "satisfied"
+        unmet = self._objective_state == "not_satisfied"
+        if proposed in SUCCESS_LABELS and (met or (self._acted and not unmet)):
+            # Both success labels often fit, and then chance decides which one a model writes.
             final = FinishDisposition.OBJECTIVE_COMPLETED.value
             if final != proposed:
                 self._intervene(
                     "label_corrected",
-                    "every check of the caller holds",
+                    "every check of the caller holds"
+                    if met
+                    else "something was done, so the objective was not only a question",
                     proposed=proposed,
                     corrected=final,
                 )
-        elif proposed in SUCCESS_LABELS and self._objective_state == "not_satisfied":
+        elif proposed in SUCCESS_LABELS and unmet:
             if not state.get("unmet"):
                 self._intervene("objective_not_met", "a check does not hold", proposed=proposed)
                 return {
@@ -851,6 +861,8 @@ class LiveSession:
         if action.target is None or not action.target.label:
             return action.digest
         aim = {"node_id", "x", "y", "ref"}
+        if action.has_source is False:
+            aim.add("text")  # Another made-up value for the same field is the same question.
         rest = {key: value for key, value in action.arguments.items() if key not in aim}
         return json.dumps(
             [action.tool_id, asdict(action.target), rest],
@@ -938,6 +950,8 @@ class LiveSession:
         )
         update: _GraphState = {"steps": steps, "objective": objective, "fast_only": False}
         packed = pack_model_context(list(state.get("observations") or []))
+        page = self._redact(self._actuator.view()) or packed.current_page or {}
+        self._remember_screen(page)
         cards = self._actuator.tools()
         used = int(state.get("tokens") or 0)
         remaining_tokens = max(1, self._max_tokens - used)
@@ -956,7 +970,7 @@ class LiveSession:
             remaining_steps=self._max_steps - steps + 1,
             remaining_tool_calls=self._max_steps - steps + 1,
             capabilities=self._capabilities,
-            current_page=self._redact(self._actuator.view()) or packed.current_page,
+            current_page=page or None,
             retained_facts=packed.facts,
             finish_description=LIVE_FINISH,
             # A repeated question gets the same unreadable reply at temperature 0.
@@ -992,8 +1006,11 @@ class LiveSession:
             if self._steers or self._fast:
                 # Guidance that arrived during this call must not be lost to a finish.
                 return {**update, "route": "checkpoint"}
+            claims = completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value or (
+                self._acted and completion.disposition in SUCCESS_LABELS
+            )
             if (
-                completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
+                claims
                 and not state.get("challenged")
                 and (self._no_effect or self._nothing_attempted(state))
             ):
@@ -1069,7 +1086,9 @@ class LiveSession:
         tool_id = str(proposal.get("tool_id") or "")
         source = proposal.get("source")
         try:
-            action = self._actuator.describe(tool_id, dict(proposal.get("arguments") or {}))
+            action = self._trace_value(
+                self._actuator.describe(tool_id, dict(proposal.get("arguments") or {})), state
+            )
         except (ToolError, AuthorizationError, UnsupportedExecutionError) as exc:
             self._emit(
                 LiveEventType.ACTION_PROPOSED,
@@ -1157,11 +1176,14 @@ class LiveSession:
         tool_id, arguments = reviewed.tool_id, reviewed.public_arguments(self._policy)
         try:
             # Resolve the target again: it may have changed since review or approval.
-            action = self._actuator.describe(tool_id, reviewed.arguments)
+            action = self._trace_value(self._actuator.describe(tool_id, reviewed.arguments), state)
             approved = self._gate.consume(action)
             if action.digest != reviewed.digest:
                 raise ToolError("the target changed before the action ran", code="stale_element")
             permit = issue_permit(action, self._policy, self.mode, approved=approved)
+            if action.has_source is False:
+                # Noted first: a failed attempt may still have typed it.
+                self._invented.add(f" {value_words(str(action.arguments['text']))} ")
             output = self._actuator.perform(action, permit)
         except (ToolError, AuthorizationError, UnsupportedExecutionError) as exc:
             self._emit(
@@ -1175,6 +1197,7 @@ class LiveSession:
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
         self._note_outcome(ok=True, changed=output.get("changed"))
+        self._acted = self._acted or (action.mutates and action.risk is not RiskLevel.READ)
         if output.get("performed"):
             # Risky actions are left out: a challenge could make the model send something twice.
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}
@@ -1190,6 +1213,40 @@ class LiveSession:
             return False
         seen = [str(item.get("tool_id")) for item in state.get("observations") or []]
         return all(tool_id.endswith(("_observe", "_wait")) for tool_id in seen)
+
+    # --- where a typed value comes from ------------------------------------------------
+
+    def _remember_screen(self, page: dict[str, Any]) -> None:
+        # shortcut: results of other tools are not sources, so text read from a file asks the
+        # operator. Count them once a mission needs it, without those that echo their arguments.
+        texts = [page.get(key) for key in ("title", "active_app", "text")]
+        texts += [*(page.get("headings") or []), *(page.get("values") or [])]
+        for node in [*(page.get("nodes") or []), *(page.get("elements") or [])]:
+            texts += [node.get(key) for key in ("label", "name", "value")]
+        for text in texts:
+            words = f" {value_words(text)} " if isinstance(text, str) else "  "
+            for typed in self._invented:
+                # A long value is shown cut off, so its beginning counts as typed too.
+                words = "  " if typed.startswith(words.rstrip()) else words.replace(typed, " | ")
+            if words.strip():
+                self._shown.add(words)
+
+    def _trace_value(self, action: ActionDescriptor, state: _GraphState) -> ActionDescriptor:
+        """Say if the text to type is in the objective or was on screen.
+
+        It does not say that the value is the right one, or that its source is trusted.
+        """
+        if action.has_source is None:
+            return action
+        text = str(action.arguments.get("text") or "")
+        words = f" {value_words(text)} "
+        sources = (f" {value_words(str(state['objective']))} ", *self._shown)
+        if not text.strip() or (words.strip() and any(words in source for source in sources)):
+            return replace(action, has_source=True)
+        reason = UNSOURCED
+        if action.risk is not RiskLevel.REVERSIBLE:
+            reason = f"{action.reason}; {UNSOURCED}"
+        return replace(action, has_source=False, reason=reason)
 
     # --- observations ------------------------------------------------------------------
 

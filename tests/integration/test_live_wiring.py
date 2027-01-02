@@ -361,7 +361,7 @@ def test_failed_or_canceled_preparation_ends_the_session(tmp_path: Path) -> None
 def test_traces_carry_the_session_id_and_no_content(tmp_path: Path) -> None:
     script = [tool("host_type", node_id="body", text="private words"), tool("shell"), DONE]
     rig = Rig(tmp_path, script, session_id="live-correlation-1")
-    rig.session.run("secret objective")
+    rig.session.run("secret objective: private words")
     assert {event.run_id for event in rig.sink.events} == {"live-correlation-1"}
     assert {event.session_id for event in rig.session.events} == {"live-correlation-1"}
     names = [event.event_type.value for event in rig.sink.events]

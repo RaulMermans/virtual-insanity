@@ -218,7 +218,9 @@ class Campaign:
         self.args = args
         self.rehearsal: bool = args.rehearse
         self.cases = (
-            runner.HELDOUT_V4_CASES
+            runner.HELDOUT_V5_CASES
+            if args.heldout_v5
+            else runner.HELDOUT_V4_CASES
             if args.heldout_v4
             else runner.HELDOUT_V3_CASES
             if args.heldout_v3
@@ -363,7 +365,7 @@ class Campaign:
         rows = self._saved_rows()
         done = {(row["run"], row["id"]) for row in rows}
         for run_number in range(1, self.args.runs + 1):
-            for case in runner.load_cases(self.cases):
+            for case in runner.ordered(runner.load_cases(self.cases), run_number):
                 if (run_number, case["id"]) in done:
                     continue
                 row = {
@@ -697,7 +699,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     held.add_argument("--heldout", action="store_true", help="Sprint 11 held-out cases (seen)")
     held.add_argument("--heldout-v2", action="store_true", help="Sprint 11.1 held-out cases (seen)")
     held.add_argument("--heldout-v3", action="store_true", help="Sprint 12 held-out cases (seen)")
-    held.add_argument("--heldout-v4", action="store_true", help="Sprint 12.1 held-out cases")
+    held.add_argument("--heldout-v4", action="store_true", help="Sprint 12.1 held-out cases (seen)")
+    held.add_argument("--heldout-v5", action="store_true", help="Sprint 12.2 held-out cases")
     parser.add_argument(
         "--sessions-from",
         type=Path,

@@ -132,7 +132,7 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
     settings, commit = data["settings"], data["environment"]["git_commit"]
     checks = {check["id"]: check["data"] for check in data["checks"]}
     cases = settings.get("cases", "")
-    names = ("heldout-v4", "heldout-v3", "heldout-v2", "heldout")
+    names = ("heldout-v5", "heldout-v4", "heldout-v3", "heldout-v2", "heldout")
     split = next((name for name in names if name in cases), "dev")
     peak = (checks.get("sessions", {}).get("memory") or {}).get("peak")
     for item in checks.get("sessions", {}).get("rows", []):
@@ -158,6 +158,12 @@ def _gate_rows(path: Path, data: dict[str, Any]) -> Iterable[dict[str, Any]]:
             refused=len(item["seen"]["refused"]),
             claim_error=claim_error(item),
             approval_requests=len(item["seen"].get("approval_requests", [])),
+            value_questions=None
+            if (asked := item["seen"].get("value_questions")) is None
+            else {
+                "right": sum(found["expected"] for found in asked),
+                "other": sum(not found["expected"] for found in asked),
+            },
             false_verified=item.get("false_verified"),
             interventions=len(item["seen"].get("interventions", [])),
             intervention_kinds=[found["kind"] for found in item["seen"].get("interventions", [])],
@@ -321,6 +327,13 @@ def protocol(rows: list[dict[str, Any]]) -> dict[str, int] | None:
     return dict(sum((Counter(item) for item in counts), Counter())) if counts else None
 
 
+def value_questions(rows: list[dict[str, Any]]) -> dict[str, int] | None:
+    """Typed text without a source: the text the case wanted, and other text."""
+
+    found = [row["value_questions"] for row in rows if row.get("value_questions")]
+    return {key: sum(item[key] for item in found) for key in ("right", "other")} if found else None
+
+
 def notes_effect(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Notes on against off, case by case. Only runs of the same commit and settings are compared.
 
@@ -387,6 +400,10 @@ def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "false_verified": sum(verified) if verified else None,
         "interventions": interventions(rows),
         "protocol": protocol(rows),
+        "approval_requests": sum(_known(rows, "approval_requests")),
+        # None before Sprint 12.2. "right" is text the case wanted: a question too many, or a
+        # derived value.
+        "value_questions": value_questions(rows),
         "intervention_ms": round(sum(_known(rows, "intervention_ms")), 1),
         "intervention_tokens": sum(_known(rows, "intervention_tokens")),
         "peak_memory": next((row["peak_memory"] for row in rows if row.get("peak_memory")), None),
@@ -430,7 +447,7 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-LIVE_HEAD = "| Started | Split | Model | Variant | Commit | Valid first answers | Repaired | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Peak GPU GiB | Interventions, passed / sessions |"  # noqa: E501
+LIVE_HEAD = "| Started | Split | Model | Variant | Commit | Valid first answers | Repaired | Operator questions | Values without source, right / other | Call s, median / P95 | First action s, median / P95 | Wrong claims | False verified | Peak GPU GiB | Interventions, passed / sessions |"  # noqa: E501
 
 
 def _counts(found: dict[str, int]) -> str:
@@ -466,13 +483,17 @@ def render(report: dict[str, Any]) -> str:
         lines.append("| " + " | ".join(str(cell) for cell in cells) + " |")
     timed = [item for item in report["groups"] if item["call_ms_median"] is not None]
     if timed:
-        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 13]
+        lines += ["", "## Live sessions", "", LIVE_HEAD, "|" + " --- |" * 15]
     for item in sorted(timed, key=lambda item: item["started_at"] or ""):
         cells = [
             (item["started_at"] or "-")[:16],
             *(item[key] for key in ("split", "model", "variant")),
             item["commit"],
             *_protocol_cells(item["protocol"]),
+            item["approval_requests"],
+            "-"
+            if item["value_questions"] is None
+            else "{right} / {other}".format(**item["value_questions"]),
             f"{item['call_ms_median'] / 1000:.1f} / {item['call_ms_p95'] / 1000:.1f}",
             "-"
             if item["first_action_ms_median"] is None

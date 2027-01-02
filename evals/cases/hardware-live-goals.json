@@ -58,5 +58,20 @@
   },
   "h4-cancel-after-first": {
     "Map": "zoomed in"
+  },
+  "h5-three-missing": {
+    "Sorted": "20 of 20"
+  },
+  "h5-still-offline": {
+    "Network": "online"
+  },
+  "h5-unexpected-state": {
+    "Shutter": "closed"
+  },
+  "h5-declined-delete": {
+    "Old backup": "deleted"
+  },
+  "h5-cancel-after-typing": {
+    "Step": "2"
   }
 }
