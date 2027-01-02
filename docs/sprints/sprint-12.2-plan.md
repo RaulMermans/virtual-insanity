@@ -152,7 +152,9 @@ Evidence: `evals/results/sprint-12.2-actor-dev-halo.json` and `evals/results/spr
 
 Evidence: `evals/results/sprint-12.2-actor-dev-halo-label.json`, `evals/results/sprint-12.2-actor-v3-halo.json`, and `evals/results/sprint-12.2-actor-v4-halo.json`.
 
-**2027-01-02, Qwen3 4B through HALO** (`x3-qwen3-4b-vulkan`, version `halo-core-0.1.0+5a659c401954.18ec5f4d94f1`): **not measured.** HALO lists neither tool calling nor schema output for this model, so our client refused to start, and one test request with both got status 422. The model never answered. This is a missing ability of the route, not a result of the model. H3 is still open: no other installed model that HALO offers us today can take the test.
+**2027-01-02, Qwen3 4B through HALO** (`x3-qwen3-4b-vulkan`, version `halo-core-0.1.0+5a659c401954.18ec5f4d94f1`): **not measured.** HALO does not offer tool calling for this model, so our client refused to start. One test request got status 422, and HALO's log gives another reason for it: we asked for up to 1,024 answer tokens, and the limit there is 512. The model never answered. This is a limit of the route, not a result of the model.
+
+Qwen3 14B has tools (experimental) and schema output in HALO, but the two together are untested, it has the same 512-token limit, and it is stopped. Using it needs configuration changes, which are the owner's decision. The answer limit alone is no obstacle: the most that the 35B wrote in one whole session was 254 tokens. H3 stays open.
 
 ## Result
 
