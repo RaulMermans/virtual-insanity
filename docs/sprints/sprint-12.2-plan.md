@@ -41,11 +41,13 @@ H3 runs only if the 35B, with the value check, still misses a limit on developme
 
 ## The value check
 
-- **Rule:** the text of a typing action must appear, as whole words, in the objective or in something this session's model was shown. Case, accents, spacing, and punctuation are ignored.
+- **Rule:** the text of a typing action must appear, as whole words, in the objective or in something this session's model was shown. Case, accents, spacing, and punctuation are ignored, but a number keeps its sign and decimals: 40 is not found in 218.40.
 - **No source:** the operator is asked, with the reason "this value is not in the objective or on the screen". In `drive` mode there is nobody to ask, so it is blocked. A general permission for external effects does not open it.
 - **Derived values**, such as a sum or a date in another form, have no literal source, so they also ask. The runtime does not try to calculate them.
 - **Seen earlier counts.** A value may have left the screen before it is typed.
 - **Where:** in the live session, which knows the objective and the views. The same check runs again just before the action, so the approval and the permit cover exactly that text.
+- **What counts as shown:** the screen or the web page in front of the model. Results of other tools, such as a file reader, do not count yet, so text from a file asks the operator.
+- **Guesses are limited.** After two declined values for one field, the operator is not asked about that field again unless they give new guidance.
 - **What the model typed is not a source.** Otherwise a value could approve itself once it is on the screen.
 
 What it does not do:
@@ -59,7 +61,7 @@ What it does not do:
 | # | Change | Reuses | Done when |
 | --- | --- | --- | --- |
 | 1 | Fifth held-out set: 24 cases, three runs each | Frozen in `9b10782`, before any change | Done |
-| 2 | The value check | `normalize_text`, `decide`, the approval gate | Tests for each rule above; earlier scripted sets pass unchanged |
+| 2 | The value check | `decide`, the approval gate | Tests for each rule above; earlier scripted sets pass unchanged |
 | 3 | Campaigns count operator questions, and how many were about text with a source | `evals/computer_use_report.py` | Shown per run, next to success |
 | 4 | The HALO label error (H2) | Direct Ollama, `halo.py` grouping | Cause shown, or reported as unknown |
 | 5 | Actor through HALO | Campaign script, `HaloProvider` | Gate below |

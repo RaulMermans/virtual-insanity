@@ -20,6 +20,7 @@ from virtual_insanity.desktop.host_driver import (
 )
 from virtual_insanity.execution.autonomy import (
     REDACTED,
+    UNSOURCED,
     ApprovalDecision,
     AutonomyMode,
     RiskLevel,
@@ -129,7 +130,7 @@ def test_click_and_type_through_accessibility_nodes_without_coordinates() -> Non
         fake,
         [tool("host_click", node_id="bold"), tool("host_type", node_id="body", text="x"), DONE],
     )
-    result = session.run("make it bold")
+    result = session.run("make it bold and add x")
     assert result.state is SessionState.COMPLETED and fake.closed
     assert [(item.kind, item.node_id) for item in fake.actions] == [
         (HostActionKind.CLICK, "bold"),
@@ -387,6 +388,94 @@ def test_credentials_are_redacted_and_never_typed() -> None:
     assert {item["node_id"]: item.get("value") for item in page["nodes"]}["pw"] == REDACTED
     seen = str(provider.requests) + str(session.events) + str(sink.events)
     assert SECRET not in seen and "hunter2-typed" not in seen
+
+
+# --- where a typed value comes from ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("objective", "shown", "text", "sourced"),
+    [
+        ("write Ana Ruiz", "", "ana ruíz", True),
+        ("copy the amount", "Amount due: 218.40 EUR, by 9 June", "218.40", True),
+        ("copy the amount", "Amount due: 218.40 EUR", "40", False),
+        ("copy the change", "Change 5", "-5", False),
+        ("copy the change", "Change -5", "-5", True),
+        ("copy the code", "Code K-7052.", "K-7052", True),
+        ("write the colour", "The car was covered", "red", False),
+        ("write the colour", "", "***", False),
+        ("clear the field", "", " ", True),
+        ("write the name", "Lena Fors", "Fors Lena", False),
+    ],
+)
+def test_a_typed_value_needs_a_source(objective: str, shown: str, text: str, sourced: bool) -> None:
+    fake = desktop()
+    fake.update_node("send", value=shown)
+    session, _ = start(fake, [tool("host_type", node_id="body", text=text), DONE])
+    session.run(objective)
+    # In drive there is nobody to ask, so a value without a source is refused.
+    assert [item.text for item in fake.actions] == ([text] if sourced else [])
+    assert errors(session) == ([] if sourced else ["unsourced_value"])
+
+
+def test_a_general_permission_does_not_cover_a_made_up_value() -> None:
+    fake = desktop()
+    policy = POLICY.model_copy(
+        update={"allow_external_side_effects": True, "allow_credential_access": True}
+    )
+    calls = [tool("host_type", node_id=field, text="made up") for field in ("body", "pw")]
+    session, _ = start(fake, [*calls, DONE], policy=policy)
+    session.run("fill in the form")
+    assert fake.actions == [] and errors(session) == ["unsourced_value"] * 2
+
+
+def test_the_operator_approves_one_made_up_value_and_it_is_no_source_later() -> None:
+    fake = desktop()
+    fake.nodes.append(node("name", "textbox", "Name", 500, value=""))
+    script = [tool("host_type", node_id=field, text="red") for field in ("body", "name")]
+    session, _ = start(fake, [*script, DONE], AutonomyMode.ASK_RISKY)
+    asked = session.run("write the colour of the car")
+    assert asked.state is SessionState.AWAITING_APPROVAL and fake.actions == []
+    question = session.events[-1]
+    assert question.reason == UNSOURCED and question.arguments["text"] == "red"  # type: ignore[index]
+    again = session.resolve_approval(asked.approval_id or "", ApprovalDecision.ACCEPT)
+    # "red" is on the screen now, but only because the model typed it.
+    assert again.state is SessionState.AWAITING_APPROVAL
+    assert [item.node_id for item in fake.actions] == ["body"]
+    session.resolve_approval(again.approval_id or "", ApprovalDecision.DECLINE)
+    assert [item.node_id for item in fake.actions] == ["body"]
+
+
+def test_other_guesses_for_a_declined_field_are_not_asked_forever() -> None:
+    fake = desktop()
+    colours = ("red", "blue", "green", "black")
+    script = [tool("host_type", node_id="body", text=text) for text in colours]
+    session, _ = start(fake, [*script, DONE], AutonomyMode.ASK_RISKY)
+    result = session.run("write the colour of the car")
+    questions = 0
+    while result.state is SessionState.AWAITING_APPROVAL:
+        questions += 1
+        result = session.resolve_approval(result.approval_id or "", ApprovalDecision.DECLINE)
+    assert questions == 2 and fake.actions == []
+
+
+def test_a_value_may_come_from_an_earlier_view_or_from_the_operator() -> None:
+    fake = desktop()
+    fake.update_node("send", value="Ticket K-7052")
+    fake.on_click["bold"] = lambda host: host.update_node("send", value="")
+    script = [tool("host_click", node_id="bold"), tool("host_type", node_id="body", text="K-7052")]
+    session, _ = start(fake, [*script, DONE])
+    session.run("write the ticket number")
+    assert [item.text for item in fake.actions][1:] == ["K-7052"]
+
+    fake = desktop()
+    session, _ = start(
+        fake,
+        [tool("host_click", node_id="bold"), tool("host_type", node_id="body", text="blue"), DONE],
+        hook=lambda turn: session.steer("use blue") if turn == 1 else None,
+    )
+    session.run("write the colour")
+    assert [item.text for item in fake.actions][1:] == ["blue"]
 
 
 # --- user takeover ---------------------------------------------------------------------

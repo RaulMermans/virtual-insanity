@@ -55,6 +55,7 @@ CANONICAL_ERROR_CLASSES = frozenset(
         "session_state_error",
         "user_takeover",
         "approval_required",
+        "unsourced_value",
         "approval_declined",
         "approval_invalid",
         "autonomy_restricted",

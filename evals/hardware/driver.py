@@ -150,7 +150,8 @@ def run_task(name: str, toolkit: str, scale: float) -> dict[str, Any]:
             ],
         ) as session:
             started = time.perf_counter()
-            session.start(f"Scripted driver task: {name}")
+            texts = [args["text"] for _, args in task["script"] if "text" in args]
+            session.start("\n".join([f"Scripted driver task: {name}. Text to enter:", *texts]))
             for event in session.events():
                 if event.approval_id:
                     asked += 1

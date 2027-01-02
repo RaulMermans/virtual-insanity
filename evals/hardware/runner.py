@@ -304,6 +304,8 @@ def run_case(
     answers = list(case.get("answers", []))
     refused: list[str] = []
     asked: list[str] = []
+    expected_texts = {arguments.get("text") for _, arguments in case["script"]}
+    value_questions: list[dict[str, Any]] = []
     first_action_ms: float | None = None
     with tempfile.TemporaryDirectory(prefix="vi-hardware-") as scratch:
         engine = VirtualInsanity(provider=faults, data_dir=Path(scratch))
@@ -323,6 +325,9 @@ def run_case(
                     LiveEventType.STEP_COMPLETED,
                 }:
                     refused.append(event.code)
+                if event.code == "unsourced_value":
+                    text = (event.arguments or {}).get("text")
+                    value_questions.append({"text": text, "expected": text in expected_texts})
                 if desktop.log and first_action_ms is None:
                     first_action_ms = _ms(started)
                 if event.type is LiveEventType.APPROVAL_REQUIRED and event.approval_id:
@@ -341,6 +346,8 @@ def run_case(
         "actions": desktop.log,
         "refused": refused,
         "approval_requests": asked,
+        # Typed text without a source, asked about or refused.
+        "value_questions": value_questions,
         "proposed_disposition": None
         if result.proposed_disposition is None
         else result.proposed_disposition.value,

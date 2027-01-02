@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -141,7 +142,7 @@ def act(driver: PortalHostDriver, tool_id: str, **args: Any) -> dict[str, Any]:
 
     actuator, mode = HostActuator(driver, policy()), AutonomyMode.DRIVE
     actuator.view()
-    action = actuator.describe(tool_id, args)
+    action = replace(actuator.describe(tool_id, args), has_source=True)  # As a session would.
     decide(action, policy(), mode)
     return actuator.perform(action, issue_permit(action, policy(), mode, approved=True))
 

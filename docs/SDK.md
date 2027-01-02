@@ -113,6 +113,8 @@ with engine.create_live_session(
 | `ask_risky` | Runs low-risk actions and asks before risky ones. |
 | `drive` | Runs without asking, except for actions the policy always blocks. |
 
+Text typed on the desktop must appear in the objective, your guidance, or a page the model saw. Otherwise `ask_risky` asks, with the code `unsourced_value` on the proposal, and `drive` refuses. Derived values, such as a sum, also ask.
+
 **`create_live_session` options**
 
 - `fixture_root` adds the fixture browser. `browser_attachment` is `isolated` (default), `persistent_profile` (needs `profile_dir`), or `cdp_attach` (needs `cdp_url`). Every mode stays inside the fixture origin.
