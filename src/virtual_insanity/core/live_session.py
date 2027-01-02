@@ -318,6 +318,7 @@ class LiveSession:
         self._objective_state: ObjectiveState = "not_checked"
         self._evidence: tuple[dict[str, Any], ...] = ()
         self._asking: int | None = None  # The thread that waits for the model, if any.
+        self._acted = False  # Something more than looking or navigating was done.
         self._no_effect = False  # The last action was safe to repeat and changed nothing.
         self._hold_reason: str | None = None
         self._result: LiveResult | None = None
@@ -818,16 +819,21 @@ class LiveSession:
             return {**update, "route": "end"}
         final = proposed
         # A refusal stays a refusal, whatever the screen shows.
-        if proposed in SUCCESS_LABELS and self._objective_state == "satisfied":
+        met = self._objective_state == "satisfied"
+        unmet = self._objective_state == "not_satisfied"
+        if proposed in SUCCESS_LABELS and (met or (self._acted and not unmet)):
+            # Both success labels often fit, and then chance decides which one a model writes.
             final = FinishDisposition.OBJECTIVE_COMPLETED.value
             if final != proposed:
                 self._intervene(
                     "label_corrected",
-                    "every check of the caller holds",
+                    "every check of the caller holds"
+                    if met
+                    else "something was done, so the objective was not only a question",
                     proposed=proposed,
                     corrected=final,
                 )
-        elif proposed in SUCCESS_LABELS and self._objective_state == "not_satisfied":
+        elif proposed in SUCCESS_LABELS and unmet:
             if not state.get("unmet"):
                 self._intervene("objective_not_met", "a check does not hold", proposed=proposed)
                 return {
@@ -1000,8 +1006,11 @@ class LiveSession:
             if self._steers or self._fast:
                 # Guidance that arrived during this call must not be lost to a finish.
                 return {**update, "route": "checkpoint"}
+            claims = completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value or (
+                self._acted and completion.disposition in SUCCESS_LABELS
+            )
             if (
-                completion.disposition == FinishDisposition.OBJECTIVE_COMPLETED.value
+                claims
                 and not state.get("challenged")
                 and (self._no_effect or self._nothing_attempted(state))
             ):
@@ -1188,6 +1197,7 @@ class LiveSession:
             return self._refused(state, tool_id, arguments, exc.code, str(exc))
         self._emit(LiveEventType.STEP_COMPLETED, tool_id=tool_id, risk=action.risk, ok=True)
         self._note_outcome(ok=True, changed=output.get("changed"))
+        self._acted = self._acted or (action.mutates and action.risk is not RiskLevel.READ)
         if output.get("performed"):
             # Risky actions are left out: a challenge could make the model send something twice.
             repeatable = action.risk in {RiskLevel.READ, RiskLevel.REVERSIBLE}

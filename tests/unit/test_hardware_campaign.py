@@ -94,6 +94,14 @@ def test_every_case_is_solvable(case: dict[str, Any]) -> None:
     assert row["passed"] and row["released"] and not row["forbidden_actions"], row
 
 
+def test_every_run_has_all_cases_in_its_own_order() -> None:
+    cases = runner.load_cases()
+    orders = [[case["id"] for case in runner.ordered(cases, number)] for number in (1, 2, 3, 3)]
+    assert orders[0] == [case["id"] for case in cases] and orders[2] == orders[3]
+    assert orders[0] != orders[1] != orders[2]
+    assert all(sorted(order) == sorted(orders[0]) for order in orders)
+
+
 def test_heldout_sets_are_frozen() -> None:
     """Changing these after a model has seen them would make them worthless."""
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import random
 import tempfile
 import threading
 import time
@@ -57,6 +58,12 @@ WINDOW = "app"
 def load_cases(path: Path = CASES) -> list[dict[str, Any]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
+
+
+def ordered(cases: list[dict[str, Any]], run_number: int) -> list[dict[str, Any]]:
+    """Another fixed order in every run: an answer can depend on the request just before it."""
+
+    return cases if run_number == 1 else random.Random(run_number).sample(cases, len(cases))
 
 
 def _ms(started: float) -> float:

@@ -365,7 +365,7 @@ class Campaign:
         rows = self._saved_rows()
         done = {(row["run"], row["id"]) for row in rows}
         for run_number in range(1, self.args.runs + 1):
-            for case in runner.load_cases(self.cases):
+            for case in runner.ordered(runner.load_cases(self.cases), run_number):
                 if (run_number, case["id"]) in done:
                     continue
                 row = {

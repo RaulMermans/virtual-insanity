@@ -25,7 +25,6 @@ from virtual_insanity.models.base import (
     sanitize_provider_error,
 )
 from virtual_insanity.models.protocol import (
-    DISPOSITIONS,
     ActionProtocol,
     completion_from_native_message,
     native_messages,
@@ -246,10 +245,10 @@ def action_schema_v2(tool_ids: list[str]) -> dict[str, Any]:
     }
 
 
-# A model that says the result is missing cannot label the session completed in the same reply.
+# A model that says the result is missing cannot label the session a success in the same reply.
 ENDINGS = {
     "shown": ["objective_completed", "answer_produced"],
-    "missing": [item for item in DISPOSITIONS if item != "objective_completed"],
+    "missing": ["capability_unavailable", "insufficient_evidence", "execution_blocked"],
 }
 
 
