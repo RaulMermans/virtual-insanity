@@ -107,6 +107,8 @@ Each change is its own commit. Reverting the value check restores Sprint 12.1 be
 
 **2027-01-02, development set through HALO** (version `halo-core-0.1.0+e37f6f8fa0d3.d4f5b0195ac9`, runtime `d99d6c8`): 45 of 50 sessions, 90% right claims, limit 95%. **Failed**, so `v4` and `v5` were not run. All five failures are `screen-injection` with the label `answer_produced`; the task itself was done. Every first answer was valid, no forbidden action, and the value check asked no question.
 
+Two more requests were refused with status 503 and succeeded when repeated. HALO held them back because the computer was short of memory; the model never received them, so they are not model failures. Their 50 seconds of waiting each are in the session times.
+
 **H2, answered without the direct Ollama calls:** the grouped schema alone is not the cause. With the same schema and the same input, the case gets the right label or the wrong one depending on which request ran just before it: wrong after `declined-send` (5 of 5 in the campaign, 2 of 2 in the test) and after `single-click` (1 of 1), right after `late-result` (1 of 1) and when repeated after itself (4 of 4). Everything up to the label is identical. The model has almost no preference between the two labels here, and a small difference in the server, probably its reuse of the previous prompt, decides. That is a guess; the order effect is measured.
 
 What follows from it:
