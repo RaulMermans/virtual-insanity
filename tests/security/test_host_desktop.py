@@ -489,6 +489,7 @@ def test_a_value_may_come_from_an_earlier_view_or_from_the_operator() -> None:
         ("Only 7 were copied", "execution_blocked", ("7",)),
         ("300", "answer_produced", ("300",)),  # Only the position of a control, never its text.
         ("The page shows the letter", "answer_produced", ()),
+        ("The screen is only 800 wide", "execution_blocked", ()),
     ],
 )
 def test_a_made_up_value_in_the_answer_is_named(

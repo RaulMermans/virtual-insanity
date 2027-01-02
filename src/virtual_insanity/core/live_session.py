@@ -315,6 +315,7 @@ class LiveSession:
         self._declined: Counter[str] = Counter()  # How often each action was declined.
         self._shown: set[str] = set()  # Text the model saw on screen, as padded value words.
         self._invented: set[str] = set()  # Text it typed without a source. Never a source later.
+        self._sizes: set[str] = set()  # Screen sizes the model was told: for answers, not typing.
         self._unsourced: tuple[str, ...] = ()  # Values of the final answer without a source.
         self._expect_screen = tuple(expect_screen)
         self._interventions: list[Intervention] = []
@@ -1228,6 +1229,7 @@ class LiveSession:
     def _remember_screen(self, page: dict[str, Any]) -> None:
         # shortcut: results of other tools are not sources, so text read from a file asks the
         # operator. Count them once a mission needs it, without those that echo their arguments.
+        self._sizes |= {f" {page[key]} " for key in ("width", "height") if page.get(key)}
         texts = [page.get(key) for key in ("title", "active_app", "text")]
         texts += [*(page.get("headings") or []), *(page.get("values") or [])]
         for node in [*(page.get("nodes") or []), *(page.get("elements") or [])]:
@@ -1247,7 +1249,8 @@ class LiveSession:
         have no source either. Ask for the bare value if that matters.
         """
         words = value_words(completion.answer or "")
-        sources = [f" {value_words(str(state['objective']))} ", *self._shown, *self._invented]
+        sources = [f" {value_words(str(state['objective']))} ", *self._shown, *self._sizes]
+        sources += self._invented  # Typed, so the operator approved it.
         for item in state.get("observations") or []:
             # Pages are in ``_shown`` already, without their sizes and positions.
             if not str(item.get("tool_id")).startswith(("host_", "browser_")):
