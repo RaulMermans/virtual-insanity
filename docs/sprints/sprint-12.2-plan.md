@@ -152,6 +152,8 @@ Evidence: `evals/results/sprint-12.2-actor-dev-halo.json` and `evals/results/spr
 
 Evidence: `evals/results/sprint-12.2-actor-dev-halo-label.json`, `evals/results/sprint-12.2-actor-v3-halo.json`, and `evals/results/sprint-12.2-actor-v4-halo.json`.
 
+**2027-01-02, Qwen3 4B through HALO** (`x3-qwen3-4b-vulkan`, version `halo-core-0.1.0+5a659c401954.18ec5f4d94f1`): **not measured.** HALO lists neither tool calling nor schema output for this model, so our client refused to start, and one test request with both got status 422. The model never answered. This is a missing ability of the route, not a result of the model. H3 is still open: no other installed model that HALO offers us today can take the test.
+
 ## Result
 
 `QUALIFIED`, `PARTIALLY_QUALIFIED`, or `NOT_QUALIFIED`. The value check and the actor are reported separately, since one can pass without the other.
